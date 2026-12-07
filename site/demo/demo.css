@@ -284,3 +284,6 @@ html[data-textsize="200"] .seg, html[data-textsize="300"] .seg, html[data-textsi
 
 /* No mouse, no pointer to change. */
 @media (hover: none) and (pointer: coarse) { .dbar-pointer, #m-pointer, #m-pcolor { display: none !important; } }
+
+/* Stop speaking, next to Send while the assistant is talking. */
+.btn-stop { border-color: var(--bad-ink); color: var(--bad-ink); font-weight: 800; }

@@ -22,10 +22,10 @@
   };
   var NAV = [
     { title: "Overview", items: [["/admin/", "Dashboard", "dashboard"]] },
-    { title: "People", items: [["/admin/conversations/", "Conversations", "chat"], ["/admin/screen-checks/", "Screen checks", "eye"], ["/admin/emails/", "Email tracker", "mail"], ["/admin/outreach/", "Outreach", "send"], ["/admin/feedback/", "Feedback", "star"]] },
+    { title: "People", items: [["/admin/conversations/", "Responses", "chat"], ["/admin/screen-checks/", "Requests", "eye"], ["/admin/emails/", "Email tracker", "mail"], ["/admin/outreach/", "Outreach", "send"], ["/admin/feedback/", "Feedback", "star"]] },
     { title: "Build", items: [["/admin/workflows/", "Workflows", "flow"], ["/admin/data/", "Raw data", "data"]] },
     { title: "Money", items: [["/admin/costs/", "Estimated costs", "money"]] },
-    { title: "Settings", items: [["/admin/requests/", "Requests", "target"], ["/admin/changelog/", "Change log", "log"], ["/admin/settings/", "Settings & connectors", "plug"]] }
+    { title: "Settings", items: [["/admin/requests/", "Change requests", "target"], ["/admin/changelog/", "Change log", "log"], ["/admin/settings/", "Settings & connectors", "plug"]] }
   ];
 
   function svg(name) { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (ICONS[name] || "") + "</svg>"; }

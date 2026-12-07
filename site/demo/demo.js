@@ -1142,7 +1142,7 @@
     stopSpeaking("new-turn", true);
     voice.speaking = true;
     voice.speakingTurn = turnId;
-    $("stop-speaking").disabled = false;
+    speakingUi(true);
     setStatus("speaking");
     if (!settings.bargeIn) stopListening(true); else startListening();
     getAudio(text, turnId)
@@ -1155,7 +1155,7 @@
         a.onended = function () {
           if (voice.speakingTurn !== turnId) return;
           voice.speaking = false; voice.speakingTurn = null;
-          $("stop-speaking").disabled = true;
+          speakingUi(false);
           stopNaturalAudio();
           afterAssistant();
         };
@@ -1175,7 +1175,7 @@
     voice.speaking = true;
     voice.speakingTurn = turnId;
     voice.spokenChars = 0;
-    $("stop-speaking").disabled = false;
+    speakingUi(true);
     setStatus("speaking");
     if (!settings.bargeIn) stopListening(true); else startListening();
     var i = 0;
@@ -1183,7 +1183,7 @@
       if (!voice.speaking || voice.speakingTurn !== turnId) return;
       if (i >= chunks.length) {
         voice.speaking = false; voice.speakingTurn = null;
-        $("stop-speaking").disabled = true;
+        speakingUi(false);
         afterAssistant();
         return;
       }
@@ -1197,6 +1197,13 @@
     })();
   }
 
+  // While the assistant is talking, a Stop speaking button shows next to Send
+  // too (typing with read-aloud on), not only in the voice controls. Esc also stops it.
+  function speakingUi(on) {
+    $("stop-speaking").disabled = !on;
+    $("stop-speaking-2").hidden = !on;
+  }
+
   function stopSpeaking(reason, silent) {
     if (!canSpeak && !natural.audio && !voice.speaking) return;
     var wasTurn = voice.speakingTurn;
@@ -1205,7 +1212,7 @@
     voice.speakingTurn = null;
     try { window.speechSynthesis.cancel(); } catch (e) {}
     stopNaturalAudio();
-    $("stop-speaking").disabled = true;
+    speakingUi(false);
     if (was && wasTurn && !silent) {
       markInterrupted(wasTurn);
       if (app.sessionId) api("POST", "/api/session/" + app.sessionId + "/event", { type: "speech_interrupted", turnId: wasTurn }).catch(function () {});
@@ -1215,6 +1222,7 @@
 
   // ------------------------------------------------------------ controls
   $("stop-speaking").addEventListener("click", function () { stopSpeaking("button"); });
+  $("stop-speaking-2").addEventListener("click", function () { stopSpeaking("button"); try { $("message").focus(); } catch (e) {} });
   $("replay").addEventListener("click", function () {
     if (!app.lastTurn) return;
     if (canSpeak && settings.readAloud) speak(app.lastTurn.speech || app.lastTurn.text, app.lastTurn.turnId);

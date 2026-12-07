@@ -203,6 +203,8 @@
   var rec = null, waiting = null;
   function setListen(state, text) {
     $("listen-status").setAttribute("data-state", state || "");
+    // The Stop talking button shows only while the voice is talking.
+    $("stop-talk-btn").hidden = state !== "speaking";
     $("listen-text").textContent = text || (st.listenOn && canListen && !st.sr ? "" : "Not listening");
   }
   function stopListening() {
@@ -283,7 +285,7 @@
 
   // Space presses the main button (unless typing or on another control).
   document.addEventListener("keydown", function (e) {
-    if (e.key === "Escape") { stopSpeaking(); if (!$("a-menu").hidden) closeMenu(false); return; }
+    if (e.key === "Escape") { if (st.reader) pauseReader(); else stopSpeaking(); setListen("", ""); if (!$("a-menu").hidden) closeMenu(false); return; }
     var t = e.target;
     var inField = t && t.closest && t.closest("input, textarea, select, button, a, [contenteditable]");
     var typing = t && t.closest && t.closest("input, textarea, select, [contenteditable], #a-menu");
@@ -299,6 +301,13 @@
     if ((e.key === " " || e.code === "Space") && !inField && primary && !primary.disabled) { e.preventDefault(); primary.click(); }
     if ((e.key === "n" || e.key === "N") && !inField && st.onN) { e.preventDefault(); st.onN(); }
     if (/^[1-4]$/.test(e.key) && !inField && st.onDigit) { e.preventDefault(); st.onDigit(Number(e.key)); }
+  });
+  // Stop talking: the voice stops now (the results page pauses its reading);
+  // then it listens for an answer again. Esc does the same.
+  $("stop-talk-btn").addEventListener("click", function () {
+    if (st.reader) pauseReader(); else stopSpeaking();
+    setListen("", "");
+    if (waiting && !st.busy && !st.reader) listen(waiting);
   });
   $("repeat-btn").addEventListener("click", function () { st.repeats++; say(st.lastSay).then(function () { if (waiting) listen(waiting); }); });
   $("listen-btn").addEventListener("click", function () { st.listenOn = !st.listenOn; syncListenBtn(); if (st.listenOn && waiting) listen(waiting); });

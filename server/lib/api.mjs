@@ -554,7 +554,10 @@ export async function createApp(opts = {}) {
   // Conversations for the admin list (and the connector), newest first, with filters.
   function listConversations(f = {}) {
     const open = new Map(store.allOpenReviews().map((r) => [r.session_id, r.n]));
-    const all = store.listSessions().map((s) => ({ ...s, flow_title: s.flow_title || (flowMeta(corpus, s.flow_id) || {}).title || s.flow_id, openReviews: open.get(s.id) || 0, flowLive: flowRunnable(s.flow_id) }));
+    // Each conversation's person: the name they gave the assistant, or the
+    // name typed into a form-style workflow.
+    const formNames = store.namesFromAnswers ? store.namesFromAnswers() : new Map();
+    const all = store.listSessions().map((s) => ({ ...s, name: s.name || formNames.get(s.id) || null, flow_title: s.flow_title || (flowMeta(corpus, s.flow_id) || {}).title || s.flow_id, openReviews: open.get(s.id) || 0, flowLive: flowRunnable(s.flow_id) }));
     // Every workflow that has conversations, including deleted ones (by the title they had).
     const flowsSeen = new Map([...corpus.flows.values()].map((F) => [F.id, { id: F.id, title: F.title, live: true }]));
     for (const s of all) if (!flowsSeen.has(s.flow_id)) flowsSeen.set(s.flow_id, { id: s.flow_id, title: s.flow_title || s.flow_id, live: false });
@@ -565,7 +568,7 @@ export async function createApp(opts = {}) {
       (!f.attention || (f.attention === "yes" ? s.openReviews > 0 : s.openReviews === 0)) &&
       (!f.from || s.created_at >= f.from) &&
       (!f.to || s.created_at.slice(0, 10) <= f.to) &&
-      (!f.q || s.id.startsWith(String(f.q).trim().toLowerCase())));
+      (!f.q || s.id.startsWith(String(f.q).trim().toLowerCase()) || (s.name && s.name.toLowerCase().includes(String(f.q).trim().toLowerCase()))));
     const limit = Math.min(200, Math.max(1, Number(f.limit) || 50)), offset = Math.max(0, Number(f.offset) || 0);
     const page = rows.slice(offset, offset + limit).map((s) => ({ ...s, actions: store.actionsForSession(s.id).map((a) => ({ type: a.type, status: a.status })) }));
     return { sessions: page, total: rows.length, totalAll: all.length, offset, limit, flows: [...flowsSeen.values()] };

@@ -208,10 +208,24 @@ export function openStore(file) {
     },
     listSessions(limit = 5000) {
       return q(`SELECT id, created_at, updated_at, status, revision, staff_status, channels, corpus_version, state_json, flow_id, flow_title, flow_version FROM sessions ORDER BY updated_at DESC LIMIT ?`).all(limit)
-        .map((r) => ({ ...r, channels: JSON.parse(r.channels), phase: JSON.parse(r.state_json).phase, state_json: undefined }));
+        .map((r) => {
+          const st = JSON.parse(r.state_json || "{}");
+          const names = st.names || {};
+          return { ...r, channels: JSON.parse(r.channels), phase: st.phase, name: names.caller || null, subject_name: names.subject || null, state_json: undefined };
+        });
     },
 
     // answers ----------------------------------------------------------
+    // The name a person gave in a form-style workflow (full name, first
+    // name), by session, for the staff list.
+    namesFromAnswers() {
+      const out = new Map();
+      for (const r of q(`SELECT session_id, question_id, value_json FROM answers WHERE question_id IN ('full_name', 'first_name', 'name') AND kind = 'answer'`).all()) {
+        let v = null; try { v = JSON.parse(r.value_json); } catch {}
+        if (typeof v === "string" && v.trim() && (!out.has(r.session_id) || r.question_id === "full_name")) out.set(r.session_id, v.trim().slice(0, 80));
+      }
+      return out;
+    },
     getAnswers(sessionId) {
       return q(`SELECT * FROM answers WHERE session_id = ?`).all(sessionId)
         .map((r) => ({ questionId: r.question_id, value: r.value_json === null ? null : JSON.parse(r.value_json), kind: r.kind, revision: r.revision, confirmedRevision: r.confirmed_revision, source: r.source, detail: r.detail || null, updatedAt: r.updated_at }));
