@@ -93,14 +93,22 @@
 
   // A plain arrow pointer drawn at the chosen size, with an outline in the
   // opposite color so it shows on any background.
-  D.CURSOR_FILLS = { black: ["#000000", "#ffffff"], white: ["#ffffff", "#000000"], yellow: ["#ffd24a", "#000000"], pink: ["#ff2bd6", "#000000"] };
+  // Each pointer is drawn with two outlines (a contrasting ring, then a
+  // ring in the opposite shade), so it stays visible over any background or
+  // button: a yellow pointer over a yellow button still shows its black and
+  // white rings. [fill, inner ring, outer ring]
+  D.CURSOR_FILLS = { black: ["#000000", "#ffffff", "#000000"], white: ["#ffffff", "#000000", "#ffffff"], yellow: ["#ffd24a", "#000000", "#ffffff"], pink: ["#ff2bd6", "#000000", "#ffffff"] };
+  var ARROW = "M2 2 L2 26 L8.5 20 L13 30 L17 28 L12.5 18.5 L21 18.5 Z";
   D.cursorSvg = function (px, color) {
     var f = D.CURSOR_FILLS[color] || D.CURSOR_FILLS.black;
-    return "<svg xmlns='http://www.w3.org/2000/svg' width='" + px + "' height='" + px + "' viewBox='0 0 32 32'>" +
-      "<path d='M2 2 L2 26 L8.5 20 L13 30 L17 28 L12.5 18.5 L21 18.5 Z' fill='" + f[0] + "' stroke='" + f[1] + "' stroke-width='2' stroke-linejoin='round'/></svg>";
+    return "<svg xmlns='http://www.w3.org/2000/svg' width='" + px + "' height='" + px + "' viewBox='-2 -2 36 36'>" +
+      "<path d='" + ARROW + "' fill='none' stroke='" + f[2] + "' stroke-width='5' stroke-linejoin='round'/>" +
+      "<path d='" + ARROW + "' fill='" + f[0] + "' stroke='" + f[1] + "' stroke-width='2.2' stroke-linejoin='round'/></svg>";
   };
+  // The click point is the arrow's tip.
   D.cursorUrl = function (size, color) {
-    return "url(\"data:image/svg+xml," + encodeURIComponent(D.cursorSvg(D.CURSOR_PX[size], color)) + "\") 1 1, auto";
+    var px = D.CURSOR_PX[size], tip = Math.round(px * 4 / 36);
+    return "url(\"data:image/svg+xml," + encodeURIComponent(D.cursorSvg(px, color)) + "\") " + tip + " " + tip + ", auto";
   };
   D.cursorCss = function () {
     var css = "";
