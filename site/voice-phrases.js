@@ -13,20 +13,40 @@
   P.THEMES = ["standard", "blue", "dark", "high"];
   P.SIZE_WORDS = { "100": "regular size", "125": "large", "150": "extra large", "200": "very large", "300": "extra extra large", "400": "the largest size" };
   P.THEME_WORDS = { standard: "standard colors, dark text on white", blue: "white text on dark blue", dark: "dark colors, light text on a dark background", high: "high contrast, yellow and white on black" };
+  // q and sub are the question on the start screen. intro and offer make the
+  // spoken welcome: who this is, then "change the screen, or just talk?".
   P.ASKS = {
-    demo: { q: "Would you like help understanding the services available?", sub: "You can tell me the answer whenever you're ready!" },
-    assessment: { q: "Would you like to check how your vision affects everyday things?", sub: "It takes about five minutes, and it isn't a medical exam. You can tell me the answer whenever you're ready!" }
+    demo: { q: "Would you like help understanding the services available?", sub: "You can tell me the answer whenever you're ready!",
+      intro: "Hi, I'm the Resource Assistant.", offer: "just talk with me about the services available" },
+    assessment: { q: "Would you like to check how your vision affects everyday things?", sub: "It takes about five minutes, and it isn't a medical exam. You can tell me the answer whenever you're ready!",
+      intro: "Hi, I'm the Vision Assessment assistant.", offer: "just start the check? It takes about five minutes, and it isn't a medical exam" }
   };
+  // Said once in the welcome, so screen reader users can stop the double voice.
+  P.srOffer = "If you use a screen reader, say screen reader, and I'll turn my voice off.";
 
   function lower(s) { return s.charAt(0).toLowerCase() + s.slice(1); }
   P.displayNow = function (size, theme) { return "The text is " + P.SIZE_WORDS[size] + ", with " + P.THEME_WORDS[theme] + "."; };
-  P.welcome = function (ask, size, theme) {
-    return P.displayNow(size, theme) + " If you'd like the text bigger or smaller, or less contrast, just tell me. " + ask.q + " " + ask.sub;
+  // The welcome leads with who this is and an offer, not the display settings
+  // (Lions Services, Nov 18). size and theme are kept for older callers.
+  P.welcome = function (ask) {
+    if (!ask.intro) return "Hi, I'm the Resource Assistant. " + ask.q + " If you'd like the text size or colors changed first, just tell me. " + P.srOffer;
+    var offer = ask.offer.replace(/\?.*$/, "");
+    var after = ask.offer.slice(offer.length).replace(/^\?\s*/, "");
+    return ask.intro + " Would you like help changing the text size or colors, or would you like to " + offer + "?" + (after ? " " + after + "." : "") + " " + P.srOffer;
   };
-  P.listening = "I'm listening. Tell me if you'd like the text bigger, smaller or with less contrast, or say yes to begin.";
-  P.notReady = "That's okay. I'm here whenever you're ready. Just say yes, or tell me if you'd like the text bigger or smaller.";
+  // "Change the text size" with no direction: what it is now, and what to say.
+  P.displayHelp = function (size, theme) { return "Sure. " + P.displayNow(size, theme) + " Say bigger or smaller for the text, or more contrast or less contrast for the colors. When it looks right, say talk."; };
+  P.listening = "I'm listening. Say talk to begin, or tell me if you'd like the text size or colors changed.";
+  P.notReady = "That's okay. I'm here whenever you're ready. Just say talk, or tell me if you'd like the text size or colors changed.";
   P.fine = function (ask) { return "Good. " + ask.q + " Just say yes when you're ready."; };
   P.better = function (ask) { return " Is that better? When you're ready, " + lower(ask.q); };
+
+  // Screen reader mode and the assistant's own voice.
+  P.voice = {
+    srOn: "Okay, my voice is off, so your screen reader can read to you. To turn my voice back on, say voice on, or use Display settings.",
+    off: "Okay, my voice is off. To turn it back on, say voice on.",
+    on: "Okay, my voice is back on."
+  };
 
   // Replies to display commands, by situation.
   P.say = {
@@ -70,7 +90,7 @@
 
   // Every line above, in every form the pages can say it.
   P.all = function () {
-    var out = [P.listening, P.notReady];
+    var out = [P.listening, P.notReady, P.voice.on];
     Object.keys(P.feedback).forEach(function (k) { out.push(P.feedback[k]); });
     var says = [P.say.sizeMax, P.say.sizeMin, P.say.highAlready, P.say.toHigh, P.say.darkAlready, P.say.toDark, P.say.moreToDark, P.say.lessFromHigh, P.say.lessFromDark, P.say.lessAlready];
     P.SIZES.forEach(function (s) { says.push(P.say.sizeTo(s)); });
@@ -79,8 +99,9 @@
       var ask = P.ASKS[k];
       out.push(P.fine(ask));
       says.forEach(function (x) { out.push(x + P.better(ask)); });
-      P.SIZES.forEach(function (s) { P.THEMES.forEach(function (t) { out.push(P.welcome(ask, s, t)); }); });
+      out.push(P.welcome(ask));
     });
+    P.SIZES.forEach(function (s) { P.THEMES.forEach(function (t) { out.push(P.displayHelp(s, t)); }); });
     return out;
   };
 

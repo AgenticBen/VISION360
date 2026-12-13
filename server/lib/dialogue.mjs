@@ -556,6 +556,15 @@ export function createDialogue(ctx) {
     const now = answersOf(session).find((a) => a.questionId === question.id);
     return reply(session, ["Okay, let's go back to that.", now ? `Right now I have that ${lineFor(session, now)}.` : "", askOpen(question, w)], { expect: "answer", question: questionPayload(question, w) });
   }
+  // A go-back said in one breath ("undo", "previous question", "go back to
+  // my county") is confirmed first, so a misheard word in an answer can't
+  // jump the conversation back. Choosing a step from the list is already clear.
+  function confirmGoBack(session, step, resumePhase) {
+    const corpus = C(session);
+    const name = step.id === "__name" ? "your name" : recapLabel(corpus, step.id).toLowerCase();
+    session.state.pending = { type: "go_back_confirm", step, resumePhase };
+    return reply(session, [`Go back to ${name}? Say yes or no.`], { expect: "yes_no" });
+  }
   function handleGoBackPending(session, text) {
     const corpus = C(session);
     const st = session.state;
@@ -641,6 +650,14 @@ export function createDialogue(ctx) {
     if (g.staff && !["staff_contact", "staff_confirm", "name"].includes(st.phase)) return beginStaff(session);
 
     // Going back to an earlier step ----------------------------------------
+    if (st.pending && st.pending.type === "go_back_confirm") {
+      const pend = st.pending;
+      const yn = yesNo(text);
+      if (yn === "yes") { st.pending = null; return goBackTo(session, pend.step, pend.resumePhase); }
+      st.pending = null;
+      if (yn === "no" || / (never ?mind|carry on|continue|keep going|cancel) /.test(normalize(text))) return resumeAfterAside(session, ["Okay, carrying on."]);
+      // Neither: it was most likely an answer to the open question, so treat it as one.
+    }
     if (st.pending && st.pending.type === "go_back") return handleGoBackPending(session, text);
     const gb = goBackIntent(text);
     const wantsList = listStepsIntent(text);
@@ -651,7 +668,9 @@ export function createDialogue(ctx) {
         if (wantsList || (gb && !gb.target)) return resumeAfterAside(session, ["We haven't answered any questions yet, so there's nothing to go back to."]);
       } else if (gb && (gb.target || gb.last)) {
         const step = resolveStep(session, gb.target || "", { last: gb.last });
-        if (step && step.id) return goBackTo(session, step, resumePhase);
+        // With the new answer too ("go back to my county, it's Gaston") the
+        // intent is plain; otherwise ask first.
+        if (step && step.id) return step.interpretation && ["answer", "unknown", "declined"].includes(step.interpretation.kind) ? goBackTo(session, step, resumePhase) : confirmGoBack(session, step, resumePhase);
         // "go back to work" isn't a step: it's an answer, handled below.
         if (!gb.target || (step && (step.ambiguous || step.missing))) {
           st.pending = { type: "go_back", resumePhase };
@@ -970,8 +989,10 @@ export function createDialogue(ctx) {
           return reply(session, [`Thanks — I've noted that ${joinList(extra)}.`, askOpen(question, w)], { expect: "answer", question: questionPayload(question, w) });
         }
         st.unclearCount[question.id] = (st.unclearCount[question.id] || 0) + 1;
+        // Kept so staff can see which wordings weren't understood.
+        session.work.answerEvent(question.id, "unclear", String(text || "").slice(0, 200), "unclear", session.revision);
         const tail = st.unclearCount[question.id] >= 2 ? " You can also say skip, or that you're not sure." : "";
-        return reply(session, ["Sorry, I didn't quite catch that.", askWithChoices(question, w) + tail], { expect: "answer", question: questionPayload(question, w) });
+        return reply(session, ["Sorry, I didn't quite catch that.", askWithChoices(question, w, true) + tail], { expect: "answer", question: questionPayload(question, w) });
       }
     }
   }

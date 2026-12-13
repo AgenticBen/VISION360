@@ -499,7 +499,11 @@
             "low vision services",
             "low vision care",
             "magnifier",
-            "magnifiers"
+            "magnifiers",
+            "eyes checked",
+            "check my eyes",
+            "glasses",
+            "see better"
           ],
           "effects": [
             {
@@ -541,7 +545,15 @@
             "back to work",
             "keep my job",
             "career",
-            "college and work"
+            "college and work",
+            "job",
+            "work",
+            "working",
+            "job training",
+            "vocational rehab",
+            "vocational rehabilitation",
+            "voc rehab",
+            "resume"
           ],
           "effects": [
             {
@@ -595,7 +607,18 @@
             "around the house",
             "manage at home",
             "everyday tasks",
-            "independent living"
+            "independent living",
+            "chores",
+            "household",
+            "kitchen",
+            "laundry",
+            "cleaning",
+            "label things",
+            "labeling",
+            "medications",
+            "be independent",
+            "do things myself",
+            "living skills"
           ],
           "effects": [
             {
@@ -660,7 +683,14 @@
             "walking",
             "getting out",
             "travel training",
-            "orientation"
+            "orientation",
+            "orientation and mobility",
+            "o and m",
+            "paratransit",
+            "crossing the street",
+            "cross the street",
+            "getting places",
+            "travel"
           ],
           "effects": [
             {
@@ -721,7 +751,16 @@
             "ipad",
             "magnifier",
             "tech",
-            "apps"
+            "apps",
+            "smartphone",
+            "tablet",
+            "email",
+            "assistive technology",
+            "assistive tech",
+            "devices",
+            "gadgets",
+            "alexa",
+            "talking devices"
           ],
           "effects": [
             {
@@ -819,7 +858,15 @@
             "braille",
             "newspaper",
             "talking books",
-            "reading"
+            "reading",
+            "read",
+            "read print",
+            "read things",
+            "magazines",
+            "my bills",
+            "letters",
+            "audio books",
+            "library"
           ],
           "effects": [
             {
@@ -916,7 +963,16 @@
             "peer support",
             "talk to someone",
             "community",
-            "social"
+            "social",
+            "people like me",
+            "make friends",
+            "connect with others",
+            "socialize",
+            "other blind people",
+            "others with vision loss",
+            "mentor",
+            "peers",
+            "not be alone"
           ],
           "effects": [
             {
@@ -1012,7 +1068,23 @@
             "sports",
             "swimming",
             "cycling",
-            "gym"
+            "gym",
+            "hobbies",
+            "activities",
+            "fun",
+            "bowling",
+            "golf",
+            "biking",
+            "bike",
+            "tandem",
+            "dancing",
+            "yoga",
+            "beep baseball",
+            "goalball",
+            "crafts",
+            "music",
+            "hiking",
+            "outdoors"
           ],
           "effects": [
             {
