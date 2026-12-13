@@ -194,7 +194,8 @@ export function screenLabel(question, w, fallback) {
 
 export function greetingText() {
   return [
-    "Hi there! I'm the Vision 360 assistant from Lions Services. I'm an automated helper, and I'm here to help find services for people with vision loss.",
+    // The page's welcome already said who this is, so don't say hello twice.
+    "Great. I'm an automated helper from Lions Services, here to help find services for people with vision loss.",
     "This is a demo, so feel free to use made-up details.",
     "First, what's your first name?",
   ];
