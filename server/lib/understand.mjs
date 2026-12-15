@@ -370,6 +370,15 @@ export function interpretAnswer(text, q, ctx = {}) {
     matches.sort((a, b) => b.score - a.score);
   }
 
+  // How-often questions that read like "has this happened?" (food, utilities,
+  // transport): a plain "no" means never, and a plain "yes" asks often or
+  // sometimes, so nobody is told to pick from choices they never heard.
+  if (!matches.length && q.type === "single" && ["often", "sometimes", "never"].every((v) => values.includes(v))) {
+    const yn = yesNo(text);
+    if (yn === "no") return { kind: "answer", value: "never", phrase: "no" };
+    if (yn === "yes") return { kind: "ambiguous", options: ["often", "sometimes"], reason: "you said yes" };
+  }
+
   if (q.type === "multi") {
     let chosen = matches.map((m) => m.value);
     if (has(n, "all of them") || has(n, "everything") || has(n, "all of those")) chosen = values.filter((v) => !["none", "neither", "not_sure"].includes(v));

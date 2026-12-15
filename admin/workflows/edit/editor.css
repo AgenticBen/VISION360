@@ -28,7 +28,7 @@
 .ed-frame { position: absolute; border: 1.5px dashed #b7c6d9; border-radius: 16px; background: rgba(255,255,255,.35); }
 .ed-frame .ft { position: absolute; top: -13px; left: 14px; background: #051362; color: #fff; font-size: 12px; font-weight: 800; padding: 3px 10px; border-radius: 999px; letter-spacing: .03em; white-space: nowrap; cursor: pointer; }
 .ed-frame .ft:hover { background: #0b1f7a; }
-.ed-node { position: absolute; width: 260px; background: #fff; border: 1.5px solid #d5dde8; border-radius: 12px; box-shadow: 0 2px 6px rgba(15,29,51,.08); font-size: 13px; transition: box-shadow .15s, border-color .15s; }
+.ed-node { position: absolute; width: 300px; background: #fff; border: 1.5px solid #d5dde8; border-radius: 12px; box-shadow: 0 2px 6px rgba(15,29,51,.08); font-size: 13px; transition: box-shadow .15s, border-color .15s; }
 .ed-node:hover { border-color: #9fb3cc; }
 .ed-node.sel { border-color: var(--sky); box-shadow: 0 0 0 3px rgba(37,180,250,.35), 0 6px 16px rgba(15,29,51,.12); }
 .ed-node.err { border-color: var(--bad); }
@@ -51,6 +51,7 @@
 .nfoot { border-top: 1px solid var(--line); padding: 4px 6px; }
 .nfoot button { border: 0; background: none; font: inherit; font-size: 12px; font-weight: 700; color: var(--sky-ink); cursor: pointer; padding: 3px 4px; border-radius: 6px; }
 .nfoot button:hover { background: var(--sky-wash); }
+.ed-node.sel .nt { -webkit-line-clamp: unset; display: block; }
 .ntyped { padding: 0 10px 8px; font-size: 12px; color: var(--muted); font-style: italic; }
 
 .ed-tools { position: absolute; left: 12px; top: 12px; display: flex; gap: 6px; z-index: 6; flex-wrap: wrap; }
