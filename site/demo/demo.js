@@ -16,7 +16,7 @@
   "use strict";
 
   var SETTINGS_KEY = "v360-demo-settings";
-  var DEFAULTS = { textSize: "150", theme: "high", readAloud: true, rate: "1", bargeIn: false, announce: true, voiceName: "", endSilence: "2000" };
+  var DEFAULTS = { textSize: "150", theme: "standard", readAloud: true, rate: "1", bargeIn: false, announce: true, voiceName: "", endSilence: "2000", screenReader: false };
   var RATES = ["0.7", "0.85", "1", "1.2", "1.4"];
   var SILENCES = ["1200", "2000", "3200"];
 
@@ -47,11 +47,11 @@
     return out;
   }
   function saveSettings() {
+    // Turning the voice back on (by any control) leaves screen reader mode.
+    if (settings.readAloud) settings.screenReader = false;
     // Voice, speed and the like stay on this page's own key; text size and
     // colors go to the shared settings, which redraw the page.
-    var own = {};
-    Object.keys(settings).forEach(function (k) { if (k !== "textSize" && k !== "theme") own[k] = settings[k]; });
-    try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(own)); } catch (e) {}
+    try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(ownSettings())); } catch (e) {}
     if (window.V360Display) {
       var d = window.V360Display.get();
       if (d.textSize !== settings.textSize || d.theme !== settings.theme) window.V360Display.set({ textSize: settings.textSize, theme: settings.theme });
@@ -60,6 +60,11 @@
       document.documentElement.setAttribute("data-theme", settings.theme);
     }
     syncBar();
+  }
+  function ownSettings() {
+    var own = {};
+    Object.keys(settings).forEach(function (k) { if (k !== "textSize" && k !== "theme") own[k] = settings[k]; });
+    return own;
   }
   // Changed on another page or tab: follow along.
   if (window.V360Display) window.V360Display.onChange(function (d) { settings.textSize = d.textSize; settings.theme = d.theme; syncBar(); });
@@ -242,8 +247,9 @@
   // The question on the start screen, which the assistant also asks out loud.
   var PH = window.V360_PHRASES;
   var ASK = ON_ASSESSMENT ? PH.ASKS.assessment : PH.ASKS.demo;
-  function setAsk(q, sub) { ASK = { q: q, sub: sub }; $("start-h").textContent = q; $("start-sub").textContent = sub; }
-  setAsk(ASK.q, ASK.sub);
+  function setAsk(q, sub) { ASK = { q: q, sub: sub }; showAsk(); }
+  function showAsk() { $("start-h").textContent = ASK.q; $("start-sub").textContent = ASK.sub; }
+  showAsk();
   if (ON_ASSESSMENT) { document.title = "Vision Assessment — Vision 360"; $("page-h").textContent = "Vision Assessment"; }
   fetch("/api/assistant" + (FLOW ? "?flow=" + encodeURIComponent(FLOW) : ON_ASSESSMENT ? "?for=assessment" : ""), { cache: "no-store" }).then(function (r) {
     if (r.status === 404) throw new Error("gone");
@@ -371,9 +377,13 @@
   var SIZES = PH.SIZES;
   function welcomeText() { return PH.welcome(ASK, settings.textSize, settings.theme); }
   var localN = 0;
+  // A reply is either spoken by the assistant or sent to the screen reader,
+  // never both, so nobody hears two voices at once.
+  function speaksAloud() { return !!settings.readAloud && (canSpeak || natural.available); }
+  function announceReply(text) { if (!speaksAloud()) announce(text); }
   function localTurn(text, showCard) {
     addMessage("bot", text);
-    announce(text);
+    announceReply(text);
     if (showCard) { var panel = $("panel"); panel.textContent = ""; panel.appendChild(welcomeCard()); }
     if (settings.readAloud && (canSpeak || natural.available)) speak(text, "local-" + (++localN));
     else afterAssistant();
@@ -381,13 +391,16 @@
   function welcomeTurn() {
     // Heard it on the start screen already: don't repeat it all.
     var text = pre.heard ? PH.listening : welcomeText();
+    // Screen reader mode: say so first, and drop the offer it answers.
+    if (settings.screenReader) text = PH.voice.srOn + " " + welcomeText().replace(" " + PH.srOffer, "");
     localTurn(text, true);
   }
   function welcomeCard() {
     var card = el("section", { class: "card", "aria-labelledby": "wh" });
     card.appendChild(el("h3", { id: "wh", text: ASK.q }));
     var row = el("div", { class: "action-row" });
-    row.appendChild(el("button", { type: "button", class: "btn btn-primary", text: "Yes, let's start", onclick: function () { addMessage("you", "Yes"); proceed(); } }));
+    row.appendChild(el("button", { type: "button", class: "btn btn-primary", text: "Let's begin", onclick: function () { addMessage("you", "Let's begin"); proceed(); } }));
+    if (!settings.screenReader) row.appendChild(el("button", { type: "button", class: "btn btn-secondary", text: "I use a screen reader", onclick: function () { addMessage("you", "I use a screen reader"); screenReaderOn(); } }));
     row.appendChild(el("button", { type: "button", class: "btn btn-secondary", text: "Bigger text", onclick: function () { handleLocal("bigger text", { text: "Bigger text" }); } }));
     row.appendChild(el("button", { type: "button", class: "btn btn-secondary", text: "Smaller text", onclick: function () { handleLocal("smaller text", { text: "Smaller text" }); } }));
     row.appendChild(el("button", { type: "button", class: "btn btn-secondary", text: settings.theme === "high" ? "Less contrast" : "High contrast", onclick: function () { var t = settings.theme === "high" ? "less contrast" : "high contrast"; handleLocal(t, { text: t.charAt(0).toUpperCase() + t.slice(1) }); } }));
@@ -438,12 +451,67 @@
       var down = SIZES[i - 1];
       return { set: { textSize: down }, say: PH.say.sizeTo(down) };
     }
+    // "Help me change the text size", "the colors": say what it is now and what to say.
+    if (loose && /\b(change|changing|help|adjust|different|fix)\b/.test(t) && /\b(text|font|size|colou?rs?|contrast|screen)\b/.test(t)) {
+      return { say: PH.displayHelp(settings.textSize, settings.theme) };
+    }
     return null;
   }
+
+  // Screen reader mode and the assistant's voice, by voice or typing.
+  // Returns "sr", "off", "on" or null. Bare names ("JAWS", "screen reader")
+  // count only in the welcome, where they answer its offer; during the
+  // questions they could be an answer (a device, a goal), so a sentence like
+  // "I use JAWS" is needed, and not while a choice question is open.
+  var AT = "(a |my )?(screen ?readers?|jaws|nvda|voice ?over|talk ?back|narrator|zoom ?text)";
+  function voiceCommand(raw, inWelcome) {
+    var t = norm(raw).replace(/^(ok(ay)? |um+ |uh+ |please |can you |could you |just |yes |yeah )+/, "").replace(/( please| thanks| thank you| now)+$/, "").trim();
+    if (!t || t.split(" ").length > 8) return null;
+    if (/^(screen ?reader mode|screen ?reader on|voice off for (my )?screen ?reader)$/.test(t)) return "sr";
+    var q = app.lastTurn && app.lastTurn.question;
+    var choiceOpen = !inWelcome && q && ["single", "multi", "yes_no"].indexOf(q.type) !== -1;
+    if (!choiceOpen && new RegExp("^(i use|i'm using|im using|i am using|i have|i've got|ive got|using) " + AT + "( on)?$").test(t)) return "sr";
+    if (inWelcome && new RegExp("^" + AT + "$").test(t)) return "sr";
+    if (/^((turn |switch )?(your |the )?voice off|(turn |switch )off (your |the )?voice|mute|mute (yourself|your voice|the voice|the assistant)|be quiet|stop talking)$/.test(t)) return "off";
+    if (/^((turn |switch )?(your |the )?voice (back )?on|(turn |switch )on (your |the )?voice|unmute( yourself| your voice)?|read (it )?(aloud|out loud))$/.test(t)) return "on";
+    return null;
+  }
+  // Screen reader mode: the assistant stops speaking and stops listening on
+  // its own (its microphone would hear the screen reader), and each reply goes
+  // to the screen reader once. Remembered on this device.
+  function screenReaderOn() {
+    settings.screenReader = true; settings.readAloud = false; settings.announce = true;
+    saveSettings();
+    settings.screenReader = true;
+    stopSpeaking("settings", true); stopPreListen();
+    if (app.sessionId && app.mode === "voice") {
+      stopListening(); voice.on = false; app.mode = "text"; updateModeUi();
+      api("POST", "/api/session/" + app.sessionId + "/event", { type: "mode_switch", mode: "text" }).catch(function () {});
+    }
+    syncBar();
+    // Before the conversation, the welcome that follows says it.
+    if (app.sessionId) { localTurn(PH.voice.srOn, app.welcome); try { $("message").focus(); } catch (e) {} }
+  }
+  function voiceOff() {
+    settings.readAloud = false; saveSettings();
+    stopSpeaking("settings", true);
+    if (app.sessionId) localTurn(PH.voice.off, app.welcome); else announce(PH.voice.off, true);
+  }
+  function voiceOn() {
+    settings.readAloud = true; saveSettings();
+    if (app.sessionId) localTurn(PH.voice.on, app.welcome);
+  }
+  function runVoiceCommand(c) { if (c === "sr") screenReaderOn(); else if (c === "off") voiceOff(); else if (c === "on") voiceOn(); }
   function isNo(raw) { var t = norm(raw); return t.split(" ").length <= 6 && /^(no|nope|nah|not (now|yet|really|today)|no thanks?|no thank you|maybe later|later|i'm not ready|not ready)\b/.test(t); }
   function isFine(raw) { var t = norm(raw); return t.split(" ").length <= 8 && /\b(it's |that's |looks |is )?(good|fine|great|perfect|comfortable|that works|easy to read|i can see it)\b/.test(t) && !/\b(yes|yeah|yep|sure|please|help|start|ready)\b/.test(t); }
   // Handles words that never need the server. Returns true when handled.
   function handleLocal(text, display) {
+    var vc = voiceCommand(text, app.welcome);
+    if (vc) {
+      addMessage("you", (display && display.text) || text, { voice: display && display.voice });
+      runVoiceCommand(vc);
+      return true;
+    }
     var cmd = displayCommand(text, app.welcome);
     if (cmd) {
       addMessage("you", (display && display.text) || text, { voice: display && display.voice });
@@ -499,6 +567,9 @@
   // Sends one user turn. Turns are queued so they reach the server in order.
   function sendTurn(payload, display) {
     if (app.ended) return;
+    // A tap or typed answer replaces anything half-heard, so leftover words
+    // can't be sent later as the answer to the next question.
+    if (!(display && display.voice)) discardSpeech();
     if (payload.text && handleLocal(payload.text, display)) return;
     payload.clientTurnId = uid();
     payload.mode = app.mode;
@@ -541,13 +612,19 @@
   }
 
   // --------------------------------------------------------------- turns
+  function discardSpeech() {
+    voice.finalText = ""; voice.interimText = "";
+    clearSilenceTimer(); clearPending();
+  }
   function applyTurn(turn, state) {
     if (state) { app.state = state; app.revision = state.revision; }
     if (!turn) return;
+    // Words heard before this reply belong to the last question.
+    discardSpeech();
     if (turn.silent) { afterAssistant(); return; }
     app.lastTurn = turn;
     addMessage("bot", turn.text, { turnId: turn.turnId });
-    announce(turn.text);
+    announceReply(turn.text);
     var panelEl = $("panel");
     var focusWasInPanel = panelEl.contains(document.activeElement);
     renderPanel(turn, app.state);
@@ -1518,7 +1595,7 @@
 
   // Listening on the start screen, for a few minutes after the welcome.
   function startPreListen() {
-    if (!canListen || !onStartScreen() || pre.speaking) return;
+    if (!canListen || !onStartScreen() || pre.speaking || settings.screenReader) return;
     if (!pre.until) pre.until = Date.now() + 3 * 60 * 1000;
     if (Date.now() > pre.until || pre.listening) return;
     var r = new SR();
@@ -1540,6 +1617,9 @@
     pre.rec = null; pre.listening = false;
   }
   function startReply(text) {
+    var vc = voiceCommand(text, true);
+    if (vc === "sr") { screenReaderOn(); return startSession("text"); }
+    if (vc === "off") { voiceOff(); return; }
     var cmd = displayCommand(text, true);
     if (cmd) {
       if (cmd.set) { Object.keys(cmd.set).forEach(function (k) { settings[k] = cmd.set[k]; }); saveSettings(); }
@@ -1557,6 +1637,7 @@
 
   $("start-voice").addEventListener("click", function () { startSession(canListen ? "voice" : "text").then(function () { if (!canListen) fallbackToText("Talking isn't available in this browser, so we'll type instead."); }); });
   $("start-text").addEventListener("click", function () { startSession("text"); });
+  $("start-sr").addEventListener("click", function () { screenReaderOn(); startSession("text"); });
 
   // Space bar on the start screen starts the conversation (talking where the
   // browser can listen, typing otherwise), so someone sent straight to this
@@ -1564,7 +1645,7 @@
   // control (Space already presses it) or with a dialog open.
   function startFromKey() {
     if ($("start-voice").disabled) return;
-    $("start-voice").click();
+    $(settings.screenReader ? "start-text" : "start-voice").click();
   }
   document.addEventListener("keydown", function (e) {
     if (e.key !== " " && e.code !== "Space" && e.key !== "Enter") return;

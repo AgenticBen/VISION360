@@ -78,6 +78,19 @@
   };
   D.saved = function (get, own) { return D.read(get, own).settings; };
 
+  // Until Dec 2026 the assistant opened at 150% with high contrast and saved
+  // that on every visit, so a saved 150% + high contrast with nothing else
+  // changed is almost always the old default, not a choice. Pages that now
+  // default to standard colors reset it once per device (D.REV_KEY marks it).
+  D.REV_KEY = "v360-display-rev";
+  D.REV = "2";
+  D.isOldAssistantDefault = function (s) {
+    if (!s) return false;
+    return String(s.textSize) === "150" && s.theme === "high" &&
+      (!s.cursor || s.cursor === "default") && (!s.cursorColor || s.cursorColor === "black") &&
+      s.bold !== "on" && s.highlight !== "on";
+  };
+
   // The attributes to put on <html>.
   D.attributes = function (s) {
     return {
@@ -140,9 +153,11 @@
   var own = (script && script.getAttribute("data-legacy")) || (defaults.textSize === "100" ? "directory" : "assistant");
   var listeners = [];
   var first = D.read(get, own);
-  var current = D.normalize(first.settings, defaults);
+  var resetOld = defaults.theme !== "high" && get(D.REV_KEY) !== D.REV && D.isOldAssistantDefault(first.settings);
+  var current = D.normalize(resetOld ? null : first.settings, defaults);
   // One-time copy from the page's older key, so later pages see it too.
-  if (first.migrated) { try { window.localStorage.setItem(D.KEY, JSON.stringify(current)); } catch (e) {} }
+  if (first.migrated || resetOld) { try { window.localStorage.setItem(D.KEY, JSON.stringify(current)); } catch (e) {} }
+  try { window.localStorage.setItem(D.REV_KEY, D.REV); } catch (e) {}
 
   function apply() {
     var attrs = D.attributes(current);

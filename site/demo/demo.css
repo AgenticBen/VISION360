@@ -287,3 +287,6 @@ html[data-textsize="200"] .seg, html[data-textsize="300"] .seg, html[data-textsi
 
 /* Stop speaking, next to Send while the assistant is talking. */
 .btn-stop { border-color: var(--bad-ink); color: var(--bad-ink); font-weight: 800; }
+
+#start .sr-start { margin: 0 0 1.2rem; }
+#start .sr-start .btn { white-space: normal; }

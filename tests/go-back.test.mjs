@@ -39,6 +39,9 @@ test("going back straight to a named step, with or without the new answer", asyn
   const app = await makeApp();
   const { say } = await upToAge(app);
   let r = await say("can we go back to where I live");
+  assert.match(r.turn.text, /^Go back to .*\? Say yes or no\.$/);
+  assert.equal(r.turn.expect, "yes_no");
+  r = await say("yes");
   assert.equal(r.turn.question.id, "county");
   r = await say("never mind");
   assert.match(r.turn.text, /keep that as it is/);
@@ -46,12 +49,16 @@ test("going back straight to a named step, with or without the new answer", asyn
   assert.equal(answerOf(r, "county"), "mecklenburg");
 
   r = await say("previous question");
+  assert.equal(r.turn.expect, "yes_no", "asks first");
+  r = await say("yes");
   assert.equal(r.turn.question.id, "goals", "the last answer given");
   r = await say("work");
   assert.deepEqual(answerOf(r, "goals"), ["work"]);
   assert.equal(r.turn.question.id, "age_band");
 
   r = await say("go back to my name");
+  assert.match(r.turn.text, /^Go back to your name\? Say yes or no\.$/);
+  r = await say("yes");
   assert.match(r.turn.text, /Right now I have Sam/);
   r = await say("Samantha");
   assert.match(r.turn.text, /Thanks, Samantha\. Now, back to where we left off/);
@@ -133,4 +140,39 @@ test("go back, list and step numbers are understood", () => {
   assert.equal(stepNumber("number three"), 3);
   assert.equal(stepNumber("the second one"), 2);
   assert.equal(stepNumber("Gaston"), null);
+});
+
+// Lions Services saw the assistant jump back to an earlier question. A go-back
+// said in one breath now asks first, so a misheard word can't jump back.
+test("a one-word go-back ('undo') asks first; no carries on with the same question", async () => {
+  const app = await makeApp();
+  const { say } = await upToAge(app);
+  let r = await say("undo");
+  assert.equal(r.turn.expect, "yes_no");
+  assert.match(r.turn.text, /^Go back to .*\? Say yes or no\.$/);
+  assert.equal(r.state.answers.length, 3, "nothing changed yet");
+  r = await say("no");
+  assert.match(r.turn.text, /carrying on/i);
+  assert.equal(r.turn.question.id, "age_band");
+});
+
+test("an answer instead of yes or no is taken as the answer to the open question", async () => {
+  const app = await makeApp();
+  const { say } = await upToAge(app);
+  let r = await say("previous question");
+  assert.equal(r.turn.expect, "yes_no");
+  r = await say("65 or older");
+  assert.equal(answerOf(r, "age_band") !== undefined, true, "age answered");
+  assert.notEqual(r.turn.question && r.turn.question.id, "goals", "did not go back");
+});
+
+test("answers that only mention going back never jump back", async () => {
+  const app = await makeApp();
+  const { say } = await upToAge(app);
+  for (const text of ["my back hurts", "back", "previous", "the last one"]) {
+    const r = await say(text);
+    assert.notEqual(r.turn.expect, "yes_no", text);
+    assert.notEqual(r.turn.expect, "go_back", text);
+    assert.notEqual(r.turn.question && r.turn.question.id, "goals", text);
+  }
 });

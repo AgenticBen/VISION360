@@ -72,8 +72,15 @@ export function joinList(items, word = "and") {
   return items.slice(0, -1).join(", ") + ` ${word} ` + items[items.length - 1];
 }
 
-// Offered after an unclear answer.
-export function askWithChoices(question, w) {
+// Offered after an unclear answer. numbered: read the choices as a numbered
+// list, so a bare number can answer (understand.mjs numberedChoice).
+export function askWithChoices(question, w, numbered = false) {
+  if (numbered && !TYPED_TYPES.has(question.type) && (question.options || []).length) {
+    const opts = (question.options || []).filter((o) => !["not_sure", "never_or_unknown"].includes(o.value));
+    const qx = askOpen(question, w).replace(/\?.*$/, "?");
+    const list = opts.map((o, i) => `${i + 1}, ${optLabel(question, o.value)}.`).join(" ");
+    return `${qx} You can say a number. ${list}` + (question.type === "multi" ? " You can choose more than one." : "");
+  }
   if (TYPED_TYPES.has(question.type) && question.type !== "consent") return askOpen(question, w) + (question.help ? " " + question.help : "");
   const vals = (question.options || []).map((o) => o.value).filter((v) => !["not_sure", "never_or_unknown"].includes(v));
   if (question.id === "actor") return "Is this for you, for a family member or friend, or are you a professional making a referral?";
@@ -187,7 +194,8 @@ export function screenLabel(question, w, fallback) {
 
 export function greetingText() {
   return [
-    "Hi there! I'm the Vision 360 assistant from Lions Services. I'm an automated helper, and I'm here to help find services for people with vision loss.",
+    // The page's welcome already said who this is, so don't say hello twice.
+    "Great. I'm an automated helper from Lions Services, here to help find services for people with vision loss.",
     "This is a demo, so feel free to use made-up details.",
     "First, what's your first name?",
   ];

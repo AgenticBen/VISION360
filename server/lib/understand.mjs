@@ -129,12 +129,48 @@ export function strictConfirm(text) {
 
 // ---------------------------------------------------------------- options
 // Everyday words for each option live in the workflow data (option.aliases).
+// Everyday words for a how-often scale. They apply to any question whose
+// options are often / sometimes / never (a shared scale, like yes and no),
+// and add to the workflow's own aliases; they never replace them. The longest
+// phrase wins, so "not a lot" means sometimes even though it contains "a lot".
+const OFTEN_SCALE = {
+  often: ["a lot", "lots", "all the time", "constantly", "always", "every day", "most of the time", "frequently", "very often", "many times", "regularly", "a great deal", "quite a lot", "quite often"],
+  sometimes: ["once in a while", "now and then", "now and again", "occasionally", "a little", "here and there", "from time to time", "every so often", "a few times", "once or twice", "a bit", "not a lot", "not much", "not very often", "not often"],
+  never: ["not really", "nope", "not at all", "not ever", "never happened", "no never"],
+};
+function scalePhrases(opt, q) {
+  const vals = (q.options || []).map((o) => o.value);
+  if (!["often", "sometimes", "never"].every((v) => vals.includes(v))) return [];
+  return OFTEN_SCALE[opt.value] || [];
+}
+
+// The choices as they are read out in a numbered list after an unclear
+// answer (phrasing.mjs askWithChoices): every option except "not sure".
+export function listedOptions(q) {
+  return (q.options || []).filter((o) => !["not_sure", "never_or_unknown"].includes(o.value));
+}
+// A bare number, or numbers, said after that list: "3", "three", "1 and 4".
+function numberedChoice(n, q) {
+  const opts = listedOptions(q);
+  const words = n.trim().split(" ").filter((w) => !["and", "or", "number", "numbers", "option", "the", "please", "um", "uh", "ok", "okay"].includes(w));
+  if (!words.length || words.length > 4) return null;
+  const picked = [];
+  for (const w of words) {
+    const k = /^\d{1,2}$/.test(w) ? Number(w) : NUMBER_WORDS[w];
+    if (!k || !opts[k - 1]) return null;
+    picked.push(opts[k - 1].value);
+  }
+  if (q.type !== "multi" && picked.length !== 1) return null;
+  return q.type === "multi" ? [...new Set(picked)] : picked[0];
+}
+
 function optionPhrases(opt, q) {
   const list = [];
   if (opt.label_voice) list.push(opt.label_voice);
   if (opt.label_screen) list.push(opt.label_screen);
   list.push(opt.value.replace(/_/g, " "));
   for (const a of opt.aliases || []) list.push(a);
+  for (const a of scalePhrases(opt, q)) list.push(a);
   return [...new Set(list.map((p) => p.toLowerCase()))];
 }
 
@@ -318,6 +354,11 @@ export function interpretAnswer(text, q, ctx = {}) {
 
   const ord = ordinalChoice(n, q);
   if (ord) return { kind: "answer", value: q.type === "multi" ? [ord] : ord, phrase: "ordinal" };
+  // After a miss the choices are read as a numbered list, so a bare number counts.
+  if (ctx.attempts >= 1) {
+    const num = numberedChoice(n, q);
+    if (num) return { kind: "answer", value: num, phrase: "number" };
+  }
 
   let matches = matchOptions(n, q);
 
