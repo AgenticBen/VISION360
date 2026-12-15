@@ -18,7 +18,8 @@
 
   var TYPES = { single: "Choose one", multi: "Choose any", yes_no: "Yes / no", text: "Short text", long_text: "Long text", email: "Email", phone: "Phone", address: "Address", date: "Date", consent: "Consent" };
   var CHOICE = ["single", "multi", "yes_no", "consent"];
-  var NODE_W = 260, FOLLOW_DX = 300, ROW_GAP = 26, COL_GAP = 90, TOP = 70, LEFT = 50;
+  // Cards are wide enough to read a whole question; sections have room between them.
+  var NODE_W = 300, FOLLOW_DX = 340, ROW_GAP = 32, COL_GAP = 120, TOP = 70, LEFT = 50;
 
   var S = {
     meta: null, published: null, flow: null, versions: [], version: 1, draftRevision: 0, hasDraft: false,
@@ -91,7 +92,9 @@
   var status, canvas, world, svg, insp, rail, pct;
   function build() {
     root.textContent = "";
-    root.className = "ed";
+    // The versions list starts tucked away (the Versions button shows it), so the
+    // canvas gets the room.
+    root.className = "ed no-rail";
     status = el("span", { class: "chip", text: "Loading…" });
     var nameIn = el("input", { class: "inp name", placeholder: "Your name", value: name, "aria-label": "Your name (shown on versions)" });
     nameIn.addEventListener("change", function () { name = nameIn.value.trim(); try { localStorage.setItem("v360-editor-name", name); } catch (e) {} });

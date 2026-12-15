@@ -68,13 +68,29 @@
     ]);
   }
 
+  // A published workflow with saved edits that never went live: say so plainly,
+  // and warn when the live version changed after the draft was saved, because
+  // publishing that draft would replace those newer live changes.
+  function draftNotice(f) {
+    if (f.status === "draft" || !f.draft) return null;
+    var saved = f.draft.updated_at, liveAt = f.lastPublished && f.lastPublished.date;
+    var behind = saved && liveAt && new Date(liveAt) > new Date(saved);
+    var kids = [
+      el("strong", { text: "Edits saved " + A.ago(saved) + (f.draft.author ? " by " + f.draft.author : "") + " are not live yet." }),
+      el("span", { text: " Open the editor to check them, then Publish to make them live or Discard draft to drop them." })
+    ];
+    if (behind) kids.push(el("p", { class: "danger-text", style: "margin:6px 0 0", text: "The live version (v" + f.version + ") changed " + A.ago(liveAt) + ", after this draft was saved. Publishing the draft as it is would undo those newer changes." }));
+    return el("div", { class: "draft-note" + (behind ? " behind" : ""), role: "note" }, kids);
+  }
+
   function card(f) {
     var used = f.usedBy.length ? f.usedBy.map(function (u) { return el("span", { class: "chip sky", text: u }); }) : [el("span", { class: "chip", text: "Not used live yet" })];
     var head = el("div", { class: "req-head" }, [
       el("h2", { style: "margin:0", text: f.title }),
       f.onSite ? el("span", { class: "chip main-chip", text: "★ Live on the site", title: f.group === "assessment" ? "Vision Assessment in the site menu opens this" : "Resource Assistant in the site menu runs this" }) : null,
-      f.status === "draft" ? el("span", { class: "chip amber", text: "Not published yet" }) : f.draft ? el("span", { class: "chip amber", text: "Unpublished draft" }) : null
+      f.status === "draft" ? el("span", { class: "chip amber", text: "Not published yet" }) : f.draft ? el("span", { class: "chip amber", text: "Unpublished changes" }) : null
     ]);
+    var draftNote = draftNotice(f);
     var share;
     if (f.url) {
       var copyBtn = el("button", { type: "button", class: "btn sm", text: "Copy link" });
@@ -104,6 +120,7 @@
     if (!f.onSite && !protectedId && f.id !== "referral") actions.push(el("button", { type: "button", class: "btn danger", text: "Delete", onclick: function () { askDelete(f); } }));
     var art = el("article", { class: "card flow-card" + (f.onSite ? " is-main" : ""), id: "flow-" + f.id }, [
       head,
+      draftNote,
       el("p", { class: "muted", style: "margin:0", text: f.description || "" }),
       el("div", { style: "display:flex;gap:6px;flex-wrap:wrap" }, used),
       share,

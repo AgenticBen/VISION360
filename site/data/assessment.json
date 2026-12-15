@@ -3055,8 +3055,8 @@
       "domain": "social_needs",
       "type": "single",
       "prompt_screen": "In the last year, has food run out before there was money to buy more?",
-      "prompt_voice": "In the last year, has food run out before there was money to buy more?",
-      "voice_template": "In the past year, has food ever run out before there was money to buy more?",
+      "prompt_voice": "In the last year, has food run out before there was money to buy more? Would you say often, sometimes, or never?",
+      "voice_template": "In the past year, has food ever run out before there was money to buy more? Would you say often, sometimes, or never?",
       "recap_label": "Food running out",
       "topic_words": [
         "food"
@@ -3107,8 +3107,8 @@
       "domain": "social_needs",
       "type": "single",
       "prompt_screen": "In the last year, has a utility company threatened to shut off service?",
-      "prompt_voice": "In the last year, has a utility company threatened to cut off the power, water or gas?",
-      "voice_template": "In the past year, has a utility company threatened to shut off the power, water or gas?",
+      "prompt_voice": "In the last year, has a utility company threatened to cut off the power, water or gas? Would you say often, sometimes, or never?",
+      "voice_template": "In the past year, has a utility company threatened to shut off the power, water or gas? Would you say often, sometimes, or never?",
       "recap_label": "Utility shut-off threats",
       "topic_words": [
         "utility",
@@ -3172,8 +3172,8 @@
       "domain": "social_needs",
       "type": "single",
       "prompt_screen": "In the last year, has a lack of transport meant missing an appointment, work, or getting the things needed for daily life?",
-      "prompt_voice": "In the last year, has a lack of transport stopped the person getting to appointments or getting what they need?",
-      "voice_template": "In the past year, has getting a ride or transportation kept {obj} from appointments or things {S} need{s}?",
+      "prompt_voice": "In the last year, has a lack of transport stopped the person getting to appointments or getting what they need? Would you say often, sometimes, or never?",
+      "voice_template": "In the past year, has getting a ride or transportation kept {obj} from appointments or things {S} need{s}? Would you say often, sometimes, or never?",
       "recap_label": "Transportation problems",
       "topic_words": [
         "transport",
@@ -3407,8 +3407,8 @@
       "domain": "social_needs",
       "type": "single",
       "prompt_screen": "How often does the person feel lonely or isolated?",
-      "prompt_voice": "How often does the person feel lonely or cut off from other people?",
-      "voice_template": "How often {do} {S} feel lonely or cut off from people?",
+      "prompt_voice": "How often does the person feel lonely or cut off from other people? Often, sometimes, or never?",
+      "voice_template": "How often {do} {S} feel lonely or cut off from people? Often, sometimes, or never?",
       "recap_label": "Feeling lonely or cut off",
       "topic_words": [
         "lonely",
