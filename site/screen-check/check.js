@@ -39,6 +39,7 @@
   var html = document.documentElement;
   var KEY = "v360-check";               // this tab's check id and token, to carry on after a reload
   var FROM_KEY = "v360-check-from";     // set by the Vision Assessment's "Check my screen settings" button
+  var LINK_KEY = "v360-linked-from";    // set when the person says yes to the other assessment (assistant <-> assessment)
   var ASSIST_KEY = "v360-demo-settings"; // the assistant's own settings (speech rate)
   var NAMES = { speech_rate: "Speaking speed", magnification: "Text size", pictures: "Pictures", contrast: "Colors", cursor: "Pointer", bold: "Text weight", highlight: "Word highlighting" };
   // The same live test runs as the Vision Assessment (/assessment/). The older
@@ -374,6 +375,11 @@
     leaveStart();
     var from = null;
     try { from = JSON.parse(sessionStorage.getItem(FROM_KEY) || "null"); } catch (e) {}
+    // Sent here by a "yes" at the end of the Resource Assistant: link the
+    // two (used once, within half an hour; shared computers start fresh).
+    var linked = null;
+    try { linked = JSON.parse(sessionStorage.getItem(LINK_KEY) || "null"); sessionStorage.removeItem(LINK_KEY); } catch (e) {}
+    if (!from && linked && linked.sessionId && linked.token && Date.now() - Number(linked.at) < 30 * 60 * 1000) from = { sessionId: linked.sessionId, token: linked.token };
     var dev = detectDevice();
     if (st.sr) dev.skipPointer = true; // the pointer test needs a mouse and eyes on the screen
     st.deviceKey = dev.key;
@@ -879,6 +885,15 @@
     return wrap;
   }
 
+  // The person goes on to the Resource Assistant, linked to this test by its
+  // own id and token, so the assistant won't offer the Vision Assessment again.
+  function goAssistant() {
+    st.offerOpen = false;
+    try { sessionStorage.setItem(LINK_KEY, JSON.stringify({ checkId: st.id, token: st.token, at: Date.now() })); } catch (e) {}
+    stopSpeaking(); stopListening(); bargeIn(false);
+    location.href = "/demo/";
+  }
+
   function showResults(c) {
     try { sessionStorage.removeItem(KEY); } catch (e) {}
     stopListening();
@@ -894,13 +909,18 @@
       el("p", { class: "hint print-note", text: "Printing or saving as a PDF uses your colors and text size." }),
       guideSection(c),
       suggestSection(c),
+      c.offer_assistant ? el("section", { class: "offer-next", "aria-labelledby": "offer-h" }, [
+        el("h3", { id: "offer-h", text: "Next: the Resource Assistant" }),
+        el("p", { text: "It asks a few questions and suggests services that could help. Use the \u201cTalk to the Resource Assistant\u201d button." }),
+      ]) : null,
     ];
+    st.offerAssistant = !!c.offer_assistant; st.offerOpen = false;
     screen({ title: ended ? "Your results so far" : "Your screen settings", resume: null,
       sub: ended ? "You ended early. What you did is saved, and Lions Services staff will see it. These settings are on now, on this device." : "These settings are on now, on this device. Lions Services staff will see your results" + (c.status === "finished" ? "." : " when you finish."), body: body,
       actions: [
         { label: "Print or save as PDF", primary: true, onClick: function () { window.print(); } },
         { label: "Copy to share", onClick: function () { var t = summaryText(c); (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { copyMsg.textContent = "✓ Copied. Paste it into an email or message to share it."; }).catch(function () { copyMsg.textContent = t; }); } },
-      ],
+      ].concat(c.offer_assistant ? [{ label: "Talk to the Resource Assistant", onClick: goAssistant }] : []),
       speak: null });
     // The page reads itself aloud, section by section. "Scroll down",
     // "pause" and the side buttons work while it reads.
@@ -1141,7 +1161,13 @@
     syncSide();
     (function next() {
       if (st.reader !== R || R.paused || my !== R.token) return;
-      if (R.si >= R.sections.length) { R.done = true; setReading(null); syncSide(); say(C.say.readerDone); return; }
+      if (R.si >= R.sections.length) {
+        R.done = true; setReading(null); syncSide();
+        // At the end of the results, ask once about the Resource Assistant.
+        if (st.offerAssistant && C.say.offerAssistant) { st.offerAssistant = false; say(C.say.offerAssistant).then(function () { st.offerOpen = true; }); }
+        else say(C.say.readerDone);
+        return;
+      }
       var sec = R.sections[R.si];
       if (!sec.lines) sec.lines = linesOf(sec.el);
       if (R.li >= sec.lines.length) { R.si++; R.li = 0; R.manual = false; return next(); }
@@ -1162,6 +1188,7 @@
   }
   function continueReader() {
     var R = st.reader; if (!R) return;
+    st.offerOpen = false;
     if (R.done) { R.done = false; R.si = 0; R.li = 0; }
     R.paused = false;
     readOn();
@@ -1182,6 +1209,9 @@
       for (var i = ev.resultIndex; i < ev.results.length; i++) {
         if (!ev.results[i].isFinal) continue;
         var t = ev.results[i][0].transcript;
+        // The open question about the Resource Assistant: yes goes there, no closes it.
+        if (st.offerOpen && YES.test(norm(t))) { goAssistant(); return; }
+        if (st.offerOpen && NO.test(norm(t))) { st.offerOpen = false; say(C.say.offerDeclined); continue; }
         var c = K.parse(t);
         if (!c) continue;
         if (st.lastSay && K.norm(st.lastSay).indexOf(K.norm(t)) !== -1) continue;

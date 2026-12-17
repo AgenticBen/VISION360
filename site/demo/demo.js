@@ -540,6 +540,11 @@
     var body = { noticeAccepted: true, mode: mode, display: currentDisplay() };
     if (FLOW) body.flow = FLOW;
     else if (ON_ASSESSMENT) body.for = "assessment";
+    // Sent here by the person's own "yes" at the end of the other assessment:
+    // link the two, so this one doesn't offer that one again. Used once, and
+    // only within half an hour, so the next person on a shared computer starts fresh.
+    var linked = takeLinkedFrom();
+    if (linked) body.from = linked;
     return api("POST", "/api/session", body).then(function (j) {
       app.sessionId = j.sessionId;
       app.token = j.token;
@@ -645,8 +650,10 @@
     box.setAttribute("placeholder", inp && inp.placeholder ? inp.placeholder : turn.expect === "email" || (inp && inp.inputmode === "email") ? "Type your email address" : inp && inp.inputmode === "tel" ? "Type the phone number" : turn.expect === "name" ? "Type your first name" : inp ? "Type your answer" : "");
     if (inp && app.mode !== "voice") { try { box.focus({ preventScroll: true }); } catch (e) {} }
     if (turn.expect === "ended") {
+      // They said yes to the other assessment: it opens after the goodbye.
+      app.next = turn.next && turn.next.url && /^\/(assessment|demo)\/$/.test(turn.next.url) ? turn.next : null;
       // Say goodbye first, then close everything down.
-      if (settings.readAloud && (canSpeak || natural.available)) { app.endAfterSpeech = true; speak(turn.speech || turn.text, turn.turnId); }
+      if (settings.readAloud && (canSpeak || natural.available)) { app.endAfterSpeech = true; app.spokeGoodbye = true; speak(turn.speech || turn.text, turn.turnId); }
       else finishSession(false);
       return;
     }
@@ -1376,6 +1383,27 @@
     location.href = "/assessment/";
   });
 
+  // The hand-off between the Resource Assistant and the Vision Assessment
+  // lives in this tab only (sessionStorage), and only from the moment the
+  // person goes on to the other one.
+  var LINK_KEY = "v360-linked-from";
+  function takeLinkedFrom() {
+    var v = null;
+    try { v = JSON.parse(sessionStorage.getItem(LINK_KEY) || "null"); sessionStorage.removeItem(LINK_KEY); } catch (e) {}
+    if (!v || !v.token || !(v.sessionId || v.checkId) || !(Date.now() - Number(v.at) < 30 * 60 * 1000)) return null;
+    return { sessionId: v.sessionId || undefined, checkId: v.checkId || undefined, token: v.token };
+  }
+  var NEXT_WORDS = {
+    assessment: { h: "Next: the Vision Assessment", text: "A short check of how your vision affects everyday things, like reading and colors. It isn't a medical eye exam.", link: "Start the Vision Assessment" },
+    assistant: { h: "Next: the Resource Assistant", text: "It asks a few questions and suggests services that could help.", link: "Talk to the Resource Assistant" },
+  };
+  function goNext() {
+    if (!app.next) return;
+    try { sessionStorage.setItem(LINK_KEY, JSON.stringify({ sessionId: app.sessionId, token: app.token, at: Date.now() })); } catch (e) {}
+    location.href = app.next.url;
+  }
+  $("next-link").addEventListener("click", function (e) { e.preventDefault(); goNext(); });
+
   function finishSession(userEnded) {
     app.ended = true;
     stopSpeaking("end", true);
@@ -1396,6 +1424,20 @@
     $("ended").hidden = false;
     try { $("ended").scrollIntoView({ block: "start" }); } catch (e) {}
     $("check-cta").hidden = !(ON_ASSESSMENT && checkOn && app.sessionId);
+    var next = !userEnded && app.next && NEXT_WORDS[app.next.kind] ? app.next : null;
+    $("next-cta").hidden = !next;
+    if (next) {
+      var w = NEXT_WORDS[next.kind];
+      $("next-h").textContent = w.h; $("next-text").textContent = w.text;
+      $("next-link").textContent = w.link; $("next-link").setAttribute("href", next.url);
+      $("check-cta").hidden = true;
+      // The goodbye was spoken ("I'll open it for you now"): open it. With a
+      // screen reader or read-aloud off, the link takes focus instead, so
+      // nothing moves under them.
+      if (app.spokeGoodbye) { setTimeout(goNext, 600); return; }
+      $("next-link").focus();
+      return;
+    }
     if (app.sessionId) showFeedback(); else $("ended-h").focus();
   }
 
