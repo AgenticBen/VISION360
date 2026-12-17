@@ -62,7 +62,7 @@
         return j;
       }); });
   }
-  function when(iso) { return iso ? new Date(iso).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : ""; }
+  function when(iso) { return iso ? new Date(iso).toLocaleString(undefined, { timeZone: "America/New_York", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : ""; }
   function ago(iso) {
     if (!iso) return "";
     var s = (Date.now() - new Date(iso).getTime()) / 1000;
@@ -70,7 +70,7 @@
     if (s < 3600) return Math.round(s / 60) + "m ago";
     if (s < 86400) return Math.round(s / 3600) + "h ago";
     if (s < 86400 * 7) return Math.round(s / 86400) + "d ago";
-    return new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+    return new Date(iso).toLocaleDateString(undefined, { timeZone: "America/New_York", month: "short", day: "numeric" });
   }
   /* Two-click confirm (the CRM's "armed" pattern). */
   function confirm2(btn, armedLabel, fn) {
