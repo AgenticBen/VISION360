@@ -77,14 +77,15 @@ test("pictures: start small and grow too", () => {
   assert.equal(C.next("pictures", t, ctx).prompt.px, 18);
 });
 
-test("speech rate: starts slowest, steps with faster/slower, keeps on 'keep'", () => {
+test("speech rate: starts at normal, steps with faster/slower, keeps on 'keep'", () => {
   let p = C.next("speech_rate", []).prompt;
-  assert.equal(p.rate, "0.7");
+  assert.equal(p.rate, "1");
   const tr = (a) => ({ answer: a });
-  assert.equal(C.next("speech_rate", [tr("faster"), tr("faster")]).prompt.rate, "1");
-  assert.equal(C.next("speech_rate", [tr("faster"), tr("faster"), tr("slower")]).prompt.rate, "0.85");
-  assert.equal(C.next("speech_rate", [tr("slower")]).prompt.rate, "0.7", "never below the slowest");
-  const done = C.next("speech_rate", [tr("faster"), tr("keep")]);
+  assert.equal(C.next("speech_rate", [tr("slower"), tr("slower")]).prompt.rate, "0.7");
+  assert.equal(C.next("speech_rate", [tr("slower"), tr("slower"), tr("faster")]).prompt.rate, "0.85");
+  assert.equal(C.next("speech_rate", [tr("slower"), tr("slower"), tr("slower")]).prompt.rate, "0.7", "never below the slowest");
+  assert.equal(C.next("speech_rate", [tr("faster"), tr("faster"), tr("faster")]).prompt.rate, "1.4", "never above the fastest");
+  const done = C.next("speech_rate", [tr("slower"), tr("keep")]);
   assert.equal(done.done, true);
   assert.equal(done.result.recommended_value, "0.85");
   assert.equal(done.result.apply.rate, "0.85");
