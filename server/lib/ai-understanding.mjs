@@ -267,7 +267,7 @@ export async function extractWithAI(env, fetchImpl, { questions, utterance, toda
 
 // Pull an email address out of a messy spoken reply. The result must look
 // like an address; it is always read back to the person for a yes.
-// Off unless V360_AI_EMAIL=on. Returns { email, usage }.
+// On whenever AI help is on, unless V360_AI_EMAIL=off. Returns { email, usage }.
 export async function extractEmailWithAI(env, fetchImpl, { utterance }) {
   const user = {
     person_said: String(utterance).slice(0, 300),

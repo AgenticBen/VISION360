@@ -12,7 +12,7 @@ When the rules in `server/lib/understand.mjs` can't tell which choice a spoken o
 | `V360_AI_MODEL` | model id | `claude-haiku-5-5` | Model to call. |
 | `V360_AI_TIMEOUT_MS` | milliseconds | `2500` | After this, the rules' answer stands. |
 | `V360_AI_OPENING` | `on` | off | Lets AI pull answers out of the opening sentence. |
-| `V360_AI_EMAIL` | `on` | off | Lets AI pull an email address out of messy speech (always read back). |
+| `V360_AI_EMAIL` | `off` | on | Haiku works out an email address from messy speech ("john dot smith at gmail"). Always spelled back for a yes. Set `off` to stop it. |
 | `V360_AI_PROVIDER` | `anthropic`, `gateway` | `anthropic` when the key is set | `gateway` uses the older Vercel AI Gateway path (Gemini). |
 
 Never eligible: free-text answers (name, email, phone, address, date, consent), yes/no questions, `age_band` and `county`.

@@ -260,3 +260,32 @@ test("Claude: the Vision Assessment uses the same help, opted in per question, a
   assert.equal(t.state.answers.find((a) => a.questionId === "reading_print").value, "a_lot");
   assert.match(t.turn.text, /I've noted "a lot"/i);
 });
+
+test("Claude: works out a spoken email address by default when AI is on, and it is spelled back for a yes", async () => {
+  const log = [];
+  const app = await appWith(null, null, { V360_AI_UNDERSTANDING: "on", ANTHROPIC_API_KEY: "k" }, fakeClaude((body) => {
+    const u = JSON.parse(body.messages[0].content);
+    log.push(u);
+    return { email: "john.smith@gmail.com" };
+  }));
+  const r = await call(app, "POST", "/api/session", { noticeAccepted: true, mode: "text", flow: "v360-interest" });
+  const say = talker(app, { id: r.json.sessionId, token: r.json.token });
+  await say("Jane Doe");
+  await say("704 555 1234");
+  await say("yes");
+  const t = await say("it's john smith with a dot in the middle at gmail");
+  assert.equal(log.length, 1, "one Haiku call for the email");
+  assert.ok(log[0].person_said.includes("gmail"));
+  assert.match(t.turn.text, /john\.smith@gmail\.com/);
+  assert.match(t.turn.text, /Is that right\?/);
+});
+
+test("Claude: V360_AI_EMAIL=off keeps email reading on the rules", async () => {
+  const log = [];
+  const app = await appWith(null, null, { V360_AI_UNDERSTANDING: "on", ANTHROPIC_API_KEY: "k", V360_AI_EMAIL: "off" }, fakeClaude(() => { log.push(1); return { email: "x@y.com" }; }));
+  const r = await call(app, "POST", "/api/session", { noticeAccepted: true, mode: "text", flow: "v360-interest" });
+  const say = talker(app, { id: r.json.sessionId, token: r.json.token });
+  for (const l of ["Jane Doe", "704 555 1234", "yes"]) await say(l);
+  await say("it's john smith with a dot in the middle at gmail");
+  assert.equal(log.length, 0);
+});

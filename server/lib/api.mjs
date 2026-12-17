@@ -1293,6 +1293,6 @@ function aiCosts(env, usage, perCall) {
     measuredUsd: +measured.toFixed(6), unpricedCalls: unpriced, perCallUsd: flat, estimateUsd,
     perConversationUsd: usage.conversations && estimateUsd != null ? +(estimateUsd / usage.conversations).toFixed(6) : null,
     avgMs: usage.aiAvgMs ?? null, failures: usage.aiFailures || 0, timeouts: usage.aiTimeouts || 0,
-    switches: { opening: env.V360_AI_OPENING === "on", email: env.V360_AI_EMAIL === "on", questions: String(env.V360_AI_QUESTIONS || "") },
+    switches: { opening: env.V360_AI_OPENING === "on", email: env.V360_AI_EMAIL !== "off", questions: String(env.V360_AI_QUESTIONS || "") },
   };
 }
