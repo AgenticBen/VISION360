@@ -9,7 +9,7 @@
 //       result: { measured_limit, recommended_value, unit, tries, flags, apply }
 //
 // The tests:
-//   speech_rate    starts at the slowest speed; "faster" / "slower" / "keep"
+//   speech_rate    starts at normal speed (1x); "faster" / "slower" / "keep"
 //   magnification  a staircase: two right in a row at a size moves to the
 //                  next smaller size; two wrong at a size ends the test;
 //                  "I can't tell" counts as wrong. Recommended text size is
@@ -188,8 +188,10 @@ function struggleFlags(trials) {
 const totalMs = (trials) => trials.reduce((n, t) => n + (Number(t.ms) || 0), 0);
 
 // ---------------------------------------------------------------- speech rate
+// Starts at normal speed; people can go slower or faster from there.
+const RATE_START = RATES.indexOf("1");
 function speechRate(trials) {
-  let i = 0;
+  let i = RATE_START;
   for (const t of trials) {
     if (t.answer === "keep") {
       return { done: true, result: { measured_limit: RATES[i], recommended_value: RATES[i], unit: "rate", tries: trials.length, flags: struggleFlags(trials), apply: { rate: RATES[i] } } };
@@ -425,7 +427,7 @@ export function describe(setting, result) {
   const v = result.recommended_value;
   if (v === "skipped") return `${PRETTY[setting] || setting}: skipped`;
   if (v == null) return `${PRETTY[setting] || setting}: started, not finished`;
-  if (setting === "speech_rate") return `Speech rate ${v}x (started at the slowest, ${RATES[0]}x)`;
+  if (setting === "speech_rate") return `Speech rate ${v}x (started at normal, ${RATES[RATE_START]}x)`;
   if (setting === "magnification") {
     const comfort = result.comfort_px || (result.measured_limit ? Number(result.measured_limit) * 2 : LADDER_UP[LADDER_UP.length - 1] * 2);
     const extra = result.extra_zoom || textSizeFor(comfort).extraZoom;

@@ -59,10 +59,10 @@
   var st = { sr: false, listenOn: true, rate: savedRate(), volume: 1, lastSay: "", repeats: 0, trialStart: 0, stepIdx: 0, plan: [], first: {}, phase: "start", resume: null, sides: null, closed: false };
 
   function savedRate() {
-    try { var r = (JSON.parse(localStorage.getItem(ASSIST_KEY) || "{}") || {}).rate; return ["0.7", "0.85", "1", "1.2", "1.4"].indexOf(String(r)) !== -1 ? String(r) : "0.85"; } catch (e) { return "0.85"; }
+    try { var r = (JSON.parse(localStorage.getItem(ASSIST_KEY) || "{}") || {}).rate; return ["0.7", "0.85", "1", "1.2", "1.4"].indexOf(String(r)) !== -1 ? String(r) : "1"; } catch (e) { return "1"; }
   }
   function saveRate(r) {
-    try { var s = JSON.parse(localStorage.getItem(ASSIST_KEY) || "{}") || {}; s.rate = String(r); localStorage.setItem(ASSIST_KEY, JSON.stringify(s)); } catch (e) {}
+    try { var s = JSON.parse(localStorage.getItem(ASSIST_KEY) || "{}") || {}; s.rate = String(r); s.speedRev = 1; localStorage.setItem(ASSIST_KEY, JSON.stringify(s)); } catch (e) {}
   }
   function announce(t) { var a = $("announcer"); a.textContent = ""; setTimeout(function () { a.textContent = t; }, 60); }
   function alertNow(t) { var a = $("alerter"); a.textContent = ""; setTimeout(function () { a.textContent = t; }, 60); }

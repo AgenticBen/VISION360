@@ -67,7 +67,7 @@ test("Go back clears one test so it runs again; others are untouched", async () 
   assert.equal(back.json.check.steps.find((x) => x.setting === "speech_rate").done, false);
   const again = await call(app, "POST", `/api/check/${s.id}/step`, { setting: "speech_rate" }, s.h);
   assert.equal(again.json.done, false, "the speed test starts again");
-  assert.equal(again.json.prompt.rate, "0.7", "from the slowest speed");
+  assert.equal(again.json.prompt.rate, "1", "from normal speed");
   const mag = await call(app, "POST", `/api/check/${s.id}/step`, { setting: "magnification" }, s.h);
   assert.equal(mag.json.prompt.n, 2, "the reading test kept its first answer");
   assert.equal((await call(app, "POST", `/api/check/${s.id}/back`, { setting: "nope" }, s.h)).status, 400);

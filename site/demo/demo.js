@@ -16,7 +16,7 @@
   "use strict";
 
   var SETTINGS_KEY = "v360-demo-settings";
-  var DEFAULTS = { textSize: "150", theme: "standard", readAloud: true, rate: "1", bargeIn: false, announce: true, voiceName: "", endSilence: "2000", screenReader: false };
+  var DEFAULTS = { textSize: "150", theme: "standard", readAloud: true, rate: "1", bargeIn: false, announce: true, voiceName: "", endSilence: "2000", screenReader: false, speedRev: 1 };
   var RATES = ["0.7", "0.85", "1", "1.2", "1.4"];
   var SILENCES = ["1200", "2000", "3200"];
 
@@ -42,6 +42,9 @@
     Object.keys(DEFAULTS).forEach(function (k) { out[k] = s[k] !== undefined ? s[k] : DEFAULTS[k]; });
     if (RATES.indexOf(String(out.rate)) === -1) out.rate = Number(out.rate) < 0.8 ? "0.7" : Number(out.rate) < 1 ? "0.85" : "1";
     if (SILENCES.indexOf(String(out.endSilence)) === -1) out.endSilence = DEFAULTS.endSilence;
+    // Speed starts at Normal. A speed saved before Dec 17 (often Slower, the old
+    // screen check default) goes back to Normal once on each device.
+    if (s.speedRev !== DEFAULTS.speedRev) { out.rate = DEFAULTS.rate; out.speedRev = DEFAULTS.speedRev; }
     // Text size and colors are shared with every page (display-settings.js).
     if (window.V360Display) { var d = window.V360Display.get(); out.textSize = d.textSize; out.theme = d.theme; }
     return out;
