@@ -64,7 +64,7 @@
 
   /* --------------------------------------------------------------- edits */
   function edit(label, fn, opts) {
-    if (!S.editsOn || S.viewing) { toast(S.viewing ? "You're looking at an old version. Go back to the draft to edit." : "Editing is switched off on this site."); return; }
+    if (!S.editsOn || S.viewing) { toast(S.viewing ? (S.viewing.live ? "This is the live version, read-only. Open the old draft or discard it to edit." : "You're looking at an old version. Go back to the draft to edit.") : "Editing is switched off on this site."); return; }
     S.undo.push(JSON.stringify(S.flow)); if (S.undo.length > 60) S.undo.shift();
     fn();
     S.dirty = true;
@@ -526,7 +526,7 @@
   function renderInspector() {
     if (!insp) return;
     insp.textContent = "";
-    if (S.viewing) { insp.appendChild(el("h2", { text: "Viewing v" + S.viewing.version })); insp.appendChild(el("p", { text: "This is an old version, shown read-only." })); insp.appendChild(el("button", { type: "button", class: "btn primary", text: "Back to the draft", onclick: stopViewing })); return; }
+    if (S.viewing) { insp.appendChild(el("h2", { text: "Viewing v" + S.viewing.version + (S.viewing.live ? " (live)" : "") })); insp.appendChild(el("p", { text: S.viewing.live ? "This is what people get now, shown read-only. To edit, open the old draft, or discard it first so your edits start from this version." : "This is an old version, shown read-only." })); insp.appendChild(el("button", { type: "button", class: "btn primary", text: S.viewing.live ? "Open the old draft" : "Back to the draft", onclick: stopViewing })); return; }
     var sel = S.selected;
     if (sel && sel.type === "q" && qById(sel.id)) return inspectQuestion(qById(sel.id));
     if (sel && sel.type === "block") { var b = S.flow.blocks.find(function (x) { return x.id === sel.id; }); if (b) return inspectBlock(b); }
@@ -889,6 +889,14 @@
     if (r[1].publishing === "off") banner("Publishing is off on this site: you can edit and save drafts, and file a request. (" + (r[1].storage === "github" ? "The publish key isn't set up yet." : "GitHub isn't connected yet.") + ")", null);
     else if (r[1].storage !== "github") banner("GitHub isn't connected: published versions are kept on this machine only.", null);
     if (!S.editsOn) banner("Editing is switched off on this site.", null);
+    // A draft saved before the latest live version would show old questions.
+    // Open on the live version instead, read-only, and keep the draft one click
+    // away (nothing is discarded).
+    var lastLive = S.versions && S.versions[0] && S.versions[0].date;
+    if (S.hasDraft && j.published && lastLive && new Date(lastLive) > new Date(j.draft.updated_at)) {
+      S.viewingSaved = S.flow; S.viewing = { version: S.version, live: true }; S.flow = JSON.parse(JSON.stringify(j.published));
+      banner("Showing the live version (v" + S.version + "). An older draft, saved " + A.ago(j.draft.updated_at) + " before this version went live, is hidden so it doesn't look like the live workflow.", "Open the old draft", stopViewing);
+    }
     document.getElementById("discard").hidden = !S.hasDraft || !S.version; // a never-published workflow is removed with Delete instead
     renderRail(); render(); renderInspector();
     // Start readable at the first section; Fit shows the whole tree.

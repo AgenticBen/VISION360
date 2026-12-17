@@ -91,6 +91,8 @@
       f.status === "draft" ? el("span", { class: "chip amber", text: "Not published yet" }) : f.draft ? el("span", { class: "chip amber", text: "Unpublished changes" }) : null
     ]);
     var draftNote = draftNotice(f);
+    // Say plainly which menu item a live workflow is, since its title may not.
+    var whatItIs = f.onSite ? el("p", { class: "flow-is", text: f.group === "assessment" ? "This is the Vision Assessment: the questions it asks people." : "This is the Resource Assistant: the questions it asks people" + (f.routing ? ", and how each answer changes the suggestions." : ".") }) : null;
     var share;
     if (f.url) {
       var copyBtn = el("button", { type: "button", class: "btn sm", text: "Copy link" });
@@ -120,6 +122,7 @@
     if (!f.onSite && !protectedId && f.id !== "referral") actions.push(el("button", { type: "button", class: "btn danger", text: "Delete", onclick: function () { askDelete(f); } }));
     var art = el("article", { class: "card flow-card" + (f.onSite ? " is-main" : ""), id: "flow-" + f.id }, [
       head,
+      whatItIs,
       draftNote,
       el("p", { class: "muted", style: "margin:0", text: f.description || "" }),
       el("div", { style: "display:flex;gap:6px;flex-wrap:wrap" }, used),
