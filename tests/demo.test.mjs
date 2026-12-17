@@ -574,6 +574,25 @@ test("live email mode: any confirmed address is allowed and the demo warnings go
   assert.doesNotMatch(r.turn.text, /demo/i);
 });
 
+test("live email mode: greeting and plan email carry no demo wording", async () => {
+  const dir = (process.env.TMPDIR || "/tmp") + "/v360-outbox-live-" + process.pid;
+  const app = await makeApp({ V360_OUTBOX_DIR: dir, V360_EMAIL_MODE: "live" });
+  const s = await startSession(app, "text", { name: null });
+  assert.doesNotMatch(JSON.stringify(s.first), /demo|made-up/i);
+  const { say } = await toResults(app, PERSONAS.A_low_vision_phone);
+  let r = await say("email me the plan");
+  assert.doesNotMatch(r.turn.text, /demo/i);
+  await say("sam@example.com");
+  await say("yes");
+  r = await say("yes");
+  await app.ctx.actions.drain(5);
+  const a = app.store.actionsForSession(r.state.sessionId).find((x) => x.type === "email_plan");
+  const eml = readFileSync(`${dir}/${a.id}.eml`, "utf8");
+  assert.match(eml, /^Subject: Your Vision 360 CONNECT plan$/m);
+  assert.doesNotMatch(eml, /demonstration email|prototype/i);
+  rmSync(dir, { recursive: true, force: true });
+});
+
 test("staff and reply addresses saved in the admin override Vercel and reach the plan email", async () => {
   const dir = (process.env.TMPDIR || "/tmp") + "/v360-outbox-route-" + process.pid;
   const app = await makeApp({ V360_OUTBOX_DIR: dir, V360_STAFF_EMAILS: "vercel@lions.test", V360_EMAIL_REPLY_TO: "vercel-reply@lions.test" });

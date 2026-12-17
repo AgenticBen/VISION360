@@ -1221,7 +1221,7 @@ export function createDialogue(ctx) {
       // The look is fixed at consent, so changing the screen afterwards
       // doesn't alter what was agreed.
       st.email.display = st.display || null;
-      const plan = buildPlan(corpus, results, { name: st.names.caller, display: st.email.display });
+      const plan = buildPlan(corpus, results, { name: st.names.caller, display: st.email.display, live: liveEmail() });
       st.email.payloadHash = plan.hash;
       st.email.matchCount = results.matches.length;
       st.email.step = "consent";
@@ -1250,7 +1250,7 @@ export function createDialogue(ctx) {
         return reply(session, ["I just need a clear yes to send it. Shall I send the email?"], { expect: "consent" });
       }
       if (st.email.consentRevision !== session.revision) return leaveEmail(session, ["Your answers changed after I asked, so I haven't sent anything."]);
-      const plan = buildPlan(corpus, results, { name: st.names.caller, display: st.email.display || null });
+      const plan = buildPlan(corpus, results, { name: st.names.caller, display: st.email.display || null, live: liveEmail() });
       if (plan.hash !== st.email.payloadHash) return leaveEmail(session, ["The plan changed after I asked, so I haven't sent anything."]);
       const res = session.work.enqueueEmail(session, { recipient: st.email.address, plan, recommendationId: results.recommendationId, method: "explicit_yes" });
       const addr = st.email.address;
@@ -1331,10 +1331,10 @@ export function createDialogue(ctx) {
     if (isForm(session)) {
       const f = F(session);
       session.state.phase = "intake";
-      return askNext(session, [`Hi there! I'm the Vision 360 assistant from Lions Services. I'm an automated helper, and I'll help you fill in the ${f.title}.`, f.flow.intro || "", "This is a demo, so please use made-up details. You can say skip for any question that isn't required."]);
+      return askNext(session, [`Hi there! I'm the Vision 360 assistant from Lions Services. I'm an automated helper, and I'll help you fill in the ${f.title}.`, f.flow.intro || "", liveEmail() ? "Lions Services staff will see your answers. You can say skip for any question that isn't required." : "This is a demo, so please use made-up details. You can say skip for any question that isn't required."]);
     }
     session.state.phase = "name";
-    return reply(session, greetingText(), { expect: "name" });
+    return reply(session, greetingText(liveEmail()), { expect: "name" });
   }
 
   // What the optional AI helper may be asked about right now.
