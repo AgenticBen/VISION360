@@ -553,6 +553,19 @@ test("asking for staff contact queues one staff alert email, sent only to staff 
   rmSync(dir, { recursive: true, force: true });
 });
 
+test("hosted: the staff alert is sent before the reply, with no later turn needed", async () => {
+  const dir = (process.env.TMPDIR || "/tmp") + "/v360-outbox-alert-sl-" + process.pid;
+  const app = await makeApp({ V360_OUTBOX_DIR: dir, V360_STAFF_EMAILS: "staff1@lions.test", V360_SERVERLESS: "1" });
+  const { s, say } = await toResults(app, PERSONAS.B_blind_mobility_books);
+  await say("talk to a person");
+  await say("704-555-0100");
+  await say("yes");
+  const alerts = app.store.actionsForSession(s.id).filter((x) => x.type === "email_staff");
+  assert.equal(alerts.length, 1);
+  assert.equal(alerts[0].status, "mock_written", "sent within the same request, not left for the daily cron");
+  rmSync(dir, { recursive: true, force: true });
+});
+
 test("no staff inboxes: no staff alert is queued", async () => {
   const app = await makeApp();
   const { s, say } = await toResults(app, PERSONAS.B_blind_mobility_books);
