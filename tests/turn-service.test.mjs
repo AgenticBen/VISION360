@@ -82,8 +82,8 @@ test("nothing is written until the turn is saved", async () => {
 });
 
 test("AI readings are passed in for one turn and never stored on the session", async () => {
-  const fake = async () => ({ ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify({ kind: "answer", value: "family_friend" }) } }] }) });
-  const app = await createApp({ store: openStore(":memory:"), env: { V360_AI_UNDERSTANDING: "on", AI_GATEWAY_API_KEY: "test-key", V360_OUTBOX_DIR: OUTBOX }, aiFetch: fake });
+  const fake = async () => ({ ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify({ kind: "answer", value: "family_friend", confidence: "high" }) } }] }) });
+  const app = await createApp({ store: openStore(":memory:"), env: { V360_AI_UNDERSTANDING: "on", AI_GATEWAY_API_KEY: "test-key", V360_AI_QUESTIONS: "*", V360_OUTBOX_DIR: OUTBOX }, aiFetch: fake });
   const s = await startSession(app);
   const say = talker(app, s);
   await say("just ask me questions");

@@ -366,6 +366,30 @@ export function openStore(file) {
     },
 
     // admin overview: read-only counts and lists for the last N days ---------
+    // Measured AI usage from the audit log: tokens and dollars come from each
+    // model reply's own usage numbers, never from an estimate per call.
+    aiUsage(sinceIso) {
+      const r = q(`SELECT
+          COUNT(*) calls,
+          SUM(CASE WHEN json_extract(detail_json, '$.shadow') = 1 THEN 1 ELSE 0 END) shadowCalls,
+          COALESCE(SUM(json_extract(detail_json, '$.inTok')), 0) tokensIn,
+          COALESCE(SUM(json_extract(detail_json, '$.outTok')), 0) tokensOut,
+          SUM(json_extract(detail_json, '$.costUsd')) costUsd,
+          SUM(CASE WHEN json_extract(detail_json, '$.costUsd') IS NULL THEN 1 ELSE 0 END) unpriced,
+          AVG(json_extract(detail_json, '$.ms')) avgMs
+        FROM audit_events WHERE event IN ('ai_interpret','ai_extract','ai_email') AND at >= ?`).get(sinceIso) || {};
+      const failed = q(`SELECT COUNT(*) n, SUM(CASE WHEN json_extract(detail_json, '$.timeout') = 1 THEN 1 ELSE 0 END) t FROM audit_events WHERE event='ai_unavailable' AND at >= ?`).get(sinceIso) || {};
+      return {
+        aiShadowCalls: Number(r.shadowCalls) || 0,
+        aiTokensIn: Number(r.tokensIn) || 0,
+        aiTokensOut: Number(r.tokensOut) || 0,
+        aiCostUsd: r.costUsd == null ? 0 : +Number(r.costUsd).toFixed(6),
+        aiUnpricedCalls: Number(r.unpriced) || 0,
+        aiAvgMs: r.avgMs == null ? null : Math.round(r.avgMs),
+        aiFailures: Number(failed.n) || 0,
+        aiTimeouts: Number(failed.t) || 0,
+      };
+    },
     adminUsage(sinceIso) {
       const one = (sql, ...a) => Number(Object.values(q(sql).get(...a) || { n: 0 })[0] || 0);
       const sessions = q(`SELECT id, created_at, channels FROM sessions WHERE created_at >= ?`).all(sinceIso);
@@ -385,6 +409,7 @@ export function openStore(file) {
         summariesConfirmed: one(`SELECT COUNT(DISTINCT session_id) n FROM audit_events WHERE event='recap_confirmed' AND at >= ?`, sinceIso),
         staffRequests: one(`SELECT COUNT(*) n FROM staff_reviews WHERE created_at >= ?`, sinceIso),
         aiCalls: one(`SELECT COUNT(*) n FROM audit_events WHERE event IN ('ai_interpret','ai_extract','ai_email') AND at >= ?`, sinceIso),
+        ...store.aiUsage(sinceIso),
         ttsChars: one(`SELECT COALESCE(SUM(json_extract(detail_json, '$.chars')), 0) n FROM audit_events WHERE event='tts' AND at >= ?`, sinceIso),
       };
     },

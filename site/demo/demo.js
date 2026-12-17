@@ -279,7 +279,7 @@
     var notes = [];
     if (h.storage === "ephemeral") notes.push("This preview has no permanent database yet, so a conversation can be lost if the server restarts.");
     if (h.emailTransport === "outbox") notes.push("Email isn't connected yet: an emailed plan goes to a test outbox and is not actually sent.");
-    if (h.aiUnderstanding && h.aiUnderstanding.on) notes.push("AI understanding is on: when the assistant can't follow an answer, your words are sent to an AI model (through Vercel AI Gateway) to work out which choice you meant. You still confirm everything before anything is suggested.");
+    if (h.aiUnderstanding && h.aiUnderstanding.on) notes.push("AI understanding is on: when the assistant can't follow an answer, your words for that one question are sent to an AI model (" + (h.aiUnderstanding.provider === "anthropic" ? "Claude, by Anthropic" : "through Vercel AI Gateway") + ") to work out which choice you meant. You still confirm everything before anything is suggested.");
     // Setup notes (email not connected, etc.) live in the guide's privacy
     // section; this page stays to the question and the two buttons.
     void notes;
