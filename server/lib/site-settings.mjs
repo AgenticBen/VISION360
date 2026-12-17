@@ -6,7 +6,7 @@
 //                        (scrypt hash, never the password) and the key that
 //                        signs admin sign-in cookies. Changing the password
 //                        makes a new key, which signs everyone out.
-//   settings/site.json  { mainFlow, assessmentFlow, voice: { elevenlabs }, features: { screenCheck, orgOutreach } }
+//   settings/site.json  { mainFlow, assessmentFlow, voice: { elevenlabs }, features: { screenCheck, orgOutreach }, email: { staff, replyTo } }
 //                        what is live in each row of the admin Workflows page:
 //                        mainFlow runs from Resource Assistant in the site menu
 //                        (/demo/); the Vision Assessment item (/assessment/)
@@ -24,6 +24,7 @@ export const AUTH_FILE = "settings/auth.json";
 export const SITE_FILE = "settings/site.json";
 export const SITE_DEFAULTS = Object.freeze({ mainFlow: "referral", assessmentFlow: "vision-assessment", voice: Object.freeze({ elevenlabs: false }), features: Object.freeze({ screenCheck: false, orgOutreach: false }) });
 export const MIN_PASSWORD = 8;
+export const EMAIL_RE = /^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/;
 
 export function createSiteSettings({ gh, env = {}, ttlMs = 30000 }) {
   // The admin-data branch is public when it lives on GitHub without Supabase:
@@ -75,16 +76,28 @@ export function createSiteSettings({ gh, env = {}, ttlMs = 30000 }) {
       voice: { elevenlabs: !!(doc.voice && doc.voice.elevenlabs) },
       // Only an explicit true turns a feature on.
       features: { screenCheck: !!(doc.features && doc.features.screenCheck === true), orgOutreach: !!(doc.features && doc.features.orgOutreach === true) },
+      // Where staff copies, staff alerts and replies go. Empty: the Vercel
+      // settings (V360_STAFF_EMAILS, V360_EMAIL_REPLY_TO) are used.
+      email: {
+        staff: Array.isArray(doc.email && doc.email.staff) ? doc.email.staff.filter((e) => typeof e === "string" && EMAIL_RE.test(e)).slice(0, 10) : [],
+        replyTo: doc.email && typeof doc.email.replyTo === "string" && EMAIL_RE.test(doc.email.replyTo) ? doc.email.replyTo : null,
+      },
     };
   }
 
   async function updateSite(patch) {
+    if (patch.email && !privateData) {
+      const e = new Error("Email addresses can only be saved in private storage (Supabase). It isn't connected here, so set V360_STAFF_EMAILS and V360_EMAIL_REPLY_TO in Vercel instead.");
+      e.status = 503;
+      throw e;
+    }
     const out = await gh.updateJson(DATA_BRANCH, SITE_FILE, (d) => {
       if (patch.mainFlow !== undefined) d.mainFlow = String(patch.mainFlow);
       if (patch.assessmentFlow !== undefined) d.assessmentFlow = String(patch.assessmentFlow);
       if (patch.voice && patch.voice.elevenlabs !== undefined) d.voice = { ...(d.voice || {}), elevenlabs: !!patch.voice.elevenlabs };
       if (patch.features && patch.features.screenCheck !== undefined) d.features = { ...(d.features || {}), screenCheck: patch.features.screenCheck === true };
       if (patch.features && patch.features.orgOutreach !== undefined) d.features = { ...(d.features || {}), orgOutreach: patch.features.orgOutreach === true };
+      if (patch.email) d.email = { staff: patch.email.staff || [], replyTo: patch.email.replyTo || null };
       d.updatedAt = new Date().toISOString();
     }, "Site settings changed", {});
     cache.delete(SITE_FILE);

@@ -512,3 +512,111 @@ test("local open mode (V360_ADMIN_SIGNIN=off): staff queue and overview need no 
   r = await call(locked, "GET", "/api/admin/overview");
   assert.equal(r.status, 401);
 });
+
+test("plan email blind-copies staff and sets Reply-To; outbox shows both", async () => {
+  const dir = (process.env.TMPDIR || "/tmp") + "/v360-outbox-bcc-" + process.pid;
+  const app = await makeApp({ V360_OUTBOX_DIR: dir, V360_STAFF_EMAILS: "staff1@lions.test, staff2@lions.test", V360_EMAIL_REPLY_TO: "help@lions.test" });
+  const { say } = await toResults(app, PERSONAS.A_low_vision_phone);
+  await say("email me the plan");
+  await say("sam@example.com");
+  await say("yes");
+  const r = await say("yes");
+  assert.equal(r.state.actions.length, 1);
+  await app.ctx.actions.drain(5);
+  const a = app.store.actionsForSession(r.state.sessionId).find((x) => x.type === "email_plan");
+  assert.equal(a.status, "mock_written");
+  const eml = readFileSync(`${dir}/${a.id}.eml`, "utf8");
+  assert.match(eml, /^Bcc: staff1@lions\.test, staff2@lions\.test$/m);
+  assert.match(eml, /^Reply-To: help@lions\.test$/m);
+  assert.match(eml, /^To: sam@example\.com$/m);
+  rmSync(dir, { recursive: true, force: true });
+});
+
+test("asking for staff contact queues one staff alert email, sent only to staff inboxes", async () => {
+  const dir = (process.env.TMPDIR || "/tmp") + "/v360-outbox-alert-" + process.pid;
+  const app = await makeApp({ V360_OUTBOX_DIR: dir, V360_STAFF_EMAILS: "staff1@lions.test" });
+  const { s, say } = await toResults(app, PERSONAS.B_blind_mobility_books);
+  await say("talk to a person");
+  await say("704-555-0100");
+  let r = await say("yes");
+  assert.equal(r.state.staffRequested, true);
+  assert.match(r.turn.text, /nobody will actually contact you/, "allowlist mode keeps the honest demo line");
+  await app.ctx.actions.drain(5);
+  const alerts = app.store.actionsForSession(s.id).filter((x) => x.type === "email_staff");
+  assert.equal(alerts.length, 1);
+  assert.equal(alerts[0].status, "mock_written");
+  const eml = readFileSync(`${dir}/${alerts[0].id}.eml`, "utf8");
+  assert.match(eml, /^To: staff1@lions\.test$/m);
+  assert.match(eml, /Phone: 704-555-0100/);
+  assert.match(eml, /\/admin\/conversations\/\?id=/);
+  assert.doesNotMatch(eml, /Medicaid|cane|talking books/i, "the alert carries no answers");
+  rmSync(dir, { recursive: true, force: true });
+});
+
+test("no staff inboxes: no staff alert is queued", async () => {
+  const app = await makeApp();
+  const { s, say } = await toResults(app, PERSONAS.B_blind_mobility_books);
+  await say("talk to a person");
+  await say("704-555-0100");
+  await say("yes");
+  assert.equal(app.store.actionsForSession(s.id).filter((x) => x.type === "email_staff").length, 0);
+});
+
+test("live email mode: any confirmed address is allowed and the demo warnings go away", async () => {
+  const app = await makeApp({ V360_EMAIL_TRANSPORT: "resend", V360_EMAIL_MODE: "live", V360_STAFF_EMAILS: "staff1@lions.test" });
+  assert.equal(app.ctx.actions.recipientAllowed("someone@gmail.com").ok, true);
+  const { say } = await toResults(app, PERSONAS.B_blind_mobility_books);
+  let r = await say("talk to a person");
+  assert.doesNotMatch(r.turn.text, /demo/i);
+  await say("704-555-0100");
+  r = await say("yes");
+  assert.match(r.turn.text, /Someone from Lions Services will get in touch with you/);
+  assert.doesNotMatch(r.turn.text, /demo/i);
+});
+
+test("live email mode: greeting and plan email carry no demo wording", async () => {
+  const dir = (process.env.TMPDIR || "/tmp") + "/v360-outbox-live-" + process.pid;
+  const app = await makeApp({ V360_OUTBOX_DIR: dir, V360_EMAIL_MODE: "live" });
+  const s = await startSession(app, "text", { name: null });
+  assert.doesNotMatch(JSON.stringify(s.first), /demo|made-up/i);
+  const { say } = await toResults(app, PERSONAS.A_low_vision_phone);
+  let r = await say("email me the plan");
+  assert.doesNotMatch(r.turn.text, /demo/i);
+  await say("sam@example.com");
+  await say("yes");
+  r = await say("yes");
+  await app.ctx.actions.drain(5);
+  const a = app.store.actionsForSession(r.state.sessionId).find((x) => x.type === "email_plan");
+  const eml = readFileSync(`${dir}/${a.id}.eml`, "utf8");
+  assert.match(eml, /^Subject: Your Vision 360 CONNECT plan$/m);
+  assert.doesNotMatch(eml, /demonstration email|prototype/i);
+  rmSync(dir, { recursive: true, force: true });
+});
+
+test("staff and reply addresses saved in the admin override Vercel and reach the plan email", async () => {
+  const dir = (process.env.TMPDIR || "/tmp") + "/v360-outbox-route-" + process.pid;
+  const app = await makeApp({ V360_OUTBOX_DIR: dir, V360_STAFF_EMAILS: "vercel@lions.test", V360_EMAIL_REPLY_TO: "vercel-reply@lions.test" });
+  let r = await call(app, "GET", "/api/admin/settings");
+  assert.deepEqual(r.json.email.staff, ["vercel@lions.test"]);
+  assert.equal(r.json.email.source.staff, "vercel");
+  r = await call(app, "PUT", "/api/admin/settings", { email: { staff: "not an email" } });
+  assert.equal(r.status, 400);
+  r = await call(app, "PUT", "/api/admin/settings", { email: { staff: "a@lions.test\nb@lions.test", replyTo: "desk@lions.test" } });
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  assert.deepEqual(r.json.email.staff, ["a@lions.test", "b@lions.test"]);
+  assert.equal(r.json.email.source.replyTo, "admin");
+  const { say } = await toResults(app, PERSONAS.A_low_vision_phone);
+  await say("email me the plan");
+  await say("sam@example.com");
+  await say("yes");
+  const done = await say("yes");
+  await app.ctx.actions.drain(5);
+  const a = app.store.actionsForSession(done.state.sessionId).find((x) => x.type === "email_plan");
+  const eml = readFileSync(`${dir}/${a.id}.eml`, "utf8");
+  assert.match(eml, /^Bcc: a@lions\.test, b@lions\.test$/m);
+  assert.match(eml, /^Reply-To: desk@lions\.test$/m);
+  // Clearing goes back to the Vercel settings.
+  r = await call(app, "PUT", "/api/admin/settings", { email: { staff: "", replyTo: "" } });
+  assert.deepEqual(r.json.email.staff, ["vercel@lions.test"]);
+  rmSync(dir, { recursive: true, force: true });
+});
