@@ -101,7 +101,7 @@ function questionSpec(q) {
 
 const SYSTEM = [
   "You help an accessible referral assistant understand what a person said.",
-  "You ONLY map their words to the answer codes provided. Never invent a code, never give advice, never add facts.",
+  "You ONLY map their words to the answer codes provided, following the goal given with the question. The goal can narrow your job but never widen it. Never invent a code, never give advice, never add facts.",
   "If they clearly do not know, return kind \"unknown\" (use a not_sure / never_or_unknown code only if one is offered).",
   "If they decline to answer, return \"declined\". If they ask to skip, return \"skipped\".",
   "If two codes are both plausible, or a date can't be placed relative to today, return \"ambiguous\" with the candidate codes.",
@@ -224,6 +224,16 @@ function validateOthers(others, questions) {
   return out;
 }
 
+// The one job the AI has on a question, in plain words. A workflow can set
+// its own (`ai_goal`); otherwise this default is used. Shown in the editor too.
+export function aiGoal(question) {
+  const own = question && typeof question.ai_goal === "string" ? question.ai_goal.trim() : "";
+  if (own) return own;
+  return question && question.type === "multi"
+    ? "Match what the person said to every choice below that it names. Pick only from these choices, or say unsure."
+    : "Match what the person said to one of the choices below. Pick only from these choices, or say unsure.";
+}
+
 // Interpret an answer to ONE current question. Returns
 // { kind, value, options?, confidence, usage, source } or null when the reply
 // was unusable. Only the current question is sent: answers to other
@@ -231,6 +241,7 @@ function validateOthers(others, questions) {
 export async function interpretWithAI(env, fetchImpl, { question, utterance, today = new Date() }) {
   const user = {
     today: today.toISOString().slice(0, 10),
+    goal: aiGoal(question),
     current_question: questionSpec(question),
     person_said: String(utterance).slice(0, 600),
     reply_format: { kind: KINDS.join("|"), value: "array of codes (one for a single-choice question)", candidates: "codes when ambiguous, else []", confidence: CONFIDENCE.join("|") },
