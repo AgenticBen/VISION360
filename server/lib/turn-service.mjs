@@ -66,15 +66,18 @@ export function createTurnService({ corpus, store, repo, dialogue, actions, env:
     if (awaitIt) await job;
   }
 
-  async function start({ mode, tokenHash, flow, display }) {
+  async function start({ mode, tokenHash, flow, display, link }) {
     const state = newDialogueState();
     if (display && typeof display === "object") state.display = normalizeDisplay(display);
+    // Linked from the person's earlier conversation: what they already did,
+    // and which one to offer at the end (null: offer nothing).
+    if (link) { state.chain = link.chain || []; state.offerOther = link.offer || null; }
     const id = store.createSession({ tokenHash, corpusVersion: corpus.version, state, flow });
     const s = await repo.load(id);
     s.notice_ack_at = new Date().toISOString();
     s.channels = [{ mode: mode === "voice" ? "voice" : "text", at: s.notice_ack_at }];
     const turn = dialogue.greeting(s);
-    s.work.audit("caller", "session_started", { mode });
+    s.work.audit("caller", "session_started", { mode, ...(state.chain && state.chain.length ? { linkedFrom: state.chain } : {}) });
     await repo.save(s);
     return { session: s, turn };
   }

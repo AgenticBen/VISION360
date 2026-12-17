@@ -291,6 +291,45 @@ export async function createApp(opts = {}) {
     const num = (v) => (Number.isFinite(Number(v)) ? Math.max(0, Math.min(20000, Math.round(Number(v)))) : null);
     return { type, os, touchOnly: type !== "computer" || !!d.touchOnly, skipPointer: !!d.skipPointer, screenW: num(d.screenW), screenH: num(d.screenH), dpr: Number.isFinite(Number(d.dpr)) ? Math.min(8, Math.max(0.5, Number(d.dpr))) : null };
   }
+  // ---------------------------------------------- the other assessment
+  // After the Resource Assistant, the assistant offers the Vision Assessment,
+  // and after the Vision Assessment it offers the Resource Assistant, unless
+  // this person already did the other one. "This person" means conversations
+  // linked by the hand-off itself (the earlier conversation's own id and
+  // token, carried in the tab), never a flag kept on the device: Lions
+  // Services computers are shared, and the next person must still be asked.
+  function kindOfFlow(id) {
+    const F = flowMeta(corpus, id || "referral");
+    if (!F) return null;
+    return F.routing ? "assistant" : F.group === "assessment" ? "assessment" : null;
+  }
+  const withKind = (chain, kind) => [...new Set([...(Array.isArray(chain) ? chain : []), kind].filter((k) => k === "assistant" || k === "assessment"))];
+  async function chainOfSession(id) {
+    const s = id && UUID.test(String(id)) ? await repo.load(String(id)).catch(() => null) : null;
+    return s ? withKind(s.state && s.state.chain, kindOfFlow(s.flow_id)) : [];
+  }
+  // What the earlier conversation (or full-screen test) says was already done.
+  // Wrong or missing tokens link nothing.
+  async function linkedChain(from) {
+    if (!from || typeof from !== "object") return [];
+    const token = String(from.token || "");
+    if (from.sessionId && UUID.test(String(from.sessionId))) {
+      const s = await repo.load(String(from.sessionId)).catch(() => null);
+      if (!s || !tokenMatches(token, s.token_hash)) return [];
+      return withKind(s.state && s.state.chain, kindOfFlow(s.flow_id));
+    }
+    if (from.checkId && UUID.test(String(from.checkId))) {
+      const c = await checks.getCheck(String(from.checkId)).catch(() => null);
+      if (!c || !tokenMatches(token, c.token_hash)) return [];
+      return withKind(await chainOfSession(c.assessment_session_id), "assessment");
+    }
+    return [];
+  }
+  function otherToOffer(kind, chain) {
+    const other = kind === "assistant" ? "assessment" : kind === "assessment" ? "assistant" : null;
+    return other && !chain.includes(other) ? other : null;
+  }
+
   async function loadCheck(req, id) {
     const c = await checks.getCheck(id);
     const auth = String(req.headers.authorization || "");
@@ -304,6 +343,9 @@ export async function createApp(opts = {}) {
     const plan = check.plan(c.device);
     return {
       id: c.id, code: c.code, status: c.status, state: check.checkState(c), stopped_at: c.stopped_at || null, device: c.device, goal: c.goal || null, settings: c.settings || {}, retake: !!c.previous_check_id,
+      // Offer the Resource Assistant at the end, unless this test was started
+      // from a conversation that already was (or led from) the Resource Assistant.
+      offer_assistant: otherToOffer("assessment", await chainOfSession(c.assessment_session_id)) === "assistant",
       plan,
       steps: plan.map((setting) => {
         const s = st.find((x) => x.setting === setting);
@@ -711,7 +753,9 @@ export async function createApp(opts = {}) {
         if (body.noticeAccepted !== true) throw httpError(400, "The demo notice must be accepted first.");
         const F = await flowForStart(body.flow, { row: body.for === "assessment" ? "assessment" : undefined });
         const token = newToken();
-        const { session, turn } = await turns.start({ mode: body.mode, tokenHash: tokenHash(token), flow: { id: F.id, title: F.title, version: F.version }, display: body.display });
+        const chain = await linkedChain(body.from);
+        const link = { chain, offer: otherToOffer(kindOfFlow(F.id), chain) };
+        const { session, turn } = await turns.start({ mode: body.mode, tokenHash: tokenHash(token), flow: { id: F.id, title: F.title, version: F.version }, display: body.display, link });
         ctx.markDirty(session.id);
         return send(res, 201, { sessionId: session.id, token, flow: { id: F.id, title: F.title }, ...turnResponse(session, turn) });
       }

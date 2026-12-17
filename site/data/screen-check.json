@@ -82,7 +82,9 @@
     "highlightOn": "Done. Each word will light up as I say it.",
     "highlightOff": "Done. The words won't light up.",
     "readerIntro": "Here are your results. I'll read them to you. Say scroll down or scroll up at any time, or pause. You can also use the big buttons on the right.",
-    "readerDone": "That's everything on this page. Say keep reading to hear it again."
+    "readerDone": "That's everything on this page. Say keep reading to hear it again.",
+    "offerAssistant": "That's everything on this page. Would you like to talk with the Resource Assistant now, to find services that could help? Say yes to go there, or say keep reading to hear this page again.",
+    "offerDeclined": "Okay. Your results stay on the screen."
   },
   "deviceNames": {
     "iphone": "an iPhone",

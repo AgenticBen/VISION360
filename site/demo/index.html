@@ -153,6 +153,13 @@
   <section id="ended" hidden aria-labelledby="ended-h">
     <h2 id="ended-h" tabindex="-1">Session ended</h2>
     <p id="ended-note">This conversation is finished.</p>
+    <!-- They said yes to the other assessment: it opens by itself after the
+         goodbye is spoken; otherwise (screen reader, read-aloud off) this link. -->
+    <div id="next-cta" class="notice" hidden>
+      <h3 id="next-h"></h3>
+      <p id="next-text"></p>
+      <p><a class="btn btn-primary" id="next-link" href="/assessment/"></a></p>
+    </div>
 
     <!-- Feedback: what it was like and what would make it better, spoken or
          typed (editable), then a rating. Either step can be skipped. Saved

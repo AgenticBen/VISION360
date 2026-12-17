@@ -41,6 +41,23 @@ function recapLabel(corpus, id) {
 // suggesting services; email and phone answers are read back before saving.
 const READ_BACK = new Set(["email", "phone"]);
 
+// The other assessment, offered once at the end (see api.mjs linkedChain):
+// after the Resource Assistant, the Vision Assessment, and the other way round.
+// state.offerOther is set when the conversation starts and is null when this
+// person already did the other one in a linked conversation.
+export const OTHER_ASSESSMENT = {
+  assessment: {
+    url: "/assessment/",
+    ask: "Before you go, would you like to do the Vision Assessment next? It checks how your vision affects everyday things, like reading and colors, so the Lions Services team knows how best to help. It isn't a medical eye exam. Yes or no?",
+    go: "Okay. I'll open the Vision Assessment for you now.",
+  },
+  assistant: {
+    url: "/demo/",
+    ask: "Before you go, would you like to talk with the Resource Assistant next? It asks a few questions and suggests services that could help. Yes or no?",
+    go: "Okay. I'll open the Resource Assistant for you now.",
+  },
+};
+
 // ------------------------------------------------------------------ helpers
 export function newDialogueState() {
   return {
@@ -422,12 +439,20 @@ export function createDialogue(ctx) {
     if (noContact) session.work.createStaffReview(`Form submitted: ${f.title} — do not contact`, people, false);
     else session.work.createStaffReview(`Form submitted: ${f.title}`, phone ? { method: "phone", value: phone, ...people } : email ? { method: "email", value: email, ...people } : people, !!(phone || email));
     session.work.audit("caller", "form_submitted", { flow: f.id, revision: session.revision });
+    const done = (f.flow.on_complete && f.flow.on_complete.message) || "Thank you — a Lions Services team member will follow up.";
+    const msg = noContact ? "Thank you. I've saved your answers, and since you'd rather not be contacted, nobody from Lions Services will reach out about this." : done;
+    const other = otherToOffer(session);
+    if (other) {
+      // The form is saved and sent; one last question before the goodbye.
+      st.otherAsked = true;
+      st.phase = "offer_other";
+      st.wrapStep = "other";
+      return reply(session, ["Thank you — that's everything.", msg, OTHER_ASSESSMENT[other].ask], { expect: "yes_no", recap: recapPayload(session), submitted: true });
+    }
     st.phase = "closed";
     st.wrapStep = "done";
     session.status = "ended";
     session.work.audit("caller", "session_completed", null);
-    const done = (f.flow.on_complete && f.flow.on_complete.message) || "Thank you — a Lions Services team member will follow up.";
-    const msg = noContact ? "Thank you. I've saved your answers, and since you'd rather not be contacted, nobody from Lions Services will reach out about this." : done;
     return reply(session, ["Thank you — that's everything.", msg, "Take care!"], { expect: "ended", recap: recapPayload(session), submitted: true });
   }
 
@@ -443,8 +468,51 @@ export function createDialogue(ctx) {
     return "Is there anything else I can help with today?";
   }
 
-  function closeSession(session, lead = []) {
+  // Which assessment to offer now, if any (asked once per conversation).
+  function otherToOffer(session) {
+    const o = session.state.offerOther;
+    return o && OTHER_ASSESSMENT[o] && !session.state.otherAsked ? o : null;
+  }
+
+  // The natural end of the Resource Assistant ("anything else?" "no"): offer
+  // the Vision Assessment first, if this person hasn't done it.
+  function closeOrOffer(session) {
+    const other = otherToOffer(session);
+    if (!other) return closeSession(session);
+    session.state.otherAsked = true;
+    session.state.wrapStep = "other";
+    return reply(session, ["Okay.", OTHER_ASSESSMENT[other].ask], { expect: "yes_no" });
+  }
+
+  // The answer to the offer after a submitted form (phase "offer_other").
+  function handleOfferOther(session, text, input) {
     const st = session.state;
+    const g = detectGlobal(text);
+    if (g.repeat && st.lastAssistant) return { ...st.lastAssistant, repeated: true };
+    const yn = input.action === "finish" ? "no" : yesNo(text);
+    const n = normalize(text);
+    const done = g.end || /that's all|that is all|i'm done|im done|all done|nothing else|no thanks|no thank you|finished/.test(n);
+    if (yn === "yes") return endFormAfterOffer(session, st.offerOther);
+    if (yn === "no" || done) return endFormAfterOffer(session, null);
+    st.offerTries = (st.offerTries || 0) + 1;
+    if (st.offerTries >= 2) return endFormAfterOffer(session, null);
+    return reply(session, ["Sorry, I didn't quite catch that.", OTHER_ASSESSMENT[st.offerOther] ? OTHER_ASSESSMENT[st.offerOther].ask : ""], { expect: "yes_no" });
+  }
+
+  function endFormAfterOffer(session, next) {
+    const st = session.state;
+    st.phase = "closed";
+    st.wrapStep = "done";
+    session.status = "ended";
+    session.work.audit("caller", next ? "other_assessment_accepted" : "other_assessment_declined", { offered: st.offerOther });
+    session.work.audit("caller", "session_completed", null);
+    if (next) return reply(session, [OTHER_ASSESSMENT[next].go], { expect: "ended", next: { kind: next, url: OTHER_ASSESSMENT[next].url } });
+    return reply(session, ["Okay. Thanks for talking with me. Take care!"], { expect: "ended" });
+  }
+
+  function closeSession(session, lead = [], { next = null } = {}) {
+    const st = session.state;
+    if (st.phase === "offer_other") return endFormAfterOffer(session, null);
     const name = st.names.caller;
     const bits = [];
     if (session.work.actionsForSession().some((a) => a.type === "email_plan" && !["cancelled", "failed"].includes(a.status))) bits.push("your plan is on its way by email");
@@ -456,6 +524,8 @@ export function createDialogue(ctx) {
     session.status = "ended";
     session.work.audit("caller", "session_completed", null);
     if (isForm(session)) return reply(session, [...lead, "Okay. I've kept what you told me so far, but the form wasn't finished, so it hasn't been sent to the team.", bits.length ? `Also, ${joinList(bits)}.` : "", "Thanks for talking with me. Take care!"], { expect: "ended" });
+    if (st.offerOther && st.otherAsked) session.work.audit("caller", next ? "other_assessment_accepted" : "other_assessment_declined", { offered: st.offerOther });
+    if (next) return reply(session, [...lead, `You're all set${name ? ", " + name : ""}.`, bits.length ? `${joinList(bits).replace(/^./, (c) => c.toUpperCase())}.` : "", OTHER_ASSESSMENT[next].go], { expect: "ended", next: { kind: next, url: OTHER_ASSESSMENT[next].url } });
     return reply(session, [...lead, `You're all set${name ? ", " + name : ""}.`, `Your suggestions will stay on the screen${bits.length ? ", and " + joinList(bits) : ""}.`, "Thanks so much for talking with me. Take care!"], { expect: "ended" });
   }
 
@@ -609,6 +679,9 @@ export function createDialogue(ctx) {
     // part of the answer. They only count when they're most of the reply.
     const openQ = st.phase === "intake" && !st.pending && st.currentQuestion ? q(corpus, st.currentQuestion) : null;
     if (openQ && isTyped(openQ) && normalize(text).trim().split(" ").length > 4) { delete g.end; delete g.startOver; delete g.staff; delete g.repeat; delete g.skipSection; }
+
+    // The form is already sent; only the yes or no to the other assessment is left.
+    if (st.phase === "offer_other") return handleOfferOther(session, text, input);
 
     // Explicit structured actions from buttons -------------------------------
     if (input.action === "confirm_recap") {
@@ -802,6 +875,7 @@ export function createDialogue(ctx) {
     if (st.wrapStep === "outreach") return outreach.offerText();
     if (st.wrapStep === "staff") return staffQuestion(session);
     if (st.wrapStep === "anything") return anythingElse();
+    if (st.wrapStep === "other" && OTHER_ASSESSMENT[st.offerOther]) return OTHER_ASSESSMENT[st.offerOther].ask;
     return "You can ask me about any of the suggestions, or say you're all done.";
   }
 
@@ -1172,13 +1246,17 @@ export function createDialogue(ctx) {
         if (yn === "no" || done) { st.wrapStep = "anything"; return reply(session, ["Okay.", anythingElse()], { expect: "results" }); }
         break;
       case "anything":
-        if (yn === "no" || done) return closeSession(session);
+        if (yn === "no" || done) return closeOrOffer(session);
         if (yn === "yes") { st.wrapStep = "open"; return reply(session, ["Sure — what else can I help with? You can ask about any of the suggestions, or change one of your answers."], { expect: "results" }); }
         break;
+      case "other":
+        if (yn === "yes") return closeSession(session, [], { next: st.offerOther });
+        if (yn === "no" || done) return closeSession(session);
+        break;
       default:
-        if (done || yn === "no") return closeSession(session);
+        if (done || yn === "no") return closeOrOffer(session);
     }
-    return reply(session, ["Sorry, I didn't quite catch that.", wrapQuestion(session)], { expect: "results" });
+    return reply(session, ["Sorry, I didn't quite catch that.", wrapQuestion(session)], { expect: st.wrapStep === "other" ? "yes_no" : "results" });
   }
 
   // ---------------------------------------------------------------- email
