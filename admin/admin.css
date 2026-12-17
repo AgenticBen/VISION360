@@ -229,6 +229,7 @@ tr.selected td { background: var(--bad-wash); }
 .flow-card { padding: 18px 20px; }
 .draft-note { background: var(--amber-wash, #fff6e0); border: 1px solid var(--amber, #d98a00); border-radius: 10px; padding: 10px 12px; font-size: 14px; }
 .draft-note.behind { border-width: 2px; }
+.flow-is { margin: 0; font-weight: 700; color: var(--accent, #051362); }
 .flow-card.is-test { border-style: dashed; }
 .flow-card .chip { white-space: normal; }
 .flow-card.is-test.is-main { border-style: solid; }
