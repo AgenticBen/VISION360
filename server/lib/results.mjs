@@ -24,7 +24,16 @@ function publicContacts(org) {
   };
 }
 
-export function recordView(corpus, org) {
+// The first step to show: a step that only asks something the person has
+// already answered (its skip_when matches the answer) is passed over, so a
+// card never says "Ask first whether the person served" after they said no.
+function firstStepFor(steps, answers) {
+  const has = (w) => (answers || []).some((a) => a.questionId === w.question && a.kind === "answer" && [].concat(a.value).includes(w.value));
+  const step = steps.find((s) => !(s.skipWhen && has(s.skipWhen)));
+  return step ? step.action : null;
+}
+
+export function recordView(corpus, org, answers = []) {
   const steps = (org.access_path || []).slice().sort((a, b) => a.order - b.order).map((s) => ({
     order: s.order,
     actor: s.actor,
@@ -33,6 +42,7 @@ export function recordView(corpus, org) {
     duration: s.duration,
     blocking: !!s.blocking,
     requires: s.requires || [],
+    skipWhen: s.skip_when || null,
     branches: (s.branches || []).map((b) => ({
       condition: b.condition,
       note: b.note,
@@ -57,7 +67,7 @@ export function recordView(corpus, org) {
     thirdPartyReferral: org.accepts_third_party_referral || null,
     serviceArea: org.service_area ? { counties: org.service_area.counties || [], note: org.service_area.note || null, tier: corpus.geoRank.tier(org) } : null,
     accessPath: steps,
-    firstStep: steps[0] ? `${steps[0].action}` : null,
+    firstStep: firstStepFor(steps, answers),
     contacts: publicContacts(org),
     lastVerified: org.last_verified || null,
     confidence: org.confidence || null,
@@ -75,9 +85,12 @@ export function buildResults(corpus, engineState, answers) {
 
   const topPoints = chosen[0] ? chosen[0].points : 0;
   const matches = chosen.map((r, i) => {
-    const view = recordView(corpus, r.org);
+    const view = recordView(corpus, r.org, answers);
     const seen = new Set();
-    const reasons = r.reasons.filter((x) => x.weight > 0).sort((a, b) => b.weight - a.weight).filter((x) => !seen.has(x.text) && seen.add(x.text)).map((x) => x.text);
+    const reasons = r.reasons.filter((x) => x.weight > 0).sort((a, b) => b.weight - a.weight).filter((x) => !seen.has(x.text) && seen.add(x.text)).map((x) => x.text)
+      // "You said getting around safely matters." adds nothing next to the same
+      // sentence followed by more detail.
+      .filter((t, i, all) => !all.some((o, j) => j !== i && o.length > t.length && o.startsWith(t)));
     const cautions = r.reasons.filter((x) => x.weight < 0).map((x) => x.text);
     return { rank: i + 1, points: r.points, strength: E.matchStrength(r.points, topPoints, i + 1), reasons, cautions, ...view };
   });
@@ -87,7 +100,7 @@ export function buildResults(corpus, engineState, answers) {
     headline: h.headline,
     body: h.body,
     missingRecordNote: h.missing_record_note || null,
-    referTo: (h.refer_to || []).filter((id) => corpus.byId.has(id)).map((id) => recordView(corpus, corpus.byId.get(id))),
+    referTo: (h.refer_to || []).filter((id) => corpus.byId.has(id)).map((id) => recordView(corpus, corpus.byId.get(id), answers)),
   }));
 
   const unresolved = answers.filter((a) => a.kind !== "answer").map((a) => ({ questionId: a.questionId, kind: a.kind }));

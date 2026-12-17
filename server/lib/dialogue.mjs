@@ -40,6 +40,8 @@ function recapLabel(corpus, id) {
 // Form-style workflows (routing: false) collect details for staff instead of
 // suggesting services; email and phone answers are read back before saving.
 const READ_BACK = new Set(["email", "phone"]);
+// Misses on one question before it is marked "not sure" and the conversation moves on.
+const GIVE_UP_AFTER = 3;
 
 // The other assessment, offered once at the end (see api.mjs linkedChain):
 // after the Resource Assistant, the Vision Assessment, and the other way round.
@@ -1077,6 +1079,13 @@ export function createDialogue(ctx) {
         st.unclearCount[question.id] = (st.unclearCount[question.id] || 0) + 1;
         // Kept so staff can see which wordings weren't understood.
         session.work.answerEvent(question.id, "unclear", String(text || "").slice(0, 200), "unclear", session.revision);
+        // Don't ask the same thing for ever: after three misses on a question
+        // that isn't required, mark it "not sure" and move on. It is still in
+        // the summary, where it can be changed.
+        if (st.unclearCount[question.id] >= GIVE_UP_AFTER && question.required !== true) {
+          const notSure = (question.options || []).find((o) => ["not_sure", "never_or_unknown"].includes(o.value));
+          return acceptAnswer(session, question, { kind: "unknown", value: notSure ? notSure.value : null }, "intake (not understood, moved on)", [], ["I'm still not sure I understood that one, so I'll mark it as not sure for now. You can change it at the end."]);
+        }
         const tail = st.unclearCount[question.id] >= 2 ? " You can also say skip, or that you're not sure." : "";
         return reply(session, ["Sorry, I didn't quite catch that.", askWithChoices(question, w, true) + tail], { expect: "answer", question: questionPayload(question, w) });
       }
@@ -1099,7 +1108,7 @@ export function createDialogue(ctx) {
     return noted;
   }
 
-  function acceptAnswer(session, question, interp, source = "intake", alsoNoted = []) {
+  function acceptAnswer(session, question, interp, source = "intake", alsoNoted = [], lead = []) {
     const corpus = C(session);
     const st = session.state;
     st.pending = null;
@@ -1108,7 +1117,7 @@ export function createDialogue(ctx) {
     // An AI reading is always said back by name, so a wrong one is heard and can be fixed.
     if (source === "intake (AI-understood)" && interp.kind === "answer") text = `Okay, I've noted "${optionLabel(question, interp.value)}".`;
     if (alsoNoted.length) text += ` I've also noted that ${joinList(alsoNoted)}.`;
-    return askNext(session, [text]);
+    return askNext(session, lead.length ? lead : [text]);
   }
 
   // A button press for a question: consent's "No" isn't a listed option.
@@ -1219,8 +1228,10 @@ export function createDialogue(ctx) {
     if (pick && results.matches[pick - 1]) {
       const m = results.matches[pick - 1];
       const step = m.firstStep ? `To get started: ${m.firstStep}.` : "";
-      const contact = m.contacts.general_phone ? `Their phone number is ${m.contacts.general_phone}.` : m.contacts.website ? "Their website link is on the screen." : "";
-      const cost = m.cost ? `Cost: ${m.cost}.` : "";
+      // Say one number to call, never a fax; the rest are on the screen.
+      const phones = String(m.contacts.general_phone || "").split(";").map((x) => x.trim()).filter((x) => x && !/\bfax\b/i.test(x));
+      const contact = phones.length ? `Their phone number is ${phones[0]}.${phones.length > 1 ? " Their other numbers are on the screen." : ""}` : m.contacts.website ? "Their website link is on the screen." : "";
+      const cost = m.cost ? `Cost: ${m.cost.replace(/[.\s]+$/, "")}.` : "";
       return reply(session, [`Number ${pick} is ${m.name}. ${m.oneLine}`, m.reasons[0] ? m.reasons[0] : "", step, contact, cost, m.uncertainty.length ? m.uncertainty[0] : "", wrapQuestion(session)], { expect: "results", focusResult: m.id });
     }
     const yn = yesNo(text);
