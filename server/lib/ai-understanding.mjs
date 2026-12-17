@@ -51,6 +51,15 @@ export function aiMode(env) {
   return "off";
 }
 
+// The admin switch (Admin > Estimated costs) wins over the Vercel setting.
+export function withAiSetting(env, mode) {
+  return ["off", "shadow", "on"].includes(mode) ? { ...env, V360_AI_UNDERSTANDING: mode } : env;
+}
+
+export function aiCredentialSet(env) {
+  return hasCredential(env);
+}
+
 export function aiEnabled(env) {
   return aiMode(env) !== "off";
 }
@@ -69,15 +78,16 @@ export function costUsd(model, inputTokens, outputTokens) {
 // Questions AI may help with. Never free-text answers (name, email, phone,
 // address, date, consent), never yes/no, never age or county (the rules
 // already parse those, and a wrong guess there changes routing). Within the
-// rest, a question must opt in: `ai_assist: true` in the workflow, or its id
-// listed in V360_AI_QUESTIONS (comma separated; "*" means every eligible one).
+// rest, a question can opt out with `ai_assist: false`. V360_AI_QUESTIONS
+// (comma separated ids) narrows it to just those; unset or "*" means every
+// eligible question.
 const NEVER_AI = new Set(["age_band", "county"]);
 export function aiAllowedFor(question, env) {
   if (!question || !["single", "multi"].includes(question.type)) return false;
   if (NEVER_AI.has(question.id) || question.ai_assist === false) return false;
   if (question.ai_assist === true) return true;
   const list = String(env.V360_AI_QUESTIONS || "").split(",").map((s) => s.trim()).filter(Boolean);
-  return list.includes("*") || list.includes(question.id);
+  return !list.length || list.includes("*") || list.includes(question.id);
 }
 
 function questionSpec(q) {

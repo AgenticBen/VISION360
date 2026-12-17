@@ -2,13 +2,17 @@
 
 When the rules in `server/lib/understand.mjs` can't tell which choice a spoken or typed answer means, the assistant can ask Claude Haiku to pick one of that question's existing choices. It never writes what the assistant says, never changes routing rules, and never answers a question other than the current one.
 
-## Switches (Vercel environment variables)
+## The switch
+
+Admin › Estimated costs › **AI answer help**: Off, Shadow or On. It takes effect within a minute with no redeploy, and it wins over `V360_AI_UNDERSTANDING`. It can't be switched on until `ANTHROPIC_API_KEY` is set in Vercel. Each change is written to the change log.
+
+## Vercel environment variables
 
 | Variable | Values | Default | What it does |
 |---|---|---|---|
 | `ANTHROPIC_API_KEY` | key | none | Credential for Claude. With it set, Claude is the provider. |
-| `V360_AI_UNDERSTANDING` | `off`, `shadow`, `on` | `off` | `shadow` calls the model and logs what it would have picked, but never uses it. `on` uses it. |
-| `V360_AI_QUESTIONS` | comma list of question ids, or `*` | empty | Which questions may use AI. A question can also opt in with `"ai_assist": true` in its workflow. |
+| `V360_AI_UNDERSTANDING` | `off`, `shadow`, `on` | `off` | Used only until the admin switch is first set.  `shadow` calls the model and logs what it would have picked, but never uses it. |
+| `V360_AI_QUESTIONS` | comma list of question ids | all eligible | Narrows AI to just these questions. A question can opt out with `"ai_assist": false` in its workflow. |
 | `V360_AI_MODEL` | model id | `claude-haiku-5-5` | Model to call. |
 | `V360_AI_TIMEOUT_MS` | milliseconds | `2500` | After this, the rules' answer stands. |
 | `V360_AI_OPENING` | `on` | off | Lets AI pull answers out of the opening sentence. |
@@ -34,7 +38,7 @@ Known limit: the costs page reads the same counters as the dashboard, which unde
 
 ## Rollout
 
-1. `V360_AI_UNDERSTANDING=shadow` with `V360_AI_QUESTIONS` set to the scale questions and `goals`.
+1. Admin switch to Shadow.
 2. Compare the logged readings with what people meant. Pass bar: 90% right at high confidence, and mis-heard speech comes back unclear.
 3. Lions approves the line telling people an AI service may process spoken answers.
-4. `V360_AI_UNDERSTANDING=on`. Roll back by setting it to `off`; no deploy needed.
+4. Admin switch to On. Roll back with the same switch; no deploy needed.

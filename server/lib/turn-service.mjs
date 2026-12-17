@@ -4,7 +4,7 @@
 //   load session -> optional AI readings -> dialogue (pure) -> save -> email worker
 //
 // Nothing here knows about HTTP. Errors carry a `status` the caller can map.
-import { aiMode, aiAllowedFor, interpretWithAI, extractWithAI, extractEmailWithAI, usageDetail } from "./ai-understanding.mjs";
+import { aiMode, aiAllowedFor, withAiSetting, interpretWithAI, extractWithAI, extractEmailWithAI, usageDetail } from "./ai-understanding.mjs";
 import { interpretAnswer, detectGlobal, looksLikeCorrection, parseEmail } from "./understand.mjs";
 import { newDialogueState } from "./dialogue.mjs";
 import { normalizeDisplay } from "./email-style.mjs";
@@ -15,12 +15,15 @@ function fail(status, message) {
   return e;
 }
 
-export function createTurnService({ corpus, store, repo, dialogue, actions, env, outreach = null, aiFetch = globalThis.fetch }) {
+export function createTurnService({ corpus, store, repo, dialogue, actions, env: baseEnv, outreach = null, aiFetch = globalThis.fetch, aiSetting = async () => null }) {
+  const env = baseEnv;
   // Optional AI help, only where the rules can't tell. Returns explicit
   // readings for the dialogue; failures fall back to the rules silently.
   // In shadow mode the call is made and logged, but nothing is returned.
   async function interpret(session, input) {
     const out = {};
+    if (!input.text || input.choice || input.action) return out;
+    const env = withAiSetting(baseEnv, await aiSetting().catch(() => null));
     const mode = aiMode(env);
     if (mode === "off" || !input.text || input.choice || input.action) return out;
     const shadow = mode === "shadow";

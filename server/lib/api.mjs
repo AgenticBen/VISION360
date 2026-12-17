@@ -20,7 +20,7 @@ import { voicePlan } from "./voice-plan.mjs";
 import { voicePhrases } from "./phrases.mjs";
 import { createFeedbackStore, cleanFeedback } from "./feedback-store.mjs";
 import { feedbackMarkdown, feedbackItemMarkdown, TOOL_NAMES } from "./feedback-md.mjs";
-import { aiEnabled, aiMode, aiModel, aiProvider } from "./ai-understanding.mjs";
+import { aiEnabled, aiMode, aiModel, aiProvider, withAiSetting, aiCredentialSet } from "./ai-understanding.mjs";
 import { createAdminStore } from "./supabase-store.mjs";
 import { createRequests } from "./requests.mjs";
 import { createFlowRepo } from "./flow-repo.mjs";
@@ -189,7 +189,10 @@ export async function createApp(opts = {}) {
   ctx.formRunner = createFormRunner({ env, recipes, client: opts.formRunnerClient || null });
   const outreachDir = createOutreachDirectory({ gh, settings, corpus, env, transportName: () => ctx.actions.transportName(), recipes, formsOn: () => ctx.formRunner.configured });
   ctx.outreach = outreachDir;
-  const turns = createTurnService({ corpus, store, repo, dialogue, actions: ctx.actions, env, outreach: outreachDir, aiFetch });
+  // The admin AI switch (Admin > Estimated costs), cached like the voice switch.
+  const aiSetting = async () => { try { return (await settings.site()).ai.mode; } catch { return null; } };
+  const aiEnv = async () => withAiSetting(env, await aiSetting());
+  const turns = createTurnService({ corpus, store, repo, dialogue, actions: ctx.actions, env, outreach: outreachDir, aiFetch, aiSetting });
 
   const outreachRoutes = createOutreachRoutes({ store, settings, outreach: outreachDir, recipes, formRunner: ctx.formRunner, actions: ctx.actions, requests, env, h: { requireStaff: (r) => requireStaff(r), requireSameSite: (r) => requireSameSite(r), checkOrigin: (r) => checkOrigin(r), readJson: (r, m) => readJson(r, m), send: (...a) => send(...a), httpError, limiter, maskEmail: (t) => maskEmail(t), loadSession: (r, id) => loadSession(r, id), markDirty: (id) => ctx.markDirty(id), dialogueSnapshot: (s) => dialogue.snapshot(s) } });
 
@@ -522,7 +525,7 @@ export async function createApp(opts = {}) {
           usage,
           feedback: await feedback.stats(days).catch(() => null),
           costs: {
-            ai: aiCosts(env, usage, perCall),
+            ai: { ...aiCosts(withAiSetting(env, site.ai && site.ai.mode), usage, perCall), switchMode: site.ai ? site.ai.mode : null, envMode: env.V360_AI_UNDERSTANDING || "off", keySet: aiCredentialSet(env) },
             tts: {
               provider: tts, keySet: ttsKeySet(env), switchOn: site.voice.elevenlabs,
               voiceId: env.ELEVENLABS_VOICE_ID || DEFAULT_VOICE_ID, model: env.ELEVENLABS_MODEL || DEFAULT_TTS_MODEL,
@@ -637,7 +640,7 @@ export async function createApp(opts = {}) {
           ...(supabaseKeyProblem(env) ? { storeProblem: supabaseKeyProblem(env) } : {}),
           publishing: access.publishing,
           tts: { provider: ttsInfo(env, await voiceSwitch()).provider },
-          aiUnderstanding: aiEnabled(env) ? { on: true, mode: aiMode(env), provider: aiProvider(env), model: aiModel(env) } : { on: false },
+          aiUnderstanding: await aiEnv().then((e) => aiEnabled(e) ? { on: true, mode: aiMode(e), provider: aiProvider(e), model: aiModel(e) } : { on: false }),
         });
       }
 
@@ -898,6 +901,16 @@ export async function createApp(opts = {}) {
           store.audit("staff:" + u.username, null, "settings_changed", { email: { staff: list.length, replyTo: !!replyTo } });
           await requests.logChange({ title: "Email routing changed", summary: `Staff emails and alerts now go to ${list.length ? list.length + " address" + (list.length > 1 ? "es" : "") : "the Vercel default"}; replies go to ${replyTo ? "the saved address" : "the Vercel default"}.`, kind: "app" }).catch(() => {});
           return send(res, 200, { settings: await settings.site(), live: liveRows(await settings.site()), email: { ...routing, transport: ctx.actions.transportName(), mode: ctx.actions.emailMode(), canSave: settings.privateData } });
+        }
+        if (body.ai && body.ai.mode !== undefined) {
+          const mode = body.ai.mode === null || body.ai.mode === "default" ? null : String(body.ai.mode);
+          if (mode !== null && !["off", "shadow", "on"].includes(mode)) throw httpError(400, "AI help can be off, shadow or on.");
+          if ((mode === "on" || mode === "shadow") && !aiCredentialSet(env)) throw httpError(400, "Add ANTHROPIC_API_KEY in Vercel first, then switch AI help on.");
+          await settings.updateSite({ ai: { mode } });
+          store.audit("staff:" + u.username, null, "settings_changed", { ai: { mode } });
+          const label = { off: "off", shadow: "to shadow mode (logged, not used)", on: "on" }[mode] || "back to the Vercel setting";
+          await requests.logChange({ title: "AI answer help changed", summary: `AI answer help (Claude Haiku) switched ${label}.`, kind: "app" }).catch(() => {});
+          return send(res, 200, { settings: await settings.site(), live: liveRows(await settings.site()) });
         }
         if (body.voice && body.voice.elevenlabs !== undefined) {
           if (body.voice.elevenlabs && !ttsKeySet(env)) throw httpError(400, "Add ELEVENLABS_API_KEY in Vercel first, then switch natural voice on.");

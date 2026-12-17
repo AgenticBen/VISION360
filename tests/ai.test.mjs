@@ -217,7 +217,7 @@ test("Claude: shadow mode calls and logs, but never uses the reading", async () 
 
 test("Claude: questions that haven't opted in, and the opening, make no AI calls", async () => {
   const log = [];
-  const app = await claudeApp({ kind: "answer", value: ["family_friend"], candidates: [], confidence: "high" }, log, { V360_AI_UNDERSTANDING: "on", ANTHROPIC_API_KEY: "k" });
+  const app = await claudeApp({ kind: "answer", value: ["family_friend"], candidates: [], confidence: "high" }, log, { V360_AI_UNDERSTANDING: "on", ANTHROPIC_API_KEY: "k", V360_AI_QUESTIONS: "goals" });
   const s = await startSession(app);
   const say = talker(app, s);
   await say("Did twenty years in the Army, now my eyes are going and I can't read my phone");
@@ -288,4 +288,36 @@ test("Claude: V360_AI_EMAIL=off keeps email reading on the rules", async () => {
   for (const l of ["Jane Doe", "704 555 1234", "yes"]) await say(l);
   await say("it's john smith with a dot in the middle at gmail");
   assert.equal(log.length, 0);
+});
+
+test("admin switch: Off / Shadow / On on Estimated costs wins over the Vercel setting, and needs the key", async () => {
+  const { createApp } = await import("../server/lib/api.mjs");
+  const { openStore } = await import("../server/lib/store.mjs");
+  const tmp = process.env.TMPDIR || "/tmp";
+  const log = [];
+  const mk = (env) => createApp({ store: openStore(":memory:"), env: { V360_ADMIN_SIGNIN: "off", V360_ADMIN_STORE_DIR: `${tmp}/v360-ai-${process.pid}-${Date.now()}-${Math.random()}`, V360_OUTBOX_DIR: tmp + "/v360-outbox", ...env }, aiFetch: fakeClaude({ kind: "answer", value: ["family_friend"], candidates: [], confidence: "high" }, log) });
+
+  const nokey = await mk({});
+  const refused = await call(nokey, "PUT", "/api/admin/settings", { ai: { mode: "on" } });
+  assert.equal(refused.status, 400, "can't switch on without ANTHROPIC_API_KEY");
+
+  const app = await mk({ ANTHROPIC_API_KEY: "k" });
+  let o = await call(app, "GET", "/api/admin/overview");
+  assert.equal(o.json.costs.ai.on, false, "off until switched on");
+  assert.equal(o.json.costs.ai.keySet, true);
+  const sw = await call(app, "PUT", "/api/admin/settings", { ai: { mode: "on" } });
+  assert.equal(sw.status, 200);
+  o = await call(app, "GET", "/api/admin/overview");
+  assert.equal(o.json.costs.ai.mode, "on");
+  assert.equal(o.json.costs.ai.switchMode, "on");
+  const s = await startSession(app);
+  const say = talker(app, s);
+  await say("just ask me questions");
+  const r = await say(ACTOR_SAYS);
+  assert.equal(log.length, 1, "Haiku used once switched on");
+  assert.equal(r.state.answers.find((a) => a.questionId === "actor").value, "family_friend");
+  await call(app, "PUT", "/api/admin/settings", { ai: { mode: "off" } });
+  const h = await call(app, "GET", "/api/health");
+  assert.equal(h.json.aiUnderstanding.on, false);
+  assert.ok(!JSON.stringify(o.json).includes('"k"'), "key never exposed");
 });

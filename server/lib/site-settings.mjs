@@ -6,7 +6,7 @@
 //                        (scrypt hash, never the password) and the key that
 //                        signs admin sign-in cookies. Changing the password
 //                        makes a new key, which signs everyone out.
-//   settings/site.json  { mainFlow, assessmentFlow, voice: { elevenlabs }, features: { screenCheck, orgOutreach }, email: { staff, replyTo } }
+//   settings/site.json  { mainFlow, assessmentFlow, voice: { elevenlabs }, features: { screenCheck, orgOutreach }, email: { staff, replyTo }, ai: { mode } }
 //                        what is live in each row of the admin Workflows page:
 //                        mainFlow runs from Resource Assistant in the site menu
 //                        (/demo/); the Vision Assessment item (/assessment/)
@@ -78,6 +78,9 @@ export function createSiteSettings({ gh, env = {}, ttlMs = 30000 }) {
       features: { screenCheck: !!(doc.features && doc.features.screenCheck === true), orgOutreach: !!(doc.features && doc.features.orgOutreach === true) },
       // Where staff copies, staff alerts and replies go. Empty: the Vercel
       // settings (V360_STAFF_EMAILS, V360_EMAIL_REPLY_TO) are used.
+      // AI answer help (Claude Haiku): "off" | "shadow" | "on", or null to
+      // follow the Vercel setting V360_AI_UNDERSTANDING.
+      ai: { mode: doc.ai && ["off", "shadow", "on"].includes(doc.ai.mode) ? doc.ai.mode : null },
       email: {
         staff: Array.isArray(doc.email && doc.email.staff) ? doc.email.staff.filter((e) => typeof e === "string" && EMAIL_RE.test(e)).slice(0, 10) : [],
         replyTo: doc.email && typeof doc.email.replyTo === "string" && EMAIL_RE.test(doc.email.replyTo) ? doc.email.replyTo : null,
@@ -97,6 +100,7 @@ export function createSiteSettings({ gh, env = {}, ttlMs = 30000 }) {
       if (patch.voice && patch.voice.elevenlabs !== undefined) d.voice = { ...(d.voice || {}), elevenlabs: !!patch.voice.elevenlabs };
       if (patch.features && patch.features.screenCheck !== undefined) d.features = { ...(d.features || {}), screenCheck: patch.features.screenCheck === true };
       if (patch.features && patch.features.orgOutreach !== undefined) d.features = { ...(d.features || {}), orgOutreach: patch.features.orgOutreach === true };
+      if (patch.ai && patch.ai.mode !== undefined) d.ai = { mode: ["off", "shadow", "on"].includes(patch.ai.mode) ? patch.ai.mode : null };
       if (patch.email) d.email = { staff: patch.email.staff || [], replyTo: patch.email.replyTo || null };
       d.updatedAt = new Date().toISOString();
     }, "Site settings changed", {});

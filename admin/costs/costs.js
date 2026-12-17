@@ -36,7 +36,23 @@
       ["Failed or too slow", a.failures ? a.failures + " (" + a.timeouts + " timed out). The rules' answer was used instead." : "None"]
     ];
     rows.forEach(function (r) { dl.appendChild(el("dt", { text: r[0] })); dl.appendChild(el("dd", { text: r[1] })); });
+    var fs = document.getElementById("ai-switch");
+    var current = a.switchMode || (a.on ? a.mode : "off");
+    Array.prototype.forEach.call(fs.querySelectorAll("input[name=ai-mode]"), function (r) { r.checked = r.value === current; });
+    fs.disabled = !a.keySet;
+    document.getElementById("ai-help").textContent = a.keySet
+      ? "Takes effect within a minute, no redeploy. Questions: " + (a.switches.questions ? a.switches.questions : "every multiple-choice question except age and county") + ". Spoken email addresses: " + (a.switches.email ? "yes" : "no") + "."
+      : "To use it: in Vercel → lions-vision-referral → Settings → Environment Variables, add ANTHROPIC_API_KEY (Production), redeploy, then come back here.";
   }
+  document.getElementById("ai-switch").addEventListener("change", function (ev) {
+    var want = ev.target && ev.target.value; if (!want) return;
+    var fs = this, msg = document.getElementById("ai-msg");
+    fs.disabled = true; msg.className = "hint"; msg.textContent = "Saving…";
+    A.api("PUT", "/api/admin/settings", { ai: { mode: want } })
+      .then(function () { return A.api("GET", "/api/admin/overview"); })
+      .then(function (o) { ai(o.costs.ai, o.days); msg.className = "ok-text"; msg.textContent = "✓ Saved: " + (want === "on" ? "on" : want === "shadow" ? "shadow mode" : "off") + "."; })
+      .catch(function (e) { fs.disabled = false; msg.className = "danger-text"; msg.textContent = "⚠ " + e.message; });
+  });
 
   // ---- The ElevenLabs plan: what a conversation costs, and what a month needs.
   var P = null;
