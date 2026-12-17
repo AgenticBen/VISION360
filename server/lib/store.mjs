@@ -420,9 +420,20 @@ export function openStore(file) {
         ttsChars: one(`SELECT COALESCE(SUM(json_extract(detail_json, '$.chars')), 0) n FROM audit_events WHERE event='tts' AND at >= ?`, sinceIso),
       };
     },
+    // Every email the tool has queued (plans, staff alerts, organization
+    // referrals): who, what and how it went. Bodies stay out of this list.
     adminEmails(sinceIso, limit = 500) {
-      return q(`SELECT id, session_id, type, status, attempts, provider, error, payload_json, created_at, updated_at FROM actions WHERE type='email_plan' AND created_at >= ? ORDER BY created_at DESC LIMIT ?`).all(sinceIso, limit)
-        .map((r) => { const p = JSON.parse(r.payload_json || "{}"); return { ...r, payload_json: undefined, to: p.to || null, subject: p.subject || null }; });
+      return q(`SELECT id, session_id, type, status, attempts, provider, provider_receipt, error, payload_json, created_at, updated_at FROM actions WHERE type IN ('email_plan','email_staff','org_referral_email') AND created_at >= ? ORDER BY created_at DESC LIMIT ?`).all(sinceIso, limit)
+        .map((r) => {
+          const p = JSON.parse(r.payload_json || "{}");
+          const receipt = String(r.provider_receipt || "");
+          return {
+            ...r, payload_json: undefined, provider_receipt: undefined,
+            to: [].concat(p.to || []).join(", ") || null, subject: p.subject || null, orgName: p.orgName || null,
+            resendId: receipt.startsWith("resend:") && receipt !== "resend:accepted" ? receipt.slice(7) : null,
+            sentAt: ["mock_written", "provider_accepted", "delivered", "bounced"].includes(r.status) ? r.updated_at : null,
+          };
+        });
     },
 
     // staff auth ------------------------------------------------------------

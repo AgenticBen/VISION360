@@ -61,7 +61,7 @@
   }
 
   var TOOL_NAME = { assistant: "Resource Assistant", assessment: "Vision Assessment" };
-  function isSent(e) { return e.status === "mock_written" || e.status === "provider_accepted" || e.status === "delivered"; }
+  function isSent(e) { return e.type === "email_plan" && (e.status === "mock_written" || e.status === "provider_accepted" || e.status === "delivered"); }
   function plural(n, one, many) { return n + " " + (n === 1 ? one : many); }
 
   // Tiles and the per-day table for one choice of the toggle.
