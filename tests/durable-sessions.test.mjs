@@ -158,3 +158,29 @@ test("a flush never writes an older copy over a newer one in the database", asyn
   await other.flush([s.id]);
   assert.equal(remote.rows.get(s.id).version, newer);
 });
+
+// Dec 17 walkthrough: the plan email arrived, but the screen said "queued"
+// for ever. After sending, the turn reloaded the conversation and the older
+// database copy replaced the copy that knew the email had gone.
+test("a sent email shows as sent, not queued, on the hosted setup", async () => {
+  const remote = fakeRemote();
+  const tmp = process.env.TMPDIR || "/tmp";
+  const app = await createApp({ store: openStore(":memory:"), sessionRemote: remote, env: { V360_SERVERLESS: "1", V360_ADMIN_SIGNIN: "off", V360_OUTBOX_DIR: tmp + "/v360-outbox", V360_ADMIN_STORE_DIR: `${tmp}/v360-durable-${process.pid}-${++n}` } });
+  const r0 = await call(app, "POST", "/api/session", { noticeAccepted: true, mode: "text" });
+  const s = { id: r0.json.sessionId, token: r0.json.token };
+  const say = async (text, extra = {}) => (await call(app, "POST", `/api/session/${s.id}/turn`, { text, clientTurnId: "c" + Math.random(), ...extra }, { authorization: "Bearer " + s.token })).json;
+  await say("Sam");
+  let r = await say("I have low vision and want help magnifying things on my phone");
+  const A = { actor: "myself", county: "Mecklenburg", goals: "technology", age_band: "I'm 67", hearing_loss: "no", eye_doctor: "yes", eye_exam_recency: "within the last year", insurance: "Medicare", veteran: "no" };
+  for (let i = 0; i < 40 && r.state.phase === "intake"; i++) r = await say(r.turn.expect === "block_offer" ? "skip this section" : A[r.state.currentQuestion.id]);
+  r = await say("yes", { revision: r.state.revision });
+  assert.equal(r.state.phase, "results");
+  await say("email me the plan");
+  await say("sam at example dot com");
+  await say("yes");
+  r = await say("yes send it");
+  assert.deepEqual(r.state.actions.map((a) => a.status), ["mock_written"], "the reply shows the real status");
+  const st = await call(app, "GET", `/api/session/${s.id}/state`, undefined, { authorization: "Bearer " + s.token });
+  assert.deepEqual(st.json.state.actions.map((a) => a.status), ["mock_written"]);
+  assert.deepEqual(remote.rows.get(s.id).bundle.rows.actions.map((a) => a.status), ["mock_written"], "the database copy knows it was sent");
+});

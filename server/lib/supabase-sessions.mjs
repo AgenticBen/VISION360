@@ -102,7 +102,10 @@ export function createDurableSessions({ store, sqliteRepo, remote, log = console
     const r = await remote.get(id);
     if (!r) return false;
     const local = store.localSessionVersions().get(id);
-    if (local !== r.version) store.importSession(r.bundle);
+    // Only take the database copy when it is newer. A higher local version
+    // holds changes not copied yet (an email this copy just sent): replacing
+    // it lost the "sent" status, so the screen said "queued" for ever.
+    if (local === undefined || r.version > local) store.importSession(r.bundle);
     remoteVersion.set(id, r.version);
     return true;
   }
