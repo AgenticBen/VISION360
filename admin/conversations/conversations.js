@@ -7,7 +7,7 @@
   var $ = function (id) { return document.getElementById(id); };
   var el = A.el;
   function api(method, path, body) { return A.api(method, path, body); }
-  function when(iso) { return iso ? new Date(iso).toLocaleString() : ""; }
+  function when(iso) { return iso ? new Date(iso).toLocaleString(undefined, { timeZone: "America/New_York" }) : ""; }
   var STAFF_STATUS = { pending: "Pending", reviewed: "Reviewed", needs_follow_up: "Needs follow-up" };
   var PHASE = { name: "Giving name", opening: "Just started", intake: "Answering questions", recap: "Checking summary", results: "Has suggestions", email_address: "Giving email", email_confirm_address: "Giving email", email_consent: "Deciding on email", staff_contact: "Asking for staff", staff_confirm: "Asking for staff", closed: "Ended" };
   var FIELDS = ["flow", "status", "stage", "attention", "from", "to", "q"];

@@ -5,6 +5,7 @@
 // SQLite so the local demo needs no external database. Full conversation
 // transcripts are NOT stored — only structured answers, their revisions and
 // confirmation events, plus the last assistant turn so "repeat" works.
+import { localDay } from "./local-time.mjs";
 import { DatabaseSync } from "node:sqlite";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
@@ -396,7 +397,7 @@ export function openStore(file) {
       const byDay = {};
       const byMode = { voice: 0, text: 0 };
       for (const r of sessions) {
-        const day = r.created_at.slice(0, 10);
+        const day = localDay(r.created_at);
         byDay[day] = (byDay[day] || 0) + 1;
         const first = (JSON.parse(r.channels || "[]")[0] || {}).mode;
         if (first === "voice" || first === "text") byMode[first] += 1;

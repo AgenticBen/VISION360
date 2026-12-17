@@ -1,3 +1,4 @@
+import { localDay } from "./local-time.mjs";
 // Screen Settings Check: the scoring rules. Pure functions, no storage or
 // network, so every rule is unit-tested (tests/screen-check-engine.test.mjs).
 //
@@ -534,7 +535,7 @@ export function deviceWords(d = {}) {
 
 // Plain-text case note to paste into Unitus or another case system.
 export function caseNote(c, steps, review) {
-  const date = (iso) => (iso ? new Date(iso).toISOString().slice(0, 10) : "");
+  const date = (iso) => (iso ? localDay(iso) : "");
   const L = [];
   L.push(`Vision 360 screen settings check, ${date(c.finished_at || c.created_at)} (code: ${c.code})${c.previous_check_id ? " — retake" : ""}`);
   L.push(`Device: ${deviceWords(c.device)}`);

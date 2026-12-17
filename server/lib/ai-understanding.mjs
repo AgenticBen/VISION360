@@ -1,3 +1,4 @@
+import { localDay } from "./local-time.mjs";
 // Optional AI help for understanding free-form answers.
 //
 // Mode (V360_AI_UNDERSTANDING):
@@ -240,7 +241,7 @@ export function aiGoal(question) {
 // questions are left to the rules, so nothing is saved without a read-back.
 export async function interpretWithAI(env, fetchImpl, { question, utterance, today = new Date() }) {
   const user = {
-    today: today.toISOString().slice(0, 10),
+    today: localDay(today),
     goal: aiGoal(question),
     current_question: questionSpec(question),
     person_said: String(utterance).slice(0, 600),
@@ -270,7 +271,7 @@ export async function interpretWithAI(env, fetchImpl, { question, utterance, tod
 // Off unless V360_AI_OPENING=on. Returns { answers, usage }.
 export async function extractWithAI(env, fetchImpl, { questions, utterance, today = new Date() }) {
   const user = {
-    today: today.toISOString().slice(0, 10),
+    today: localDay(today),
     questions: questions.map(questionSpec),
     person_said: String(utterance).slice(0, 800),
     instruction: "List only answers the person clearly gave. Leave out anything uncertain.",

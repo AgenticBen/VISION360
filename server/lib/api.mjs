@@ -1,6 +1,7 @@
 // HTTP API shared by the local dev server and (later) a Vercel function.
 // The browser never holds a provider key. Each conversation is bound to a
 // random session token the server only stores as a hash.
+import { localDay, localDayStart } from "./local-time.mjs";
 import { loadCorpus } from "./corpus.mjs";
 import { openStore } from "./store.mjs";
 import { createDialogue, POLICY_VERSION } from "./dialogue.mjs";
@@ -139,7 +140,7 @@ export async function createApp(opts = {}) {
     },
     conversations: async (f) => { await pullRecent(RETENTION_DAYS ? RETENTION_DAYS + 30 : 36500); return listConversations(f); },
     feedback: async (f) => {
-      const day = (d, next) => (/^\d{4}-\d{2}-\d{2}$/.test(d || "") ? new Date(new Date(d + "T00:00:00Z").getTime() + (next ? 864e5 : 0)).toISOString() : null);
+      const day = (d, next) => localDayStart(d, next);
       const { items, total } = await feedback.list({ tool: feedback.TOOLS.includes(f.tool) ? f.tool : null, rating: /^[1-5]$/.test(String(f.rating || "")) ? Number(f.rating) : null, from: day(f.from), to: day(f.to, true), q: f.q ? String(f.q).slice(0, 100) : null, limit: Math.min(Math.max(Number(f.limit) || 50, 1), 200) });
       return { total, stats: await feedback.stats(30), items: items.map((x) => ({ id: x.id, created: x.created_at, tool: x.tool, workflow: x.flow_title, mode: x.mode, rating: x.rating, text: x.text, conversation: x.session_id })), markdown: feedbackMarkdown(items) };
     },
@@ -650,8 +651,8 @@ export async function createApp(opts = {}) {
       (!f.status || f.status === "all" || s.staff_status === f.status) &&
       (!f.stage || f.stage === "all" || (f.stage === "ended" ? s.status === "ended" || s.phase === "closed" : s.phase === f.stage)) &&
       (!f.attention || (f.attention === "yes" ? s.openReviews > 0 : s.openReviews === 0)) &&
-      (!f.from || s.created_at >= f.from) &&
-      (!f.to || s.created_at.slice(0, 10) <= f.to) &&
+      (!f.from || localDay(s.created_at) >= f.from) &&
+      (!f.to || localDay(s.created_at) <= f.to) &&
       (!f.q || s.id.startsWith(String(f.q).trim().toLowerCase()) || (s.name && s.name.toLowerCase().includes(String(f.q).trim().toLowerCase()))));
     const limit = Math.min(200, Math.max(1, Number(f.limit) || 50)), offset = Math.max(0, Number(f.offset) || 0);
     const page = rows.slice(offset, offset + limit).map((s) => ({ ...s, actions: store.actionsForSession(s.id).map((a) => ({ type: a.type, status: a.status })) }));
@@ -813,7 +814,7 @@ export async function createApp(opts = {}) {
         await requireStaff(req);
         const f = Object.fromEntries(url.searchParams);
         const tool = feedback.TOOLS.includes(f.tool) ? f.tool : null;
-        const day = (d, next) => (/^\d{4}-\d{2}-\d{2}$/.test(d || "") ? new Date(new Date(d + "T00:00:00Z").getTime() + (next ? 864e5 : 0)).toISOString() : null);
+        const day = (d, next) => localDayStart(d, next);
         const md = f.format === "md";
         const query = { tool, from: day(f.from), to: day(f.to, true), rating: /^[1-5]$/.test(f.rating || "") ? Number(f.rating) : null, q: f.q ? String(f.q).slice(0, 100) : null,
           limit: md ? 1000 : Math.min(Math.max(Number(f.limit) || 50, 1), 200), offset: md ? 0 : Math.max(Number(f.offset) || 0, 0) };
