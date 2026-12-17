@@ -4,7 +4,7 @@
 //   load session -> optional AI readings -> dialogue (pure) -> save -> email worker
 //
 // Nothing here knows about HTTP. Errors carry a `status` the caller can map.
-import { aiEnabled, interpretWithAI, extractWithAI, extractEmailWithAI } from "./ai-understanding.mjs";
+import { aiMode, aiAllowedFor, interpretWithAI, extractWithAI, extractEmailWithAI, usageDetail } from "./ai-understanding.mjs";
 import { interpretAnswer, detectGlobal, looksLikeCorrection, parseEmail } from "./understand.mjs";
 import { newDialogueState } from "./dialogue.mjs";
 import { normalizeDisplay } from "./email-style.mjs";
@@ -18,28 +18,39 @@ function fail(status, message) {
 export function createTurnService({ corpus, store, repo, dialogue, actions, env, outreach = null, aiFetch = globalThis.fetch }) {
   // Optional AI help, only where the rules can't tell. Returns explicit
   // readings for the dialogue; failures fall back to the rules silently.
+  // In shadow mode the call is made and logged, but nothing is returned.
   async function interpret(session, input) {
     const out = {};
-    if (!aiEnabled(env) || !input.text || input.choice || input.action) return out;
+    const mode = aiMode(env);
+    if (mode === "off" || !input.text || input.choice || input.action) return out;
+    const shadow = mode === "shadow";
     const c = dialogue.aiContext(session);
     const g = detectGlobal(input.text);
     if (g.repeat || g.help || g.staff || g.end || g.startOver || g.skipSection) return out;
     try {
       const emailQuestion = c.phase === "intake" && c.currentQuestion && c.currentQuestion.type === "email";
       if ((c.phase === "email_address" || c.phase === "staff_contact" || emailQuestion || c.pending === "confirm_typed") && /@| at /i.test(input.text) && !parseEmail(input.text)) {
-        out.email = await extractEmailWithAI(env, aiFetch, { utterance: input.text });
-        session.work.audit("system", "ai_email", { found: !!out.email });
+        if (env.V360_AI_EMAIL !== "on") return out;
+        const r = await extractEmailWithAI(env, aiFetch, { utterance: input.text });
+        session.work.audit("system", "ai_email", { found: !!r.email, shadow, ...usageDetail(r.usage) });
+        if (!shadow) out.email = r.email;
       } else if (c.phase === "opening") {
-        out.extract = await extractWithAI(env, aiFetch, { questions: c.openQuestions, utterance: input.text });
-        session.work.audit("system", "ai_extract", { n: out.extract.length });
+        if (env.V360_AI_OPENING !== "on") return out;
+        const r = await extractWithAI(env, aiFetch, { questions: c.openQuestions, utterance: input.text });
+        session.work.audit("system", "ai_extract", { n: r.answers.length, shadow, ...usageDetail(r.usage) });
+        if (!shadow) out.extract = r.answers;
       } else if (c.phase === "intake" && c.currentQuestion && !c.pending && !looksLikeCorrection(input.text)) {
+        if (!aiAllowedFor(c.currentQuestion, env)) return out;
         const det = interpretAnswer(input.text, c.currentQuestion, { geography: corpus.geography });
         if (det.kind !== "unclear") return out;
-        const r = await interpretWithAI(env, aiFetch, { question: c.currentQuestion, utterance: input.text, otherQuestions: c.openQuestions.filter((x) => x.id !== c.currentQuestion.id) });
-        if (r) { out.interp = { ...r, questionId: c.currentQuestion.id }; session.work.audit("system", "ai_interpret", { kind: r.kind }); }
+        const r = await interpretWithAI(env, aiFetch, { question: c.currentQuestion, utterance: input.text });
+        session.work.audit("system", "ai_interpret", {
+          questionId: c.currentQuestion.id, kind: r.kind, confidence: r.confidence, value: r.value ?? null, unusable: !!r.unusable, shadow, ...usageDetail(r.usage),
+        });
+        if (!shadow && !r.unusable) out.interp = { kind: r.kind, value: r.value, options: r.options, confidence: r.confidence, questionId: c.currentQuestion.id };
       }
     } catch (e) {
-      session.work.audit("system", "ai_unavailable", { error: String(e.message).slice(0, 80) });
+      session.work.audit("system", "ai_unavailable", { error: String(e.message).slice(0, 80), timeout: e && (e.name === "TimeoutError" || e.name === "AbortError") });
     }
     return out;
   }

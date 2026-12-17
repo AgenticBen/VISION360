@@ -7,7 +7,7 @@
     var c = o.costs;
     var sent = o.emails.filter(function (e) { return e.status === "mock_written" || e.status === "provider_accepted" || e.status === "delivered"; }).length;
     var rows = [
-      ["AI understanding", c.ai.on ? "On — " + c.ai.model : "Off (rules only)", c.ai.calls + " AI calls" + (c.ai.perCallUsd != null ? " × $" + c.ai.perCallUsd : ""), c.ai.estimateUsd],
+      ["AI answer help", c.ai.on ? (c.ai.mode === "shadow" ? "Shadow (logged, not used): " : "On: ") + c.ai.model : "Off (rules only)", c.ai.calls + " AI calls" + (c.ai.calls ? " · " + (c.ai.tokensIn + c.ai.tokensOut).toLocaleString() + " tokens" : ""), c.ai.estimateUsd],
       ["Voice (text to speech)", c.tts.provider === "browser" ? "The listener's own browser voice" : "ElevenLabs natural voice", c.tts.chars ? c.tts.chars.toLocaleString() + " characters" + (c.tts.per1kUsd != null ? " × $" + c.tts.per1kUsd + " per 1,000" : "") : "—", c.tts.estimateUsd],
       ["Email", c.email.transport === "outbox" ? "Test outbox (no real emails)" : c.email.transport, sent + " sent", c.email.estimateUsd]
     ];
@@ -16,8 +16,27 @@
     rows.forEach(function (r) { tb.appendChild(el("tr", null, [el("td", null, [el("strong", { text: r[0] })]), el("td", { text: r[1] }), el("td", { text: r[2] }), el("td", { class: "n", text: usd(r[3]) })])); });
     tb.appendChild(el("tr", null, [el("td", null, [el("strong", { text: "Total" })]), el("td"), el("td"), el("td", { class: "n" }, [el("strong", { text: total == null ? "Needs a price" : usd(total) })])]));
     voice(c.tts);
+    ai(c.ai, o.days);
     plan(c.tts.plan, o.days);
   }).catch(function (e) { document.querySelector("#cost-table tbody").textContent = "Couldn't load: " + e.message; });
+
+  // ---- AI answer help: measured tokens and dollars.
+  function money(x) { return x == null ? "Needs a price" : x === 0 ? "$0.00" : x < 0.01 ? "$" + x.toFixed(5) : "$" + x.toFixed(2); }
+  function ai(a, days) {
+    var dl = document.getElementById("ai-status"); dl.textContent = "";
+    var mode = a.mode === "on" ? "On: answers are used (a medium-confidence reading is read back first)" : a.mode === "shadow" ? "Shadow: called and logged, never used" : "Off: rules only";
+    var rows = [
+      ["Mode", mode],
+      ["Model", a.model ? a.model + (a.provider === "anthropic" ? " (Anthropic)" : " (Vercel AI Gateway)") : "—"],
+      ["Calls, last " + days + " days", a.calls.toLocaleString() + (a.shadowCalls ? " (" + a.shadowCalls.toLocaleString() + " in shadow mode)" : "")],
+      ["Tokens", a.tokensIn.toLocaleString() + " in · " + a.tokensOut.toLocaleString() + " out"],
+      ["Cost, last " + days + " days", money(a.estimateUsd) + (a.unpricedCalls ? " (" + a.unpricedCalls + " calls without a known price)" : "")],
+      ["Per conversation", a.perConversationUsd == null ? "—" : money(a.perConversationUsd)],
+      ["Average reply time", a.avgMs == null ? "—" : (a.avgMs / 1000).toFixed(1) + " seconds"],
+      ["Failed or too slow", a.failures ? a.failures + " (" + a.timeouts + " timed out). The rules' answer was used instead." : "None"]
+    ];
+    rows.forEach(function (r) { dl.appendChild(el("dt", { text: r[0] })); dl.appendChild(el("dd", { text: r[1] })); });
+  }
 
   // ---- The ElevenLabs plan: what a conversation costs, and what a month needs.
   var P = null;

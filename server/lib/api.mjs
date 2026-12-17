@@ -18,7 +18,7 @@ import { voicePlan } from "./voice-plan.mjs";
 import { voicePhrases } from "./phrases.mjs";
 import { createFeedbackStore, cleanFeedback } from "./feedback-store.mjs";
 import { feedbackMarkdown, feedbackItemMarkdown, TOOL_NAMES } from "./feedback-md.mjs";
-import { aiEnabled, DEFAULT_MODEL } from "./ai-understanding.mjs";
+import { aiEnabled, aiMode, aiModel, aiProvider } from "./ai-understanding.mjs";
 import { createAdminStore } from "./supabase-store.mjs";
 import { createRequests } from "./requests.mjs";
 import { createFlowRepo } from "./flow-repo.mjs";
@@ -505,7 +505,7 @@ export async function createApp(opts = {}) {
           usage,
           feedback: await feedback.stats(days).catch(() => null),
           costs: {
-            ai: { on: ai, model: ai ? env.V360_AI_MODEL || DEFAULT_MODEL : null, calls: usage.aiCalls, perCallUsd: Number.isFinite(perCall) ? perCall : null, estimateUsd: !ai && !usage.aiCalls ? 0 : (Number.isFinite(perCall) ? +(usage.aiCalls * perCall).toFixed(4) : null) },
+            ai: aiCosts(env, usage, perCall),
             tts: {
               provider: tts, keySet: ttsKeySet(env), switchOn: site.voice.elevenlabs,
               voiceId: env.ELEVENLABS_VOICE_ID || DEFAULT_VOICE_ID, model: env.ELEVENLABS_MODEL || DEFAULT_TTS_MODEL,
@@ -619,7 +619,7 @@ export async function createApp(opts = {}) {
           ...(supabaseKeyProblem(env) ? { storeProblem: supabaseKeyProblem(env) } : {}),
           publishing: access.publishing,
           tts: { provider: ttsInfo(env, await voiceSwitch()).provider },
-          aiUnderstanding: aiEnabled(env) ? { on: true, model: env.V360_AI_MODEL || DEFAULT_MODEL } : { on: false },
+          aiUnderstanding: aiEnabled(env) ? { on: true, mode: aiMode(env), provider: aiProvider(env), model: aiModel(env) } : { on: false },
         });
       }
 
@@ -1274,5 +1274,25 @@ function rateLimiter() {
     arr.push(now);
     hits.set(k, arr);
     return arr.length <= perMinute;
+  };
+}
+
+// AI answer help on the costs page. Dollars are measured from each reply's
+// token counts when the model has a known price; otherwise an optional flat
+// V360_COST_PER_AI_CALL_USD prices the calls that had no measured cost.
+function aiCosts(env, usage, perCall) {
+  const mode = aiMode(env);
+  const calls = usage.aiCalls || 0;
+  const unpriced = usage.aiUnpricedCalls || 0;
+  const measured = usage.aiCostUsd || 0;
+  const flat = Number.isFinite(perCall) ? perCall : null;
+  const estimateUsd = !calls ? 0 : (!unpriced ? +measured.toFixed(4) : (flat == null ? null : +(measured + unpriced * flat).toFixed(4)));
+  return {
+    on: mode !== "off", mode, provider: mode === "off" ? null : aiProvider(env), model: mode === "off" ? null : aiModel(env),
+    calls, shadowCalls: usage.aiShadowCalls || 0, tokensIn: usage.aiTokensIn || 0, tokensOut: usage.aiTokensOut || 0,
+    measuredUsd: +measured.toFixed(6), unpricedCalls: unpriced, perCallUsd: flat, estimateUsd,
+    perConversationUsd: usage.conversations && estimateUsd != null ? +(estimateUsd / usage.conversations).toFixed(6) : null,
+    avgMs: usage.aiAvgMs ?? null, failures: usage.aiFailures || 0, timeouts: usage.aiTimeouts || 0,
+    switches: { opening: env.V360_AI_OPENING === "on", email: env.V360_AI_EMAIL === "on", questions: String(env.V360_AI_QUESTIONS || "") },
   };
 }

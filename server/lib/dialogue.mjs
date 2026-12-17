@@ -921,6 +921,19 @@ export function createDialogue(ctx) {
       return reply(session, [question.help || "It helps me find the right services.", askOpen(question, w)], { expect: "answer", question: questionPayload(question, w) });
     }
 
+    // A medium-confidence AI reading, waiting for a yes.
+    if (st.pending && st.pending.type === "confirm_ai") {
+      const p = st.pending;
+      st.pending = null;
+      if (p.questionId === question.id && !(input && input.choice)) {
+        if (strictConfirm(text)) return acceptAnswer(session, question, { kind: "answer", value: p.value }, "intake (AI-understood, confirmed)");
+        if (yesNo(text) === "no" && normalize(text).trim().split(" ").length <= 4) {
+          return reply(session, ["Okay, let's try again.", askWithChoices(question, w, true)], { expect: "answer", question: questionPayload(question, w) });
+        }
+      }
+      // Anything else is a new answer: read it as usual.
+    }
+
     // A button press for a question that is no longer current is stale.
     if (input && input.choice) {
       if (input.choice.questionId !== question.id) {
@@ -963,15 +976,14 @@ export function createDialogue(ctx) {
     }
     const ai = turnAi.interp;
     if (interp.kind === "unclear" && ai && ai.questionId === question.id && ai.kind !== "unclear") {
-      const noted = [];
-      for (const o of ai.others || []) {
-        if (answersOf(session).some((a) => a.questionId === o.questionId)) continue;
-        setAnswer(session, o.questionId, "answer", o.value, "volunteered (AI-understood)");
-        const a = answersOf(session).find((x) => x.questionId === o.questionId);
-        if (a) noted.push(lineFor(session, a));
-      }
+      // Only the current question, and only what the rules couldn't read.
       if (ai.kind === "ambiguous") return clarify(session, question, { kind: "ambiguous", options: ai.options, reason: "I want to be sure I understood" });
-      return acceptAnswer(session, question, { kind: ai.kind, value: ai.value }, "intake (AI-understood)", noted);
+      if (ai.confidence === "high") return acceptAnswer(session, question, { kind: ai.kind, value: ai.value }, "intake (AI-understood)");
+      if (ai.confidence === "medium" && ai.kind === "answer") {
+        st.pending = { type: "confirm_ai", questionId: question.id, value: ai.value };
+        return reply(session, [`I think you mean "${optionLabel(question, ai.value)}". Is that right?`], { expect: "answer", question: questionPayload(question, w) });
+      }
+      // Low confidence: treat it as not understood (below).
     }
     switch (interp.kind) {
       case "answer":
@@ -1019,6 +1031,8 @@ export function createDialogue(ctx) {
     st.pending = null;
     setAnswer(session, question.id, interp.kind, interp.value ?? null, source, interp.detail || null);
     let text = ack(question, interp.kind, interp.value, interp.detail || null, whoFor(session), st.ackN++);
+    // An AI reading is always said back by name, so a wrong one is heard and can be fixed.
+    if (source === "intake (AI-understood)" && interp.kind === "answer") text = `Okay, I've noted "${optionLabel(question, interp.value)}".`;
     if (alsoNoted.length) text += ` I've also noted that ${joinList(alsoNoted)}.`;
     return askNext(session, [text]);
   }
