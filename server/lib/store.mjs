@@ -339,7 +339,7 @@ export function openStore(file) {
         .map((r) => { const p = JSON.parse(r.payload_json || "{}"); return { ...r, payload_json: undefined, orgId: p.orgId || null, orgName: p.orgName || null, channel: p.channel || null, to: p.to || null, intendedTo: p.intendedTo || null, demoRedirect: !!(p.demoRedirect || p.demo) }; });
     },
     cancelStaleActions(sessionId, revision) {
-      return q(`UPDATE actions SET status='cancelled', error='Answers changed after this was authorised', updated_at=? WHERE session_id=? AND revision < ? AND status IN ('prepared','awaiting_authorization','queued','retrying')`)
+      return q(`UPDATE actions SET status='cancelled', error='Answers changed after this was authorised', updated_at=? WHERE session_id=? AND revision < ? AND type <> 'email_staff' AND status IN ('prepared','awaiting_authorization','queued','retrying')`)
         .run(nowIso(), sessionId, revision).changes;
     },
 

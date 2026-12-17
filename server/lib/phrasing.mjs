@@ -192,11 +192,12 @@ export function screenLabel(question, w, fallback) {
   return (w.self && question.screen_label_self) || question.screen_label || fallback;
 }
 
-export function greetingText() {
+// live: real email for everyone (V360_EMAIL_MODE=live), so no "demo" line.
+export function greetingText(live = false) {
   return [
     // The page's welcome already said who this is, so don't say hello twice.
     "Great. I'm an automated helper from Lions Services, here to help find services for people with vision loss.",
-    "This is a demo, so feel free to use made-up details.",
+    live ? "Lions Services staff can see your answers so they can help you." : "This is a demo, so feel free to use made-up details.",
     "First, what's your first name?",
   ];
 }

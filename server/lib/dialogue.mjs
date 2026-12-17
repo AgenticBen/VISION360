@@ -1168,6 +1168,11 @@ export function createDialogue(ctx) {
   }
 
   // ---------------------------------------------------------------- email
+  // Real email for everyone (V360_EMAIL_MODE=live) drops the "demo" warnings.
+  function liveEmail() {
+    return !!(ctx.actions && ctx.actions.emailMode && ctx.actions.emailMode() === "live");
+  }
+
   function beginEmail(session) {
     const results = currentResults(session);
     if (!results) {
@@ -1176,7 +1181,7 @@ export function createDialogue(ctx) {
     }
     session.state.phase = "email_address";
     session.state.email = { step: "address" };
-    return reply(session, ["Sure. What's your email address? You can say it out loud, like \"sam at example dot com,\" or type it in the box below. Since this is a demo, please use a test address."], { expect: "email" });
+    return reply(session, [`Sure. What's your email address? You can say it out loud, like "sam at example dot com," or type it in the box below.${liveEmail() ? "" : " Since this is a demo, please use a test address."}`], { expect: "email" });
   }
 
   function leaveEmail(session, lead) {
@@ -1216,7 +1221,7 @@ export function createDialogue(ctx) {
       // The look is fixed at consent, so changing the screen afterwards
       // doesn't alter what was agreed.
       st.email.display = st.display || null;
-      const plan = buildPlan(corpus, results, { name: st.names.caller, display: st.email.display });
+      const plan = buildPlan(corpus, results, { name: st.names.caller, display: st.email.display, live: liveEmail() });
       st.email.payloadHash = plan.hash;
       st.email.matchCount = results.matches.length;
       st.email.step = "consent";
@@ -1245,7 +1250,7 @@ export function createDialogue(ctx) {
         return reply(session, ["I just need a clear yes to send it. Shall I send the email?"], { expect: "consent" });
       }
       if (st.email.consentRevision !== session.revision) return leaveEmail(session, ["Your answers changed after I asked, so I haven't sent anything."]);
-      const plan = buildPlan(corpus, results, { name: st.names.caller, display: st.email.display || null });
+      const plan = buildPlan(corpus, results, { name: st.names.caller, display: st.email.display || null, live: liveEmail() });
       if (plan.hash !== st.email.payloadHash) return leaveEmail(session, ["The plan changed after I asked, so I haven't sent anything."]);
       const res = session.work.enqueueEmail(session, { recipient: st.email.address, plan, recommendationId: results.recommendationId, method: "explicit_yes" });
       const addr = st.email.address;
@@ -1267,7 +1272,7 @@ export function createDialogue(ctx) {
     const askHow = known
       ? `Should they email you at ${known}, or would you rather they call? If calling, what's the best number?`
       : "What's the best phone number or email for them to reach you? Or say no contact if you'd just like them to see your notes.";
-    return reply(session, [lead, askHow, "Since this is a demo, please use made-up details."], { expect: "contact" });
+    return reply(session, [lead, askHow, ...(liveEmail() ? [] : ["Since this is a demo, please use made-up details."])], { expect: "contact" });
   }
 
   function handleStaff(session, text) {
@@ -1303,7 +1308,7 @@ export function createDialogue(ctx) {
       const resume = st.staff.resumePhase;
       st.staff = { requested: true };
       st.phase = resume;
-      const doneText = [`Done — I've passed your answers${isForm(session) ? "" : " and suggestions"} to the Lions Services team.`, c.method === "none" ? "" : "Since this is a demo, nobody will actually contact you."];
+      const doneText = [`Done — I've passed your answers${isForm(session) ? "" : " and suggestions"} to the Lions Services team.`, c.method === "none" ? "" : liveEmail() && ctx.actions.staffAlerts() ? "Someone from Lions Services will get in touch with you." : "Since this is a demo, nobody will actually contact you."];
       if (resume === "results") { st.wrapStep = "anything"; return reply(session, [...doneText, anythingElse()], { expect: "results" }); }
       return resumeAfterAside(session, doneText);
     }
@@ -1326,10 +1331,10 @@ export function createDialogue(ctx) {
     if (isForm(session)) {
       const f = F(session);
       session.state.phase = "intake";
-      return askNext(session, [`Hi there! I'm the Vision 360 assistant from Lions Services. I'm an automated helper, and I'll help you fill in the ${f.title}.`, f.flow.intro || "", "This is a demo, so please use made-up details. You can say skip for any question that isn't required."]);
+      return askNext(session, [`Hi there! I'm the Vision 360 assistant from Lions Services. I'm an automated helper, and I'll help you fill in the ${f.title}.`, f.flow.intro || "", liveEmail() ? "Lions Services staff will see your answers. You can say skip for any question that isn't required." : "This is a demo, so please use made-up details. You can say skip for any question that isn't required."]);
     }
     session.state.phase = "name";
-    return reply(session, greetingText(), { expect: "name" });
+    return reply(session, greetingText(liveEmail()), { expect: "name" });
   }
 
   // What the optional AI helper may be asked about right now.

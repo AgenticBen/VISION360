@@ -33,9 +33,22 @@ Optional settings in `.env.local` (never commit):
 | Variable | Purpose |
 |---|---|
 | `RESEND_API_KEY`, `V360_EMAIL_FROM` | Send real email through Resend. Without them, emails go to the local test outbox and the UI says so. |
-| `V360_EMAIL_ALLOWLIST` | Comma-separated test inboxes or `@domain` entries. Required when a real provider is on. |
+| `V360_EMAIL_ALLOWLIST` | Comma-separated test inboxes or `@domain` entries. Required when a real provider is on and `V360_EMAIL_MODE` is not `live`. |
+| `V360_EMAIL_MODE` | `allowlist` (default) or `live`. `live` lets the person's own plan email go to any address they confirmed and drops the "this is a demo" lines. Emails to organizations stay gated by `V360_OUTREACH_LIVE`. |
+| `V360_EMAIL_REPLY_TO` | Lions Services inbox that replies to the person's plan email go to. |
+| `V360_STAFF_EMAILS` | Comma-separated staff inboxes (the admin Settings page's Email routing box overrides this and `V360_EMAIL_REPLY_TO` when filled in). They get a blind copy of every plan email and an alert email (name, how to reach them, link to the conversation, no answers) whenever someone asks staff to contact them. |
+| `V360_PUBLIC_URL` | Site address used in staff alert links. Default `https://vision360.agenticarc.ai`. |
+| `RESEND_WEBHOOK_SECRET` | Signing secret of the Resend webhook pointed at `/api/webhooks/email` (events: delivered, bounced, complained). |
 | `V360_DB_PATH` | SQLite file location. |
 | `V360_RETENTION_DAYS` | Default 0: conversations are kept until an admin deletes them. A number of days turns on automatic deletion (daily cron on Vercel, hourly locally). |
+
+## Turning on real email (Resend)
+
+1. In Resend, add and verify a sending subdomain you control, for example `notify.agenticarc.ai`, by adding the DNS records Resend lists where the domain's DNS is managed. A subdomain keeps bounces from beta sends away from the main domain's reputation.
+2. Create a sending-only API key for that domain.
+3. In Vercel (Production) set `RESEND_API_KEY`, `V360_EMAIL_FROM` (for example `Vision 360 · Lions Services <vision360@notify.agenticarc.ai>`), `V360_EMAIL_REPLY_TO`, `V360_STAFF_EMAILS` and `V360_EMAIL_ALLOWLIST` (test inboxes). Setting the key and From switches the transport from the test outbox to Resend.
+4. Add the Resend webhook and set `RESEND_WEBHOOK_SECRET`.
+5. Test with allowlisted inboxes first. Only set `V360_EMAIL_MODE=live` once Lions Services has agreed staff will follow up on every request.
 
 ## Voice
 

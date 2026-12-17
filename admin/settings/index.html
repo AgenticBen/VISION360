@@ -31,6 +31,15 @@
     <p><label class="hint"><input type="checkbox" id="pw-show"> Show passwords</label></p>
     <p><button class="btn primary" type="submit" id="pw-save">Change password</button> <span id="pw-msg" role="status" class="hint"></span></p>
   </form></section>
+<section class="card" id="email-card"><h2>Email routing</h2>
+  <p class="hint">Where Lions Services staff get email: a hidden copy of every plan emailed to someone, and an alert when someone asks staff to contact them. Replies to plan emails go to the reply address. Leave a box empty to use the Vercel setting.</p>
+  <form id="email-form" class="pw-form" novalidate>
+    <div><label class="fl" for="email-staff">Staff email addresses (one per line, up to 10)</label><textarea class="inp" id="email-staff" rows="3" autocomplete="off" spellcheck="false" aria-describedby="email-staff-now"></textarea><p class="hint" id="email-staff-now"></p></div>
+    <div><label class="fl" for="email-reply">Reply address</label><input class="inp" id="email-reply" type="email" autocomplete="off" spellcheck="false" aria-describedby="email-reply-now"><p class="hint" id="email-reply-now"></p></div>
+    <p><button class="btn primary" type="submit" id="email-save">Save email routing</button> <span id="email-msg" role="status" class="hint"></span></p>
+  </form>
+  <p class="hint" id="email-transport" role="status"></p>
+</section>
 <section class="card" id="features-card"><h2>Vision Assessment</h2>
   <p class="hint">Choose which Vision Assessment is live (the full-screen test or the question-and-answer version) on the <a href="/admin/workflows/">Workflows</a> page.</p>
   <p class="hint" id="assessment-live" role="status"></p>

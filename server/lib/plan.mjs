@@ -51,14 +51,14 @@ function telOf(phone) {
 export function buildPlan(corpus, results, opts = {}) {
   const look = emailStyle(opts.display);
   const { colors: c, px } = look;
-  const subject = "Your Vision 360 CONNECT plan (demo)";
+  const subject = opts.live ? "Your Vision 360 CONNECT plan" : "Your Vision 360 CONNECT plan (demo)";
   const cards = results.matches.map(cardFacts);
 
   // ---------------------------------------------------------- plain text
   const lines = [];
   if (opts.name) lines.push(`Hi ${opts.name},`, "");
   lines.push("Your Vision 360 CONNECT plan");
-  lines.push("This is a DEMONSTRATION email from the Lions Services Vision 360 CONNECT prototype.");
+  lines.push(opts.live ? "Sent by Lions Services Vision 360 CONNECT because you asked for it. Reply to this email to reach Lions Services." : "This is a DEMONSTRATION email from the Lions Services Vision 360 CONNECT prototype.");
   lines.push("");
   lines.push(`Here are ${results.matches.length} services suggested from the Lions Services directory, best match first.`);
   lines.push("Each organization decides who is eligible. Please contact them to confirm details before relying on them.");
@@ -131,7 +131,7 @@ export function buildPlan(corpus, results, opts = {}) {
 <tr><td style="font-family:Arial,Helvetica,sans-serif;font-size:${px.base}px;line-height:1.5;color:${c.ink};word-break:break-word">
   ${opts.name ? p(`Hi ${esc(opts.name)},`) : ""}
   <h1 style="font-size:${px.h1}px;line-height:1.25;margin:0 0 ${Math.round(px.base * 0.5)}px;color:${c.ink}">Your Vision 360 CONNECT plan</h1>
-  ${p("This is a demonstration email from the Lions Services Vision 360 CONNECT prototype.", `background:${c.noteBg};color:${c.noteInk};border:2px solid ${c.noteLine};padding:8px 12px;border-radius:6px`)}
+  ${p(opts.live ? "Sent by Lions Services Vision 360 CONNECT because you asked for it. Reply to this email to reach Lions Services." : "This is a demonstration email from the Lions Services Vision 360 CONNECT prototype.", `background:${c.noteBg};color:${c.noteInk};border:2px solid ${c.noteLine};padding:8px 12px;border-radius:6px`)}
   ${p(`Here are ${results.matches.length} services suggested from the Lions Services directory, best match first. Each organization decides who is eligible, so please contact them to confirm details.`)}
   ${cards.map(card).join("")}
   ${results.handoffs.map(handoff).join("")}
