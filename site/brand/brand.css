@@ -40,3 +40,35 @@
 .brand-bar img { display: block; height: 52px; width: auto; max-width: 100%; }
 .brand-bar .brand-bar-connect { height: 72px; }
 @media (max-width: 34rem) { .brand-bar img { height: 40px; } .brand-bar .brand-bar-connect { height: 56px; } }
+
+/* Loading indicator: the eye comes into focus, its two halves turn once
+   around the pupil, then it blurs out and repeats. The words beside it carry
+   the meaning; the eye is decoration (aria-hidden). It fades in only after
+   0.4s so fast loads don't flicker, and holds still for reduced motion.
+   Markup: <span class="v360-loading"><span class="v360-eye" aria-hidden="true"></span><span>Loading…</span></span>
+   Add v360-loading-lg for a whole empty panel. */
+.v360-loading { display: inline-flex; align-items: center; gap: .6em; }
+.v360-loading-lg { display: flex; flex-direction: column; justify-content: center; gap: .9rem; padding: 2rem 1rem; text-align: center; }
+.v360-eye {
+  position: relative; display: inline-block; flex: none; width: 1.75em; aspect-ratio: 175 / 124;
+  background: url(/brand/eye-pupil.png) center / 100% 100% no-repeat;
+  opacity: 0; animation: v360-focus 3s .4s infinite ease-in-out;
+}
+.v360-loading-lg .v360-eye { font-size: 3.4em; }
+.v360-eye::before, .v360-eye::after {
+  content: ""; position: absolute; inset: 0; transform-origin: 49.14% 50%;
+  background: url(/brand/eye-half-green.png) center / 100% 100% no-repeat;
+  animation: v360-turn 3s .4s infinite cubic-bezier(.65, 0, .35, 1);
+}
+.v360-eye::after { background-image: url(/brand/eye-half-blue.png); }
+@keyframes v360-focus {
+  0%, 100% { filter: blur(.15em); opacity: .5; transform: scale(1.08); }
+  28%, 80% { filter: blur(0); opacity: 1; transform: scale(1); }
+}
+@keyframes v360-turn {
+  0%, 34% { transform: rotate(0); }
+  76%, 100% { transform: rotate(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .v360-eye, .v360-eye::before, .v360-eye::after { animation: none; opacity: 1; }
+}
