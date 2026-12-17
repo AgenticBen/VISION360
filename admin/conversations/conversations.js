@@ -10,8 +10,9 @@
   function when(iso) { return iso ? new Date(iso).toLocaleString(undefined, { timeZone: "America/New_York" }) : ""; }
   var STAFF_STATUS = { pending: "Pending", reviewed: "Reviewed", needs_follow_up: "Needs follow-up" };
   var PHASE = { name: "Giving name", opening: "Just started", intake: "Answering questions", recap: "Checking summary", results: "Has suggestions", email_address: "Giving email", email_confirm_address: "Giving email", email_consent: "Deciding on email", staff_contact: "Asking for staff", staff_confirm: "Asking for staff", closed: "Ended" };
-  var FIELDS = ["flow", "status", "stage", "attention", "from", "to", "q"];
+  var FIELDS = ["tool", "flow", "status", "stage", "attention", "from", "to", "q"];
   var PAGE = 50;
+  var TOOL_NAME = { assistant: "Resource Assistant", assessment: "Vision Assessment" };
   var shown = [], selected = new Set(), total = 0, flowsKnown = false, current = null;
 
   function show(id) { ["list", "detail"].forEach(function (x) { $(x).hidden = x !== id; }); }
@@ -34,6 +35,19 @@
   var qTimer = null;
   $("f-q").addEventListener("input", function () { clearTimeout(qTimer); qTimer = setTimeout(function () { loadList(); }, 350); });
   $("f-clear").addEventListener("click", function () { FIELDS.forEach(function (k) { $("f-" + k).value = k === "attention" || k === "from" || k === "to" ? "" : "all"; }); loadList(); });
+  // The tool toggle: Resource Assistant, Vision Assessment, or both.
+  function showTool() {
+    var t = $("f-tool").value || "all";
+    Array.prototype.forEach.call(document.querySelectorAll("#tool-toggle button"), function (b) { b.setAttribute("aria-pressed", String(b.getAttribute("data-tool") === t)); });
+    $("tool-note").hidden = t !== "assessment";
+  }
+  Array.prototype.forEach.call(document.querySelectorAll("#tool-toggle button"), function (b) {
+    b.addEventListener("click", function () {
+      $("f-tool").value = b.getAttribute("data-tool");
+      $("f-flow").value = "all"; // a workflow from the other tool would hide everything
+      loadList();
+    });
+  });
   $("more").addEventListener("click", function () { loadList(shown.length); });
   $("back").addEventListener("click", function () { history.replaceState(null, "", location.pathname + location.search); loadList(); });
 
@@ -41,7 +55,8 @@
     var sel = $("f-flow"), keep = sel.value || new URLSearchParams(location.search).get("flow") || "all";
     sel.textContent = "";
     sel.appendChild(el("option", { value: "all", text: "All conversations" }));
-    flows.forEach(function (f) { sel.appendChild(el("option", { value: f.id, text: f.title + (f.live ? "" : " (deleted workflow)") })); });
+    var t = $("f-tool").value;
+    flows.filter(function (f) { return !t || t === "all" || f.tool === t; }).forEach(function (f) { sel.appendChild(el("option", { value: f.id, text: f.title + (f.live ? "" : " (deleted workflow)") })); });
     sel.value = keep;
     if (sel.value !== keep) sel.value = "all";
     flowsKnown = true;
@@ -69,10 +84,16 @@
     api("GET", query(offset)).then(function (j) {
       show("list");
       if (!flowsKnown || !offset) fillFlows(j.flows || []);
+      showTool();
+      var tc = j.toolCounts || {};
+      Array.prototype.forEach.call(document.querySelectorAll("#tool-toggle button"), function (b) {
+        var n = tc[b.getAttribute("data-tool")];
+        b.querySelector(".tool-n").textContent = n == null ? "" : " (" + n + ")";
+      });
       total = j.total;
       var tb = $("rows");
       if (!offset) tb.textContent = "";
-      if (!j.sessions.length && !offset) tb.appendChild(el("tr", null, [el("td", { colspan: "9", text: j.totalAll ? "No conversations match these filters." : "No conversations yet." })]));
+      if (!j.sessions.length && !offset) tb.appendChild(el("tr", null, [el("td", { colspan: "9", text: j.totalAll ? ($("f-tool").value === "assessment" && !j.total ? "No Vision Assessment conversations match these filters. Full-screen tests are on Screen checks." : "No conversations match these filters.") : "No conversations yet." })]));
       j.sessions.forEach(function (s) {
         shown.push(s);
         var email = s.actions.filter(function (a) { return a.type === "email_plan"; }).map(function (a) { return a.status.replace(/_/g, " "); }).join(", ") || "—";
@@ -81,7 +102,7 @@
           el("td", { class: "ck" }, [box]),
           el("td", { text: when(s.updated_at) }),
           el("td", null, s.name ? [el("strong", { text: s.name }), s.subject_name && s.subject_name !== s.name ? el("span", { class: "hint", text: " for " + s.subject_name }) : null] : [el("span", { class: "hint", text: "No name given" })]),
-          el("td", null, [el("span", { class: "flow-chip" + (s.flowLive ? "" : " gone"), text: (s.flow_title || s.flow_id) + (s.flowLive ? "" : " (deleted)") })]),
+          el("td", null, [s.tool ? el("span", { class: "tool-chip " + s.tool, text: TOOL_NAME[s.tool] }) : null, el("span", { class: "flow-chip" + (s.flowLive ? "" : " gone"), text: (s.flow_title || s.flow_id) + (s.flowLive ? "" : " (deleted)") })]),
           el("td", { text: PHASE[s.phase] || s.phase || "" }),
           el("td", { text: STAFF_STATUS[s.staff_status] || s.staff_status }),
           el("td", { text: s.openReviews ? s.openReviews + " request(s)" : "—" }),

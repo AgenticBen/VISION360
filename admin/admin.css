@@ -108,6 +108,13 @@ table.t tr:hover td { background: #fafcff; }
 .bar { display: inline-block; height: 9px; background: var(--sky); border-radius: 4px; vertical-align: middle; min-width: 2px; }
 .seg { display: inline-flex; background: var(--panel-2); border-radius: 9px; padding: 3px; gap: 2px; }
 .seg button { border: 0; background: none; font: inherit; font-size: 13px; font-weight: 600; color: var(--muted); padding: 4px 10px; border-radius: 7px; cursor: pointer; }
+.tool-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 6px; }
+.tool-bar .seg button { font-size: 14px; padding: 6px 12px; color: var(--ink); }
+.tool-bar .seg button[aria-pressed="true"] { background: var(--ink); color: #fff; }
+.tool-chip { display: inline-block; font-size: 12px; font-weight: 700; border-radius: 6px; padding: 1px 6px; margin-right: 6px; border: 1px solid currentColor; }
+.tool-chip.assistant { color: #0b4f8a; background: #e8f1fb; }
+.tool-chip.assessment { color: #6b2a8f; background: #f4ecf9; }
+.seg button:focus-visible { outline: 3px solid var(--focus, #1a5fb4); outline-offset: 2px; }
 .seg button[aria-pressed="true"] { background: var(--panel); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
 .needs { display: flex; flex-wrap: wrap; gap: 8px; }
 .needs a { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; border-radius: 10px; padding: 0 12px; background: var(--panel); border: 1px solid var(--line); text-decoration: none; color: var(--ink); font-weight: 600; font-size: 14px; }

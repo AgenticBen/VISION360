@@ -11,7 +11,6 @@
     $("updated").textContent = "Updated " + A.when(o.generatedAt);
     $("open-note").hidden = o.signInRequired;
     var u = o.usage;
-    var sent = o.emails.filter(function (e) { return e.type === "email_plan" && (e.status === "mock_written" || e.status === "provider_accepted" || e.status === "delivered"); }).length;
     var failed = o.emails.filter(function (e) { return e.status === "failed"; }).length;
     var needsBen = reqs.filter(function (r) { return r.status === "needs_ben"; }).length;
     var open = reqs.filter(function (r) { return r.status === "open" || r.status === "in_progress"; }).length;
@@ -28,9 +27,21 @@
     if (!chips.length) needs.appendChild(el("span", { class: "hint", text: "Nothing needs you right now." }));
     chips.forEach(function (c) { needs.appendChild(el("a", { href: c[0], class: c[2], text: c[1] })); });
 
-    var stats = [[u.conversations, "conversations started"], [u.byMode.voice, "by voice"], [u.byMode.text, "by typing"], [u.summariesConfirmed, "confirmed their summary"], [u.completed, "reached suggestions"], [sent, "plan emails sent"], [u.staffRequests, "asked for staff follow-up"]];
-    var box = $("stats"); box.textContent = "";
-    stats.forEach(function (s) { box.appendChild(el("div", { class: "stat" }, [el("div", { class: "num", text: String(s[0]) }), el("div", { class: "lbl", text: s[1] })])); });
+    // The toggle: every tool together, or the Resource Assistant or the
+    // Vision Assessment alone. The choice stays in the address (?tool=).
+    var tool = new URLSearchParams(location.search).get("tool");
+    if (tool !== "assistant" && tool !== "assessment") tool = "all";
+    Array.prototype.forEach.call(document.querySelectorAll("#tool-toggle button"), function (b) {
+      b.addEventListener("click", function () {
+        tool = b.getAttribute("data-tool");
+        var q = new URLSearchParams(location.search);
+        if (tool === "all") q.delete("tool"); else q.set("tool", tool);
+        history.replaceState(null, "", location.pathname + (q.toString() ? "?" + q.toString() : ""));
+        drawTool(o, tool);
+      });
+    });
+    drawTool(o, tool);
+
     // Screen settings check, this calendar month: time taken and staff time.
     if (sc && (sc.on || sc.started)) {
       var sbox = $("check-stats");
@@ -40,17 +51,6 @@
         .forEach(function (s) { g.appendChild(el("div", { class: "stat" }, [el("div", { class: "num", text: String(s[0]) }), el("div", { class: "lbl", text: s[1] })])); });
     }
 
-    var days = Object.keys(u.byDay).sort().reverse();
-    var max = Math.max.apply(null, [1].concat(days.map(function (d) { return u.byDay[d]; })));
-    var tb = $("per-day").tBodies[0]; tb.textContent = "";
-    if (!days.length) tb.appendChild(el("tr", null, [el("td", { colspan: "3", class: "muted", text: "No conversations in the last 30 days." })]));
-    days.forEach(function (d) {
-      tb.appendChild(el("tr", null, [
-        el("td", { text: new Date(d + "T12:00:00Z").toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }) }),
-        el("td", { class: "n", text: String(u.byDay[d]) }),
-        el("td", null, [el("span", { class: "bar", style: "width:" + Math.round((u.byDay[d] / max) * 12) + "rem" })])
-      ]));
-    });
     $("storage-note").textContent = o.storage === "ephemeral" ? "The demo server keeps conversations in temporary storage, so these counts reset whenever it restarts or a new version is published." : (o.retentionDays ? "Conversations are kept for " + o.retentionDays + " days." : "Conversations are kept until an admin deletes them.");
 
     var recent = $("recent"); recent.textContent = "";
@@ -58,5 +58,62 @@
     log.slice(0, 4).forEach(function (e) {
       recent.appendChild(el("li", { class: e.kind }, [el("div", { style: "font-weight:700", text: e.title }), el("div", { class: "hint", text: A.ago(e.at) + (e.summary ? " · " + e.summary : "") })]));
     });
+  }
+
+  var TOOL_NAME = { assistant: "Resource Assistant", assessment: "Vision Assessment" };
+  function isSent(e) { return e.type === "email_plan" && (e.status === "mock_written" || e.status === "provider_accepted" || e.status === "delivered"); }
+  function plural(n, one, many) { return n + " " + (n === 1 ? one : many); }
+
+  // Tiles and the per-day table for one choice of the toggle.
+  function drawTool(o, tool) {
+    Array.prototype.forEach.call(document.querySelectorAll("#tool-toggle button"), function (b) { b.setAttribute("aria-pressed", String(b.getAttribute("data-tool") === tool)); });
+    var bt = o.byTool || null;
+    var ra = bt ? bt.assistant : null, va = bt ? bt.assessment : null;
+    var fst = va && va.fullScreenTests ? va.fullScreenTests : { started: 0, finished: 0, byDay: {} };
+    var u = tool === "all" || !bt ? o.usage : bt[tool];
+    var emails = o.emails.filter(function (e) { return tool === "all" || e.tool === tool; });
+    var sent = emails.filter(isSent).length;
+
+    // Both tools side by side, whatever is selected.
+    var split = $("tool-split");
+    split.textContent = bt ? "Last 30 days: Resource Assistant " + plural(ra.conversations, "conversation", "conversations") + "; Vision Assessment " + plural(va.conversations, "question-version conversation", "question-version conversations") + " and " + plural(fst.started, "full-screen test", "full-screen tests") + "." : "";
+
+    var stats;
+    if (tool === "assessment") {
+      stats = [[va.conversations + fst.started, "Vision Assessments started"], [va.conversations, "question version (conversations)"], [fst.started, "full-screen tests started"], [fst.finished, "full-screen tests finished"], [va.completed, "question version finished"], [sent, "plan emails sent"], [va.staffRequests, "asked for staff follow-up"]];
+    } else {
+      stats = [[u.conversations, tool === "assistant" ? "Resource Assistant conversations" : "conversations started"], [u.byMode.voice, "by voice"], [u.byMode.text, "by typing"], [u.summariesConfirmed, "confirmed their summary"], [u.completed, "reached suggestions"], [sent, "plan emails sent"], [u.staffRequests, "asked for staff follow-up"]];
+      if (tool === "all" && bt) stats.splice(1, 0, [fst.started, "full-screen tests started"]);
+    }
+    var box = $("stats"); box.textContent = "";
+    stats.forEach(function (s) { box.appendChild(el("div", { class: "stat" }, [el("div", { class: "num", text: String(s[0]) }), el("div", { class: "lbl", text: s[1] })])); });
+
+    // Per day: one column per tool when showing all, else just that tool.
+    var cols;
+    if (!bt) cols = [["Conversations", o.usage.byDay]];
+    else if (tool === "assistant") cols = [["Resource Assistant", ra.byDay]];
+    else if (tool === "assessment") cols = [["Question version", va.byDay], ["Full-screen test", fst.byDay]];
+    else cols = [["Resource Assistant", ra.byDay], ["Vision Assessment", sumDays([va.byDay, fst.byDay])], ["All", sumDays([o.usage.byDay, fst.byDay])]];
+    var totals = cols[cols.length - 1][1];
+    if (tool === "assessment") totals = sumDays([va.byDay, fst.byDay]);
+    var head = $("per-day").tHead.rows[0]; head.textContent = "";
+    head.appendChild(el("th", { scope: "col", text: "Day" }));
+    cols.forEach(function (c) { head.appendChild(el("th", { scope: "col", class: "n", text: c[0] })); });
+    head.appendChild(el("th", { scope: "col" }, [el("span", { class: "sr-only", text: "Bar" })]));
+    var days = Object.keys(sumDays(cols.map(function (c) { return c[1]; }))).sort().reverse();
+    var max = Math.max.apply(null, [1].concat(days.map(function (d) { return totals[d] || 0; })));
+    var tb = $("per-day").tBodies[0]; tb.textContent = "";
+    if (!days.length) tb.appendChild(el("tr", null, [el("td", { colspan: String(cols.length + 2), class: "muted", text: tool === "all" ? "Nothing in the last 30 days." : "No " + TOOL_NAME[tool] + " use in the last 30 days." })]));
+    days.forEach(function (d) {
+      var cells = [el("td", { text: new Date(d + "T12:00:00Z").toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }) })];
+      cols.forEach(function (c) { cells.push(el("td", { class: "n", text: String(c[1][d] || 0) })); });
+      cells.push(el("td", { "aria-hidden": "true" }, [el("span", { class: "bar", style: "width:" + Math.round(((totals[d] || 0) / max) * 12) + "rem" })]));
+      tb.appendChild(el("tr", null, cells));
+    });
+  }
+  function sumDays(list) {
+    var out = {};
+    list.forEach(function (m) { Object.keys(m || {}).forEach(function (d) { out[d] = (out[d] || 0) + m[d]; }); });
+    return out;
   }
 })();

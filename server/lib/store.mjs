@@ -391,9 +391,15 @@ export function openStore(file) {
         aiTimeouts: Number(failed.t) || 0,
       };
     },
-    adminUsage(sinceIso) {
+    // flowIds: only conversations from these workflows (one tool's row);
+    // leave it out for every conversation.
+    adminUsage(sinceIso, flowIds = null) {
       const one = (sql, ...a) => Number(Object.values(q(sql).get(...a) || { n: 0 })[0] || 0);
-      const sessions = q(`SELECT id, created_at, channels FROM sessions WHERE created_at >= ?`).all(sinceIso);
+      const ids = Array.isArray(flowIds) ? flowIds.map(String) : null;
+      // Same filter for the session table and the tables keyed by session_id.
+      const onlyS = ids ? ` AND flow_id IN (${ids.map(() => "?").join(",") || "NULL"})` : "";
+      const onlyK = ids ? ` AND session_id IN (SELECT id FROM sessions WHERE 1=1${onlyS})` : "";
+      const sessions = q(`SELECT id, created_at, channels FROM sessions WHERE created_at >= ?${onlyS}`).all(sinceIso, ...(ids || []));
       const byDay = {};
       const byMode = { voice: 0, text: 0 };
       for (const r of sessions) {
@@ -406,9 +412,9 @@ export function openStore(file) {
         conversations: sessions.length,
         byMode,
         byDay,
-        completed: one(`SELECT COUNT(DISTINCT session_id) n FROM audit_events WHERE event='session_completed' AND at >= ?`, sinceIso),
-        summariesConfirmed: one(`SELECT COUNT(DISTINCT session_id) n FROM audit_events WHERE event='recap_confirmed' AND at >= ?`, sinceIso),
-        staffRequests: one(`SELECT COUNT(*) n FROM staff_reviews WHERE created_at >= ?`, sinceIso),
+        completed: one(`SELECT COUNT(DISTINCT session_id) n FROM audit_events WHERE event='session_completed' AND at >= ?${onlyK}`, sinceIso, ...(ids || [])),
+        summariesConfirmed: one(`SELECT COUNT(DISTINCT session_id) n FROM audit_events WHERE event='recap_confirmed' AND at >= ?${onlyK}`, sinceIso, ...(ids || [])),
+        staffRequests: one(`SELECT COUNT(*) n FROM staff_reviews WHERE created_at >= ?${onlyK}`, sinceIso, ...(ids || [])),
         aiCalls: one(`SELECT COUNT(*) n FROM audit_events WHERE event IN ('ai_interpret','ai_extract','ai_email') AND at >= ?`, sinceIso),
         ...store.aiUsage(sinceIso),
         ttsChars: one(`SELECT COALESCE(SUM(json_extract(detail_json, '$.chars')), 0) n FROM audit_events WHERE event='tts' AND at >= ?`, sinceIso),

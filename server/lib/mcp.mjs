@@ -80,7 +80,7 @@ export const TOOLS = [
   { name: "update_section", title: "Change or remove a section", description: "Rename a section, change its spoken introduction or whether it can be skipped, move it, or remove it (only when it has no questions).", inputSchema: S({ flow: FLOW, id: str("Section id"), title: str("New title"), intro_voice: str("Spoken introduction (empty to remove)"), optional: { type: "boolean" }, after: str("Move after this section id ('start' for first)"), remove: { type: "boolean" } }, ["flow", "id"]), annotations: EDIT },
   { name: "set_main_workflow", title: "Make a workflow live", description: "Make a published workflow the live one in its row: a workflow that suggests services runs as the Resource Assistant (/demo/); a Vision Assessment workflow becomes what /assessment/ opens (this turns the full-screen test off). Forms in the Resource Assistant row keep their own links and can't be made live. Takes effect within a minute; no publish needed.", inputSchema: S({ flow: FLOW }, ["flow"]), annotations: LIVE },
   { name: "get_share_links", title: "Get links and QR codes", description: "Each workflow's public link, QR code (SVG) and printable flyer, its row, and which one is live in each row. Pass flow for just one.", inputSchema: S({ flow: FLOW }), annotations: RO },
-  { name: "list_conversations", title: "List conversations", description: "Conversations people had with the assistant, newest first, with their workflow, stage and staff status (no answers). Filters are optional.", inputSchema: S({ flow: FLOW, status: { type: "string", enum: ["pending", "reviewed", "needs_follow_up"] }, attention: { type: "string", enum: ["yes", "no"] }, from: str("YYYY-MM-DD"), to: str("YYYY-MM-DD"), limit: { type: "integer", description: "Up to 200 (default 50)" } }), annotations: RO },
+  { name: "list_conversations", title: "List conversations", description: "Conversations people had with the assistant, newest first, with their workflow, stage and staff status (no answers). Filters are optional.", inputSchema: S({ tool: { type: "string", enum: ["assistant", "assessment"], description: "Only the Resource Assistant (assistant) or the Vision Assessment question version (assessment); leave out for both" }, flow: FLOW, status: { type: "string", enum: ["pending", "reviewed", "needs_follow_up"] }, attention: { type: "string", enum: ["yes", "no"] }, from: str("YYYY-MM-DD"), to: str("YYYY-MM-DD"), limit: { type: "integer", description: "Up to 200 (default 50)" } }), annotations: RO },
   { name: "list_feedback", title: "List feedback", description: "Feedback people left at the end of the Resource Assistant or the Vision Assessment (what it was like and what would make it better) and their 1–5 rating, newest first, with the same Markdown as the admin page's Copy as Markdown. Filters are optional.", inputSchema: S({ tool: { type: "string", enum: ["assistant", "assessment", "form"] }, rating: { type: "integer", description: "1 to 5" }, from: str("YYYY-MM-DD"), to: str("YYYY-MM-DD"), q: str("Words to search for in the feedback"), limit: { type: "integer", description: "Up to 200 (default 50)" } }), annotations: RO },
   { name: "get_dashboard", title: "Get the dashboard", description: "The admin dashboard's 30-day numbers: conversations, emails, staff requests and costs.", inputSchema: S({}), annotations: RO },
 ];
@@ -293,14 +293,14 @@ export function createMcp({ flows, requests, corpus, overview, canWrite = () => 
     },
     async list_conversations(f) {
       if (!conversations) throw bad("Conversations aren't available here.");
-      const r = await conversations({ flow: f.flow, status: f.status, attention: f.attention, from: f.from, to: f.to, limit: f.limit || 50 });
-      return { total: r.total, conversations: r.sessions.map((x) => ({ id: x.id, workflow: x.flow_title, workflowId: x.flow_id, stage: x.phase, staffStatus: x.staff_status, needsAttention: x.openReviews, created: x.created_at, updated: x.updated_at })) };
+      const r = await conversations({ tool: f.tool, flow: f.flow, status: f.status, attention: f.attention, from: f.from, to: f.to, limit: f.limit || 50 });
+      return { total: r.total, byTool: r.toolCounts, conversations: r.sessions.map((x) => ({ id: x.id, tool: x.tool, workflow: x.flow_title, workflowId: x.flow_id, stage: x.phase, staffStatus: x.staff_status, needsAttention: x.openReviews, created: x.created_at, updated: x.updated_at })) };
     },
     async list_feedback(f) {
       if (!feedback) throw bad("Feedback isn't available here.");
       return feedback({ tool: f.tool, rating: f.rating, from: f.from, to: f.to, q: f.q, limit: f.limit || 50 });
     },
-    get_dashboard: async () => { const o = await overview(); return { since: o.since, usage: o.usage, costs: o.costs, emails: o.emails.length, failedEmails: o.emails.filter((e) => e.status === "failed").length, settings: o.settings }; },
+    get_dashboard: async () => { const o = await overview(); return { since: o.since, usage: o.usage, byTool: o.byTool, costs: o.costs, emails: o.emails.length, failedEmails: o.emails.filter((e) => e.status === "failed").length, settings: o.settings }; },
   };
 
   async function one(msg) {
