@@ -277,12 +277,30 @@
     st.sides = halves.length === 2 ? [halves[0], halves[1]] : null;
     renderDots();
     setTimeout(syncSide, 60);
+    setTimeout(keepTestInView, 80);
     if (o.focus !== false) { try { (o.focusEl || $("stage")).focus({ preventScroll: false }); } catch (e) {} }
     st.trialStart = Date.now();
     st.repeats = 0;
     var p = o.speak ? say(o.speak, o.rate) : Promise.resolve();
     p.then(function () { if (o.listen) listen(o.listen); });
   }
+
+  // The thing being tested (a phrase, a picture, the two sides) must never sit
+  // under the "What I'm saying" bar, which stays at the bottom of the window:
+  // on a 1024x768 screen it covered the picture. Scroll just enough to show it.
+  function keepTestInView() {
+    var item = $("stage-body").querySelector(".word-box, .pair, .pick-grid");
+    var bar = $("voice-row");
+    if (!item || !bar || bar.hidden || getComputedStyle(bar).position !== "sticky") return;
+    var barTop = bar.getBoundingClientRect().top;
+    var r = item.getBoundingClientRect();
+    if (r.bottom <= barTop - 8) return;
+    var by = Math.min(r.bottom - barTop + 16, r.top - 8);
+    if (by > 0) window.scrollBy(0, by);
+  }
+  // The bar grows when it fills with what is being said (and when Stop talking
+  // shows), after the screen is drawn, so check again whenever it changes size.
+  if (window.ResizeObserver) new ResizeObserver(function () { keepTestInView(); }).observe($("voice-row"));
 
   // Space presses the main button (unless typing or on another control).
   document.addEventListener("keydown", function (e) {
