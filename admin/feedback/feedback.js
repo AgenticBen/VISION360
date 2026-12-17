@@ -53,11 +53,16 @@
       f.mode ? el("span", { class: "chip", text: MODE[f.mode] || f.mode }) : null,
       f.rating ? el("span", { class: "chip ok", title: f.rating + " out of 5", "aria-label": "Rated " + f.rating + " out of 5", text: stars(f.rating) + " " + f.rating + "/5" }) : null,
     ]);
+    var who = el("p", { class: "fb-who" }, [
+      el("strong", { text: f.person_name || "Name not given" }),
+      document.createTextNode(" · "),
+      f.person_email ? el("a", { href: "mailto:" + f.person_email, text: f.person_email }) : el("span", { class: "hint", text: "no email given" })
+    ]);
     var body = f.text ? el("blockquote", { class: "fb-text", text: f.text }) : el("p", { class: "hint", text: "No written feedback, rating only." });
     var conv = f.conversation_exists
       ? el("a", { href: "/admin/conversations/#" + f.session_id, text: "Open the conversation" })
       : el("span", { class: "hint", text: "Conversation deleted" });
-    return el("li", { class: "fb-item" }, [el("div", { class: "fb-ck" }, [ck]), el("div", { class: "fb-main" }, [meta, body, el("p", { class: "fb-foot" }, [conv, cbtn])])]);
+    return el("li", { class: "fb-item" }, [el("div", { class: "fb-ck" }, [ck]), el("div", { class: "fb-main" }, [meta, who, body, el("p", { class: "fb-foot" }, [conv, cbtn])])]);
   }
 
   function updateBulk() {

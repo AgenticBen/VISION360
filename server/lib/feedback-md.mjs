@@ -14,6 +14,8 @@ export function feedbackItemMarkdown(f) {
   if (f.mode) bits.push(MODE_NAMES[f.mode] || f.mode);
   if (f.rating) bits.push(`★ ${f.rating}/5`);
   const lines = [`## ${bits.join(" · ")}`, ""];
+  const who = [f.person_name, f.person_email].filter(Boolean).join(" · ");
+  if (who) lines.push(`Person: ${who}`, "");
   if (f.text) lines.push(...String(f.text).split(/\r?\n/).map((l) => "> " + l));
   else lines.push("_(No written feedback, rating only.)_");
   lines.push("", `Conversation: ${f.session_id}${f.conversation_exists === false ? " (deleted)" : ""}`);

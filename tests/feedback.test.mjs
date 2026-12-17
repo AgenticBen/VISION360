@@ -131,3 +131,16 @@ test("cleanFeedback and the spoken rating parser", () => {
   assert.equal(P.parseRating("it was fine"), null);
   assert.match(feedbackMarkdown([]), /0 items/);
 });
+
+test("admin feedback shows the person's name and email when they gave them", async () => {
+  const app = await makeApp();
+  const s = await startSession(app, "text", { name: "Sam" });
+  await call(app, "POST", `/api/session/${s.id}/end`, {}, bearer(s));
+  await call(app, "POST", `/api/session/${s.id}/feedback`, { text: "Clear and kind." }, bearer(s));
+  const r = await call(app, "GET", "/api/admin/feedback");
+  assert.equal(r.json.items[0].person_name, "Sam");
+  assert.equal(r.json.items[0].person_email, null);
+  assert.match(r.json.items[0].markdown, /Person: Sam/);
+  const md = feedbackMarkdown([{ created_at: new Date().toISOString(), tool: "assistant", text: "Hi", session_id: "x", person_name: "Pat", person_email: "pat@example.com" }]);
+  assert.match(md, /Person: Pat · pat@example\.com/);
+});
