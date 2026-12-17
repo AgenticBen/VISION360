@@ -24,6 +24,7 @@
     ".rq-kind button[aria-pressed=true]{border-color:#25b4fa;background:#e0f2fe;box-shadow:inset 0 0 0 1px #25b4fa}",
     ".rq-kind strong{display:block;font-size:13.5px}.rq-kind span{display:block;font-size:12px;color:#5b6878}",
     ".rq-pop textarea{width:100%;box-sizing:border-box;min-height:92px;border:1px solid #cfd8e3;border-radius:10px;padding:8px 10px;font:inherit;resize:vertical}",
+    ".rq-name-row{display:flex;align-items:center;gap:8px;margin-bottom:8px}.rq-name-row label{font-size:13px;font-weight:700;white-space:nowrap}.rq-name{flex:1;min-width:0;border:1px solid #cfd8e3;border-radius:10px;padding:6px 10px;font:inherit}",
     ".rq-row{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px}",
     ".rq-send{background:#0f5d1a;color:#fff;border:0;border-radius:9px;padding:7px 14px;font:inherit;font-weight:700;cursor:pointer}.rq-send:disabled{opacity:.45;cursor:not-allowed}",
     ".rq-hint{font-size:12px;color:#5b6878}.rq-msg{margin-top:8px;font-size:13px;color:#10509c;background:#e0f2fe;border-radius:8px;padding:6px 9px}.rq-msg.err{color:#a3311f;background:#fde8e5}",
@@ -66,12 +67,16 @@
     b.addEventListener("click", function () { kind = k; sync(); });
     kindBox.appendChild(b);
   });
+  var NAME_KEY = "v360-request-name";
+  var nameIn = el("input", { type: "text", class: "rq-name", id: "rq-name", maxlength: "80", autocomplete: "name" });
+  try { nameIn.value = localStorage.getItem(NAME_KEY) || ""; } catch (e) {}
+  var nameRow = el("div", { class: "rq-name-row" }, [el("label", { for: "rq-name", text: "Your name" }), nameIn]);
   var ta = el("textarea", { "aria-label": "What should change?", maxlength: "4000" });
   var send = el("button", { type: "button", class: "rq-send", text: "Send", disabled: "" });
   var msg = el("p", { class: "rq-msg", hidden: "" });
   var list = el("ul", { class: "rq-list", hidden: "" });
   var pop = el("div", { class: "rq-pop", role: "dialog", "aria-label": "Request a change", hidden: "" }, [
-    el("h2", { text: "Request a change" }), on, kindBox, ta,
+    el("h2", { text: "Request a change" }), on, kindBox, nameRow, ta,
     el("div", { class: "rq-row" }, [el("span", { class: "rq-hint", text: "Nothing changes until Claude picks it up. Ctrl/⌘+Enter sends." }), send]),
     msg, list, el("a", { class: "rq-all", href: "/admin/requests/", text: "All requests →" })
   ]);
@@ -100,8 +105,9 @@
   function close() { pop.hidden = true; btn.setAttribute("aria-expanded", "false"); }
   function submit() {
     var body = ta.value.trim(); if (!body) return;
+    try { if (nameIn.value.trim()) localStorage.setItem(NAME_KEY, nameIn.value.trim()); } catch (e) {}
     send.setAttribute("disabled", "");
-    fetch("/api/requests", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind: kind, body: body, page_path: pagePath(), page_label: pageLabel() }) })
+    fetch("/api/requests", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind: kind, body: body, page_path: pagePath(), page_label: pageLabel(), requested_by: nameIn.value.trim() || undefined }) })
       .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || r.status); return j; }); })
       .then(function () {
         ta.value = ""; msg.className = "rq-msg"; msg.textContent = "Sent. Claude will pick this up and reply on the Requests page."; msg.hidden = false; loadMine();

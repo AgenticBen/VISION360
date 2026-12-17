@@ -978,7 +978,7 @@ export async function createApp(opts = {}) {
       }
       // ---------------- requests and change log ------------------------
       if (p === "/api/requests" || p.startsWith("/api/requests/") || p === "/api/changelog") {
-        await requireStaff(req);
+        const staff = await requireStaff(req);
         if (method !== "GET") {
           requireSameSite(req);
           if (!editsOn) throw httpError(403, "Editing is turned off on this site (V360_FLOW_EDITS=off).");
@@ -993,7 +993,13 @@ export async function createApp(opts = {}) {
           const rows = await requests.list({ page: page || undefined });
           return send(res, 200, { requests: page ? rows.slice(0, 5) : rows });
         }
-        if (p === "/api/requests" && method === "POST") return send(res, 201, { request: await requests.create(await readJson(req)) });
+        if (p === "/api/requests" && method === "POST") {
+          // Who asked: the name typed in the request box, else a personal staff
+          // sign-in (the shared admin password names no one).
+          const b = await readJson(req);
+          const own = staff && staff.username && ![ADMIN_USER, OPEN_ADMIN.username].includes(staff.username) ? staff.username : null;
+          return send(res, 201, { request: await requests.create({ ...b, requested_by: b.requested_by || own }) });
+        }
         const rm = p.match(/^\/api\/requests\/([0-9a-f-]{36})(?:\/(comment|status|cancel))?$/);
         if (rm) {
           if (method === "DELETE" && !rm[2]) return send(res, 200, await requests.remove(rm[1]));
