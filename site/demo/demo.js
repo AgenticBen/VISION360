@@ -1091,6 +1091,7 @@
       if (voice.speaking && settings.bargeIn && (interim + fin).trim().split(/\s+/).length >= 2) {
         stopSpeaking("barge-in");
       }
+      if (fin || interim) voice.heardAnything = true;
       if (fin) voice.finalText = (voice.finalText + " " + fin).trim();
       voice.interimText = interim.trim();
       showPending((voice.finalText + " " + interim).trim());
@@ -1100,6 +1101,10 @@
       if (ev.error === "no-speech" || ev.error === "aborted") return;
       if (ev.error === "not-allowed" || ev.error === "service-not-allowed") { fallbackToText("Microphone permission was turned off, so I've switched to typing. Nothing is lost."); return; }
       if (ev.error === "audio-capture") { fallbackToText("I can't hear a microphone any more, so I've switched to typing. Nothing is lost."); return; }
+      // "network" on the first try: this browser can't turn speech into text
+      // (Chromium-based browsers other than Chrome and Edge often can't, for
+      // example Brave or Comet), so switch to typing and say which to use.
+      if (ev.error === "network" && !voice.heardAnything) { fallbackToText("Talking doesn't work in this browser, so I've switched to typing. For talking, please use Chrome on a computer or Android, or Safari on an iPhone, iPad or Mac."); return; }
       // network or other: stop and let the person decide; no silent reconnect.
       voice.on = false;
       voice.listening = false;
@@ -1379,7 +1384,14 @@
     $("composer").querySelector("input").disabled = true;
     $("send").disabled = true;
     $("voice-controls").hidden = true;
+    // Once it has ended, nothing should look like it still takes an answer:
+    // the message box, the answer buttons, the mode switch and End session
+    // go away. The conversation stays above, to read back.
+    $("composer").hidden = true;
+    $("panel").textContent = "";
+    [].forEach.call(document.querySelectorAll("#convo .end-row, #convo .mode-switch"), function (n) { n.hidden = true; });
     $("ended").hidden = false;
+    try { $("ended").scrollIntoView({ block: "start" }); } catch (e) {}
     $("check-cta").hidden = !(ON_ASSESSMENT && checkOn && app.sessionId);
     if (app.sessionId) showFeedback(); else $("ended-h").focus();
   }
@@ -1602,7 +1614,7 @@
     r.lang = "en-US"; r.interimResults = false; r.continuous = false; r.maxAlternatives = 1;
     var heard = "";
     r.onresult = function (ev) { for (var i = ev.resultIndex; i < ev.results.length; i++) if (ev.results[i].isFinal) heard += " " + ev.results[i][0].transcript; };
-    r.onerror = function (ev) { if (ev.error === "not-allowed" || ev.error === "service-not-allowed" || ev.error === "audio-capture") pre.until = 1; };
+    r.onerror = function (ev) { if (ev.error === "not-allowed" || ev.error === "service-not-allowed" || ev.error === "audio-capture" || ev.error === "network") pre.until = 1; };
     r.onend = function () {
       pre.listening = false; pre.rec = null;
       var text = heard.trim();
