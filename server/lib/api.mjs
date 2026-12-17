@@ -577,7 +577,7 @@ export async function createApp(opts = {}) {
             },
             email: { transport: ctx.actions.transportName(), estimateUsd: ctx.actions.transportName() === "outbox" ? 0 : null },
           },
-          emails: store.adminEmails(since).map((e) => ({ ...e, to: maskEmail(e.to) })),
+          emails: store.adminEmails(since).map((e) => ({ ...e, to: e.to && e.to.split(", ").map(maskEmail).join(", ") })),
           screenChecks: await screenCheckMonth(site).catch(() => null),
           settings: {
             corpusVersion: corpus.version, organizations: corpus.organizations.length, policyVersion: POLICY_VERSION,
@@ -854,7 +854,10 @@ export async function createApp(opts = {}) {
       let m = p.match(/^\/api\/session\/([0-9a-f-]{36})(?:\/(turn|state|event|end|tts))?$/);
       if (m) {
         const id = m[1], sub = m[2] || "state";
-        if (method !== "GET") ctx.markDirty(id);
+        // Voicing a reply changes nothing, so it must not mark the
+        // conversation for copying: that copy could be older than a turn saved
+        // since by another server copy.
+        if (method !== "GET" && sub !== "tts") ctx.markDirty(id);
         if (sub === "state" && method === "GET") {
           const s = await loadSession(req, id);
           return send(res, 200, { state: dialogue.snapshot(s) });

@@ -63,3 +63,18 @@ test("delete needs admin sign-in", async () => {
   const r = await call(app, "POST", "/api/admin/conversations/delete", { ids: [], confirm: "DELETE" });
   assert.equal(r.status, 401);
 });
+
+test("staff alert email link opens that conversation in Responses (?id= is read, not ignored)", async () => {
+  const { buildStaffAlert } = await import("../server/lib/email-settings.mjs");
+  const { readFileSync } = await import("node:fs");
+  const id = "123e4567-e89b-42d3-a456-426614174000";
+  const mail = buildStaffAlert({ V360_PUBLIC_URL: "https://example.test" }, { sessionId: id, reason: "Requested by the person", contact: { method: "email", value: "a@b.test", callerName: "Pat" } });
+  const link = /https:\/\/example\.test(\/admin\/conversations\/\S*)/.exec(mail.text)[1];
+  const u = new URL(link, "https://example.test");
+  const page = readFileSync(new URL("../admin/conversations/conversations.js", import.meta.url), "utf8");
+  // The page opens a conversation from the hash or from ?id=.
+  const fromHash = /^#([0-9a-f-]{36})$/.exec(u.hash);
+  const fromQuery = /^([0-9a-f-]{36})$/.exec(u.searchParams.get("id") || "");
+  assert.equal((fromHash || fromQuery)[1], id);
+  if (fromQuery) assert.match(page, /URLSearchParams\(location\.search\)\.get\("id"\)/);
+});

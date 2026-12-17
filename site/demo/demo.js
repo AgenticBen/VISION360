@@ -553,8 +553,10 @@
       app.welcome = true;
       updateModeUi();
       // They've heard the welcome and said yes (or pressed Space, Talk or
-      // Type after hearing it): go straight into the conversation.
-      if (app.saidYes || pre.heard) {
+      // Type after hearing it), or they came straight from the other
+      // assessment, where they already set the text size and colors: go
+      // straight into the conversation.
+      if (app.saidYes || pre.heard || linked) {
         if (app.saidYes) addMessage("you", app.saidYes, { voice: true });
         if (mode === "voice") voice.on = true;
         proceed();

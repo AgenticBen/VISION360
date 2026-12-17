@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createApp } from "../server/lib/api.mjs";
 import { openStore } from "../server/lib/store.mjs";
-import { createSupabaseSessions } from "../server/lib/supabase-sessions.mjs";
+import { createSupabaseSessions, createDurableSessions } from "../server/lib/supabase-sessions.mjs";
 import { call } from "./helpers.mjs";
 
 function fakeRemote() {
@@ -114,4 +114,73 @@ test("deleting conversations removes them from the database, so another copy can
   const c = await copy(remote);
   list = await call(c, "GET", "/api/staff/sessions");
   assert.deepEqual(list.json.sessions.map((s) => s.id), [ids[2]]);
+});
+
+// Dec 17 walkthrough: the assistant asked "Where do they live?" again after it
+// had been answered. The browser asks for each reply to be voiced, and that
+// request can land on another server copy. That copy marked the conversation
+// for copying and later wrote its older copy over the newer turn.
+test("voicing a reply on another copy never undoes a later turn", async () => {
+  const remote = fakeRemote();
+  const tts = async () => ({ ok: true, arrayBuffer: async () => new Uint8Array([1]).buffer });
+  const tmp = process.env.TMPDIR || "/tmp";
+  const voiced = async () => {
+    const app = await createApp({ store: openStore(":memory:"), sessionRemote: remote, ttsFetch: tts, env: { ELEVENLABS_API_KEY: "k", V360_ADMIN_SIGNIN: "off", V360_OUTBOX_DIR: tmp + "/v360-outbox", V360_ADMIN_STORE_DIR: `${tmp}/v360-durable-${process.pid}-${++n}` } });
+    await call(app, "PUT", "/api/admin/settings", { voice: { elevenlabs: true } });
+    return app;
+  };
+  const a = await voiced(), b = await voiced();
+  const r = await call(a, "POST", "/api/session", { noticeAccepted: true, mode: "text" });
+  const s = { id: r.json.sessionId, token: r.json.token };
+  let t = await turn(a, s, "Sam");
+  const v = await call(b, "POST", `/api/session/${s.id}/tts`, { turnId: t.json.turn.turnId }, { authorization: "Bearer " + s.token });
+  assert.equal(v.status, 200);
+  t = await turn(a, s, "just ask me questions");
+  assert.match(t.json.turn.text, /for you, or/);
+  await call(b, "GET", "/api/health"); // any later reply from copy b
+  t = await turn(a, s, "myself");
+  assert.match(t.json.turn.text, /so this is for you/, "the previous turn is still there");
+});
+
+test("a flush never writes an older copy over a newer one in the database", async () => {
+  const remote = fakeRemote();
+  const a = await copy(remote);
+  const r = await call(a, "POST", "/api/session", { noticeAccepted: true, mode: "text" });
+  const s = { id: r.json.sessionId, token: r.json.token };
+  await turn(a, s, "Sam");
+  // Another server copy holds this version...
+  const other = createDurableSessions({ store: openStore(":memory:"), sqliteRepo: null, remote, log: { error() {}, warn() {} } });
+  await other.pull(s.id);
+  // ...the conversation moves on elsewhere...
+  await turn(a, s, "just ask me questions");
+  const newer = remote.rows.get(s.id).version;
+  // ...and the other copy's end-of-request flush must not win.
+  await other.flush([s.id]);
+  assert.equal(remote.rows.get(s.id).version, newer);
+});
+
+// Dec 17 walkthrough: the plan email arrived, but the screen said "queued"
+// for ever. After sending, the turn reloaded the conversation and the older
+// database copy replaced the copy that knew the email had gone.
+test("a sent email shows as sent, not queued, on the hosted setup", async () => {
+  const remote = fakeRemote();
+  const tmp = process.env.TMPDIR || "/tmp";
+  const app = await createApp({ store: openStore(":memory:"), sessionRemote: remote, env: { V360_SERVERLESS: "1", V360_ADMIN_SIGNIN: "off", V360_OUTBOX_DIR: tmp + "/v360-outbox", V360_ADMIN_STORE_DIR: `${tmp}/v360-durable-${process.pid}-${++n}` } });
+  const r0 = await call(app, "POST", "/api/session", { noticeAccepted: true, mode: "text" });
+  const s = { id: r0.json.sessionId, token: r0.json.token };
+  const say = async (text, extra = {}) => (await call(app, "POST", `/api/session/${s.id}/turn`, { text, clientTurnId: "c" + Math.random(), ...extra }, { authorization: "Bearer " + s.token })).json;
+  await say("Sam");
+  let r = await say("I have low vision and want help magnifying things on my phone");
+  const A = { actor: "myself", county: "Mecklenburg", goals: "technology", age_band: "I'm 67", hearing_loss: "no", eye_doctor: "yes", eye_exam_recency: "within the last year", insurance: "Medicare", veteran: "no" };
+  for (let i = 0; i < 40 && r.state.phase === "intake"; i++) r = await say(r.turn.expect === "block_offer" ? "skip this section" : A[r.state.currentQuestion.id]);
+  r = await say("yes", { revision: r.state.revision });
+  assert.equal(r.state.phase, "results");
+  await say("email me the plan");
+  await say("sam at example dot com");
+  await say("yes");
+  r = await say("yes send it");
+  assert.deepEqual(r.state.actions.map((a) => a.status), ["mock_written"], "the reply shows the real status");
+  const st = await call(app, "GET", `/api/session/${s.id}/state`, undefined, { authorization: "Bearer " + s.token });
+  assert.deepEqual(st.json.state.actions.map((a) => a.status), ["mock_written"]);
+  assert.deepEqual(remote.rows.get(s.id).bundle.rows.actions.map((a) => a.status), ["mock_written"], "the database copy knows it was sent");
 });

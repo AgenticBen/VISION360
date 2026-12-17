@@ -2427,6 +2427,10 @@
         "order": 1,
         "actor": "referrer",
         "action": "Ask first whether the person served in the military",
+        "skip_when": {
+          "question": "veteran",
+          "value": "no"
+        },
         "detail": "Military service is the first screening question. A veteran who is eligible for VA health care and is legally blind or severely visually impaired can use VA blind rehabilitation, which is more comprehensive than what DSB provides. VA and DSB are not mutually exclusive — a veteran may use both — so this branch adds a door, it does not close one.",
         "requires": [],
         "duration": "one question",
@@ -4146,6 +4150,10 @@
         "order": 1,
         "actor": "referrer",
         "action": "Ask first whether the person served in the military",
+        "skip_when": {
+          "question": "veteran",
+          "value": "no"
+        },
         "detail": "If they did, start the VA route in parallel — VA blind rehabilitation is more comprehensive and has no comparable waitlist. This does not stop them using DSB as well.",
         "requires": [],
         "duration": "one question",
@@ -4374,6 +4382,10 @@
         "order": 1,
         "actor": "referrer",
         "action": "Ask first whether the person served in the military",
+        "skip_when": {
+          "question": "veteran",
+          "value": "no"
+        },
         "detail": "A veteran eligible for VA health care can get VA blind rehabilitation, which is more comprehensive and has no comparable waitlist. VA and DSB VR can both be used; VA does not replace a DSB employment plan.",
         "requires": [],
         "duration": "one question",
@@ -4594,6 +4606,10 @@
         "order": 1,
         "actor": "referrer",
         "action": "Ask first whether the person served in the military",
+        "skip_when": {
+          "question": "veteran",
+          "value": "no"
+        },
         "detail": "VA blind rehabilitation covers the same ground as Independent Living — daily living skills, safe travel, low vision aids — more comprehensively and without a comparable waitlist. A veteran can use both.",
         "requires": [],
         "duration": "one question",
@@ -4795,6 +4811,10 @@
         "order": 1,
         "actor": "referrer",
         "action": "Ask first whether the person served in the military",
+        "skip_when": {
+          "question": "veteran",
+          "value": "no"
+        },
         "detail": "Older veterans losing sight are a large share of this group. VA blind rehabilitation is more comprehensive and has no comparable waitlist, and can be used alongside DSB.",
         "requires": [],
         "duration": "one question",
@@ -4967,6 +4987,10 @@
         "order": 1,
         "actor": "referrer",
         "action": "Ask first whether the person served in the military",
+        "skip_when": {
+          "question": "veteran",
+          "value": "no"
+        },
         "detail": "A veteran enrolled in VA health care gets eye care through VA and does not need this income-tested state programme. Check VA first, because Medical Eye Care funding here depends on the state budget.",
         "requires": [],
         "duration": "one question",
@@ -5133,6 +5157,10 @@
         "order": 1,
         "actor": "referrer",
         "action": "Ask first whether the person served in the military",
+        "skip_when": {
+          "question": "veteran",
+          "value": "no"
+        },
         "detail": "A veteran should also be connected to VA blind rehabilitation and to VA vocational services; this programme is a self-employment route and does not conflict with either.",
         "requires": [],
         "duration": "one question",
@@ -5302,6 +5330,10 @@
         "order": 1,
         "actor": "referrer",
         "action": "Ask first whether the person served in the military",
+        "skip_when": {
+          "question": "veteran",
+          "value": "no"
+        },
         "detail": "VA blind rehabilitation serves deaf-blind veterans and is more comprehensive, without the internal-referral gate DSB applies here. Both can be used.",
         "requires": [],
         "duration": "one question",
@@ -5487,6 +5519,10 @@
         "order": 1,
         "actor": "referrer",
         "action": "Ask first whether the person served in the military",
+        "skip_when": {
+          "question": "veteran",
+          "value": "no"
+        },
         "detail": "VA Prosthetics and Sensory Aids supplies many of the same devices to enrolled veterans at no cost, so a veteran may not need to buy aids and appliances here. The placard, fishing licence and library help are still worth using.",
         "requires": [],
         "duration": "one question",
