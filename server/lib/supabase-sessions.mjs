@@ -7,7 +7,8 @@
 //           still has the version this turn loaded; otherwise the turn is
 //           refused with 409 and the browser retries it
 //   flush   after other changes (emails sent, staff status, turn replay
-//           cache), copy the conversation to the database
+//           cache), copy the conversation to the database, but only if the
+//           database still has the version this copy knows about
 //
 // Talks to PostgREST with fetch and the server-only key. No client library.
 import { SessionConflict } from "./session-repo.mjs";
@@ -125,10 +126,14 @@ export function createDurableSessions({ store, sqliteRepo, remote, log = console
         await pull(id).catch(() => {});
         throw new SessionConflict();
       }
-    } else if (known === null) {
-      if (!(await remote.put(bundle, null))) await remote.put(bundle, undefined);
-    } else {
-      await remote.put(bundle, undefined);
+    } else if (!(await remote.put(bundle, known))) {
+      // The database has a newer version (another server copy saved a turn
+      // since this copy last loaded it). Never overwrite it with this older
+      // copy: that undid the person's last answer and made the assistant ask
+      // the same question again. Take the newer version instead.
+      await pull(id).catch(() => {});
+      log.warn && log.warn("supabase flush skipped: newer version in the database", id);
+      return;
     }
     remoteVersion.set(id, bundle.session.version);
   }
