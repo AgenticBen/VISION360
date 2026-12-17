@@ -1180,6 +1180,12 @@ export async function createApp(opts = {}) {
       if (p === "/api/admin/checks" && method === "GET") {
         await requireStaff(req);
         const want = url.searchParams.get("filter") || "all";
+        // Latest review of each check, so the list can say who reviewed it and when.
+        const lastReview = new Map();
+        for (const rv of await checks.reviewsSince("1970-01-01T00:00:00.000Z").catch(() => [])) {
+          const had = lastReview.get(rv.check_id);
+          if (!had || rv.created_at > had.at) lastReview.set(rv.check_id, { by: rv.reviewer || null, at: rv.created_at });
+        }
         const rows = (await checks.listChecks({ limit: 1000 })).map((c) => {
           const who = c.consent_contact && c.contact ? { name: c.contact.first_name || null } : (c.assessment_session_id ? personOfSession(c.assessment_session_id) : null);
           const st = c.steps || [];
@@ -1189,6 +1195,7 @@ export async function createApp(opts = {}) {
             changes: Array.isArray(c.setting_changes) ? c.setting_changes.length : 0,
             device: check.deviceWords(c.device), goal: c.goal ? String(c.goal).slice(0, 120) : null, wants_call: !!c.wants_call, contact: !!c.consent_contact,
             retake: !!c.previous_check_id, linked: !!c.assessment_session_id, attention: check.needsAttention(st), minutes,
+            last_review: lastReview.get(c.id) || null,
             settings: Object.fromEntries(st.filter((x) => x.recommended_value != null).map((x) => [x.setting, x.recommended_value])),
           };
         });
