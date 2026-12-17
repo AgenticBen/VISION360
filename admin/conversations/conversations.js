@@ -131,7 +131,9 @@
 
   function boot() {
     readFilters();
-    var deep = /^#([0-9a-f-]{36})$/.exec(location.hash);
+    // A conversation link is either #<id> (admin pages) or ?id=<id> (the staff
+    // alert email, because ?id= survives the sign-in redirect and a # does not).
+    var deep = /^#([0-9a-f-]{36})$/.exec(location.hash) || /^([0-9a-f-]{36})$/.exec(new URLSearchParams(location.search).get("id") || "");
     if (deep) openDetail(deep[1]); else loadList();
   }
 
