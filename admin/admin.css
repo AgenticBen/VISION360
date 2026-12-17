@@ -206,6 +206,7 @@ tr.selected td { background: var(--bad-wash); }
 .fb-ck { padding-top: 3px; }
 .fb-main { flex: 1; min-width: 0; }
 .fb-meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0 0 6px; }
+.fb-who { margin: 0 0 6px; }
 .fb-text { margin: 0; padding: 6px 12px; border-left: 4px solid var(--sky, #25b4fa); background: var(--panel-2); white-space: pre-wrap; overflow-wrap: anywhere; border-radius: 0 6px 6px 0; }
 .fb-foot { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 8px 0 0; font-size: 14px; }
 

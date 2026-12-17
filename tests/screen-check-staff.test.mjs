@@ -39,6 +39,8 @@ test("staff list: filters, counts, and nothing private in the list", async () =>
   assert.equal(r.json.counts.unfinished, 1);
   assert.equal(r.json.counts.call, 1);
   assert.ok(!JSON.stringify(r.json).includes("704-555"), "no phone numbers in the list");
+  assert.equal(r.json.checks.find((c) => c.id === a.id).name, "Pat", "the name they gave shows in the list");
+  assert.equal(r.json.checks.filter((c) => c.name).length, 1, "no name without consent");
   assert.ok(!JSON.stringify(r.json).includes("token"), "no tokens in the list");
   r = await call(app, "GET", "/api/admin/checks?filter=low");
   assert.deepEqual(r.json.checks.map((c) => c.id), [a.id]);

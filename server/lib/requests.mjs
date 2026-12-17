@@ -49,7 +49,7 @@ export function createRequests(store) {
       return rows.slice().sort((a, b) => (b.created_at < a.created_at ? -1 : 1));
     },
 
-    async create({ kind, body, page_path, page_label }) {
+    async create({ kind, body, page_path, page_label, requested_by }) {
       if (!REQUEST_KINDS.includes(kind)) throw bad("kind must be content or app");
       const text = clean(body, 4000);
       if (!text) throw bad("Write what you'd like changed.");
@@ -58,6 +58,7 @@ export function createRequests(store) {
       const r = {
         id: randomUUID(), kind, title: text.split("\n")[0].slice(0, 120), body: text,
         page_path: p, page_label: clean(page_label, 200) || p,
+        requested_by: clean(requested_by, 80) || null,
         status: "open", comments: [], summary: null, created_at: now(), updated_at: now(), resolved_at: null,
       };
       await store.updateJson(DATA_BRANCH, REQ_FILE, (d) => { d.requests.push(r); }, `Request: ${r.title}`, { requests: [] });

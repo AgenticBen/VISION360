@@ -110,7 +110,11 @@ test("request API: create, list by page, comment, status, cancel and delete; kil
   const app = await makeApp();
   let r = await call(app, "POST", "/api/requests", { kind: "content", body: "Change the intro wording", page_path: "/admin/workflows/", page_label: "Workflows" });
   assert.equal(r.status, 201);
+  assert.equal(r.json.request.requested_by, null, "the shared admin sign-in names no one");
   const id = r.json.request.id;
+  const named = await call(app, "POST", "/api/requests", { kind: "app", body: "Bigger buttons", requested_by: "  Dana  " });
+  assert.equal(named.json.request.requested_by, "Dana", "the name typed in the request box is kept");
+  await call(app, "DELETE", `/api/requests/${named.json.request.id}`);
   r = await call(app, "GET", "/api/requests?page=" + encodeURIComponent("/admin/workflows/"));
   assert.equal(r.json.requests.length, 1);
   r = await call(app, "POST", `/api/requests/${id}/comment`, { body: "Shorter please" });

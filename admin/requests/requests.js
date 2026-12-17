@@ -13,7 +13,7 @@
     var c = CHIP[r.status] || [r.status, ""];
     var box = el("article", { class: "req", id: "r-" + r.id }, [
       el("div", { class: "req-head" }, [el("span", { class: "chip " + c[1], text: c[0] }), el("span", { class: "req-title", text: r.title })]),
-      el("div", { class: "req-meta" }, ["From ", el("a", { href: r.page_path, text: r.page_label || r.page_path }), " · " + A.ago(r.created_at)])
+      el("div", { class: "req-meta" }, [r.requested_by ? el("strong", { text: r.requested_by }) : el("span", { class: "hint", text: "Name not recorded" }), " · from ", el("a", { href: r.page_path, text: r.page_label || r.page_path }), " · " + A.ago(r.created_at)])
     ]);
     if (r.body !== r.title) box.appendChild(el("p", { style: "margin:8px 0 0;white-space:pre-wrap", text: r.body }));
     if (r.summary) box.appendChild(el("div", { class: "thread" }, [el("div", { class: "msg claude" }, [el("div", { class: "who", text: "Claude · summary" }), r.summary])]));

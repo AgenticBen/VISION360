@@ -35,15 +35,16 @@
         tb.appendChild(el("tr", null, [
           el("td", { class: "ck" }, [ck]),
           el("td", { text: A.when(r.created_at) }),
+          el("td", { text: r.name || "Name not given", class: r.name ? null : "hint" }),
           el("td", { text: r.device }),
           el("td", { text: statusWords(r) }),
           el("td", { text: r.settings.magnification ? r.settings.magnification + "%" : "—" }),
           el("td", { text: r.settings.contrast ? THEMES[r.settings.contrast] || r.settings.contrast : "—" }),
           el("td", { text: tags.join(", ") || "—" }),
-          el("td", null, [el("button", { type: "button", class: "btn", text: "Open", "aria-label": "Open the check started " + A.when(r.created_at), onclick: function () { openCheck(r.id); } })]),
+          el("td", null, [el("button", { type: "button", class: "btn", text: "Open", "aria-label": "Open the check" + (r.name ? " for " + r.name : "") + " started " + A.when(r.created_at), onclick: function () { openCheck(r.id); } })]),
         ]));
       });
-      if (!j.checks.length) tb.appendChild(el("tr", null, [el("td", { colspan: "8", class: "hint", text: j.total ? "No checks match this filter." : "No screen checks yet." })]));
+      if (!j.checks.length) tb.appendChild(el("tr", null, [el("td", { colspan: "9", class: "hint", text: j.total ? "No checks match this filter." : "No screen checks yet." })]));
       $("totals").textContent = j.total + " check" + (j.total === 1 ? "" : "s") + " in all · " + j.counts.needs_review + " to review · " + j.counts.unfinished + " not finished (" + (j.counts.ended || 0) + " ended early, " + (j.counts.left || 0) + " left without ending) · " + j.counts.call + " asked for a call" + (j.avgMinutes != null ? " · about " + j.avgMinutes + " min to finish on average" : "");
       A.setBadge("/admin/screen-checks/", j.counts.needs_review);
       if (A.refreshCheckBadge) A.refreshCheckBadge();

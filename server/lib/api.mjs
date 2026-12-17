@@ -571,6 +571,28 @@ export async function createApp(opts = {}) {
   }
   ctx.publicOrigin = publicOrigin;
 
+  // Who a conversation or screen check belongs to, for staff pages: the name
+  // they gave (or typed into a form) and an email they gave, if any.
+  const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  function personOfSession(id, formNames) {
+    const s = store.getSession(id);
+    if (!s) return null;
+    const st = s.state || {};
+    const names = st.names || {};
+    const name = names.caller || names.subject || (formNames && formNames.get(id)) || null;
+    let email = (st.email && st.email.address) || (st.staff && st.staff.contact && st.staff.contact.method === "email" ? st.staff.contact.value : null) || null;
+    if (!email) {
+      const a = store.getAnswers(id).find((x) => x.kind === "answer" && typeof x.value === "string" && EMAIL_RE.test(x.value.trim()));
+      if (a) email = a.value.trim();
+    }
+    return { name: name ? String(name).slice(0, 80) : null, email: email ? String(email).slice(0, 200) : null };
+  }
+  async function personOfCheck(c) {
+    if (c && c.consent_contact && c.contact) return { name: c.contact.first_name || null, email: c.contact.email || null };
+    if (c && c.assessment_session_id) return personOfSession(c.assessment_session_id);
+    return null;
+  }
+
   // Conversations for the admin list (and the connector), newest first, with filters.
   function listConversations(f = {}) {
     const open = new Map(store.allOpenReviews().map((r) => [r.session_id, r.n]));
@@ -754,7 +776,13 @@ export async function createApp(opts = {}) {
         const { items, total } = await feedback.list(query);
         await pullRecent(36500).catch(() => {});
         const known = new Set(store.listSessions(100000).map((x) => x.id));
-        const rows = items.map((x) => ({ ...x, conversation_exists: known.has(x.session_id) }));
+        const formNames = store.namesFromAnswers ? store.namesFromAnswers() : new Map();
+        const rows = [];
+        for (const x of items) {
+          let who = known.has(x.session_id) ? personOfSession(x.session_id, formNames) : null;
+          if (!who && /^[0-9a-f-]{36}$/.test(x.session_id || "")) who = await personOfCheck(await checks.getCheck(x.session_id).catch(() => null));
+          rows.push({ ...x, conversation_exists: known.has(x.session_id), person_name: (who && who.name) || null, person_email: (who && who.email) || null });
+        }
         if (md) {
           const filters = [tool && TOOL_NAMES[tool], query.rating && `rating ${query.rating}`, f.from && `from ${f.from}`, f.to && `to ${f.to}`, query.q && `“${query.q}”`].filter(Boolean).join(", ");
           await flushDirty();
@@ -950,7 +978,7 @@ export async function createApp(opts = {}) {
       }
       // ---------------- requests and change log ------------------------
       if (p === "/api/requests" || p.startsWith("/api/requests/") || p === "/api/changelog") {
-        await requireStaff(req);
+        const staff = await requireStaff(req);
         if (method !== "GET") {
           requireSameSite(req);
           if (!editsOn) throw httpError(403, "Editing is turned off on this site (V360_FLOW_EDITS=off).");
@@ -965,7 +993,13 @@ export async function createApp(opts = {}) {
           const rows = await requests.list({ page: page || undefined });
           return send(res, 200, { requests: page ? rows.slice(0, 5) : rows });
         }
-        if (p === "/api/requests" && method === "POST") return send(res, 201, { request: await requests.create(await readJson(req)) });
+        if (p === "/api/requests" && method === "POST") {
+          // Who asked: the name typed in the request box, else a personal staff
+          // sign-in (the shared admin password names no one).
+          const b = await readJson(req);
+          const own = staff && staff.username && ![ADMIN_USER, OPEN_ADMIN.username].includes(staff.username) ? staff.username : null;
+          return send(res, 201, { request: await requests.create({ ...b, requested_by: b.requested_by || own }) });
+        }
         const rm = p.match(/^\/api\/requests\/([0-9a-f-]{36})(?:\/(comment|status|cancel))?$/);
         if (rm) {
           if (method === "DELETE" && !rm[2]) return send(res, 200, await requests.remove(rm[1]));
@@ -1099,10 +1133,11 @@ export async function createApp(opts = {}) {
         await requireStaff(req);
         const want = url.searchParams.get("filter") || "all";
         const rows = (await checks.listChecks({ limit: 1000 })).map((c) => {
+          const who = c.consent_contact && c.contact ? { name: c.contact.first_name || null } : (c.assessment_session_id ? personOfSession(c.assessment_session_id) : null);
           const st = c.steps || [];
           const minutes = c.finished_at ? Math.max(0, Math.round((new Date(c.finished_at) - new Date(c.created_at)) / 60000)) : null;
           return {
-            id: c.id, code: c.code, created_at: c.created_at, finished_at: c.finished_at, status: c.status, state: check.checkState(c), stopped_at: c.stopped_at || null, staff_status: c.staff_status,
+            id: c.id, code: c.code, name: (who && who.name) || null, created_at: c.created_at, finished_at: c.finished_at, status: c.status, state: check.checkState(c), stopped_at: c.stopped_at || null, staff_status: c.staff_status,
             changes: Array.isArray(c.setting_changes) ? c.setting_changes.length : 0,
             device: check.deviceWords(c.device), goal: c.goal ? String(c.goal).slice(0, 120) : null, wants_call: !!c.wants_call, contact: !!c.consent_contact,
             retake: !!c.previous_check_id, linked: !!c.assessment_session_id, attention: check.needsAttention(st), minutes,
