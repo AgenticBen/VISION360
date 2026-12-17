@@ -48,6 +48,7 @@
         "requires": { "type": "array", "items": { "type": "string" } },
         "duration": { "type": "string" },
         "blocking": { "type": "boolean" },
+        "skip_when": { "type": "object", "required": ["question","value"], "additionalProperties": false, "properties": { "question": {"type":"string"}, "value": {"type":"string"} } },
         "branches": { "type": "array", "items": {
           "type": "object", "required": ["condition"], "additionalProperties": false,
           "properties": { "condition": {"type":"string"}, "goto_org_id": {"type":["string","null"]}, "note": {"type":"string"} }
