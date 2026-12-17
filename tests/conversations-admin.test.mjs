@@ -12,7 +12,7 @@ test("filters: by workflow, staff status, stage and paging; list includes delete
   let r = await call(app, "GET", "/api/staff/sessions");
   assert.equal(r.json.total, 3);
   const old = r.json.flows.find((f) => f.id === "old-form");
-  assert.deepEqual(old, { id: "old-form", title: "Old form", live: false });
+  assert.deepEqual(old, { id: "old-form", title: "Old form", live: false, tool: null });
   assert.ok(r.json.flows.some((f) => f.id === "referral" && f.live));
   r = await call(app, "GET", "/api/staff/sessions?flow=referral");
   assert.deepEqual(r.json.sessions.map((s) => s.id).sort(), [a.id, b.id].sort());
@@ -62,4 +62,36 @@ test("delete needs admin sign-in", async () => {
   const app = await makeApp({ V360_ADMIN_SIGNIN: "on" });
   const r = await call(app, "POST", "/api/admin/conversations/delete", { ids: [], confirm: "DELETE" });
   assert.equal(r.status, 401);
+});
+
+test("tool toggle: list, counts and dashboard split Resource Assistant from Vision Assessment", async () => {
+  const app = await makeApp();
+  const a = await startSession(app), b = await startSession(app), v = await startSession(app);
+  app.store.db.prepare("UPDATE sessions SET flow_id='vision-assessment', flow_title='Vision Assessment' WHERE id=?").run(v.id);
+  // A full-screen test is its own record, counted beside the conversations.
+  assert.equal((await call(app, "PUT", "/api/admin/settings", { features: { screenCheck: true } })).status, 200);
+  assert.equal((await call(app, "POST", "/api/check/start", { device: { type: "computer" } })).status, 200);
+
+  let r = await call(app, "GET", "/api/staff/sessions");
+  assert.deepEqual(r.json.toolCounts, { all: 3, assistant: 2, assessment: 1 });
+  assert.equal(r.json.sessions.find((s) => s.id === v.id).tool, "assessment");
+  assert.equal(r.json.flows.find((f) => f.id === "referral").tool, "assistant");
+  r = await call(app, "GET", "/api/staff/sessions?tool=assistant");
+  assert.deepEqual(r.json.sessions.map((s) => s.id).sort(), [a.id, b.id].sort());
+  assert.equal(r.json.total, 2);
+  r = await call(app, "GET", "/api/staff/sessions?tool=assessment");
+  assert.deepEqual(r.json.sessions.map((s) => s.id), [v.id]);
+  r = await call(app, "GET", "/api/staff/sessions?tool=nonsense");
+  assert.equal(r.json.total, 3);
+  // Counts follow the other filters.
+  r = await call(app, "GET", "/api/staff/sessions?tool=assessment&flow=referral");
+  assert.equal(r.json.total, 0);
+  assert.deepEqual(r.json.toolCounts, { all: 2, assistant: 2, assessment: 0 });
+
+  r = await call(app, "GET", "/api/admin/overview");
+  assert.equal(r.json.usage.conversations, 3);
+  assert.equal(r.json.byTool.assistant.conversations, 2);
+  assert.equal(r.json.byTool.assessment.conversations, 1);
+  assert.equal(r.json.byTool.assessment.fullScreenTests.started, 1);
+  assert.equal(Object.values(r.json.byTool.assistant.byDay).reduce((x, y) => x + y, 0), 2);
 });

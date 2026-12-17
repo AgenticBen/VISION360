@@ -124,7 +124,7 @@ export async function createApp(opts = {}) {
   ctx.liveRows = liveRows;
 
   const mcp = createMcp({
-    flows, requests, corpus, overview: async () => adminOverview(), canWrite: () => editsOn && access.writesAllowed,
+    flows, requests, corpus, overview: async () => { await pullRecent(); return adminOverview(); }, canWrite: () => editsOn && access.writesAllowed,
     site: {
       main: async () => (await settings.site()).mainFlow,
       rows: async () => liveRows(await settings.site()),
@@ -547,12 +547,37 @@ export async function createApp(opts = {}) {
     };
   }
 
+  // Which tool a workflow belongs to: "assistant" (Resource Assistant),
+  // "assessment" (Vision Assessment), or null (a deleted workflow).
+  const TOOLS = ["assistant", "assessment"];
+  function toolOfFlow(id) {
+    const F = flowMeta(corpus, id);
+    return F && TOOLS.includes(F.group) ? F.group : null;
+  }
+  const flowsOfTool = (tool) => [...corpus.flows.values()].filter((F) => F.group === tool).map((F) => F.id);
+  // The dashboard's numbers for each tool alone. Full-screen tests are their
+  // own records (not conversations), so they are counted beside the
+  // question-version conversations, never inside them.
+  async function toolUsage(since) {
+    const flowOf = new Map(store.listSessions(100000).map((s) => [s.id, s.flow_id]));
+    const toolOfSession = (id) => (flowOf.has(id) ? toolOfFlow(flowOf.get(id)) : null);
+    const only = (u) => ({ conversations: u.conversations, byMode: u.byMode, byDay: u.byDay, completed: u.completed, summariesConfirmed: u.summariesConfirmed, staffRequests: u.staffRequests });
+    const byTool = {};
+    for (const t of TOOLS) byTool[t] = only(store.adminUsage(since, flowsOfTool(t)));
+    const tests = (await checks.listChecks({ limit: 1000 }).catch(() => [])).filter((c) => c.created_at >= since);
+    const testDays = {};
+    for (const c of tests) { const d = localDay(c.created_at); testDays[d] = (testDays[d] || 0) + 1; }
+    byTool.assessment.fullScreenTests = { started: tests.length, finished: tests.filter((c) => c.status === "finished").length, byDay: testDays };
+    return { byTool, toolOfSession };
+  }
+
   async function adminOverview() {
     const days = 30;
     const site = await settings.site().catch(() => ({ mainFlow: "referral", voice: { elevenlabs: false } }));
     const since = new Date(Date.now() - days * 864e5).toISOString();
     const usage = store.adminUsage(since);
     const ai = aiEnabled(env);
+    const tools = await toolUsage(since);
     const perCall = Number(env.V360_COST_PER_AI_CALL_USD);
     const tts = ttsInfo(env, site.voice.elevenlabs).provider;
     // The natural voice's price: set directly, or worked out from the plan.
@@ -566,6 +591,9 @@ export async function createApp(opts = {}) {
           mainFlow: site.mainFlow,
           signInRequired: !adminOpen,
           usage,
+          // The same numbers for each tool alone: Resource Assistant and
+          // Vision Assessment (question version and full-screen test).
+          byTool: tools.byTool,
           feedback: await feedback.stats(days).catch(() => null),
           costs: {
             ai: { ...aiCosts(withAiSetting(env, site.ai && site.ai.mode), usage, perCall), switchMode: site.ai ? site.ai.mode : null, envMode: env.V360_AI_UNDERSTANDING || "off", keySet: aiCredentialSet(env) },
@@ -577,7 +605,7 @@ export async function createApp(opts = {}) {
             },
             email: { transport: ctx.actions.transportName(), estimateUsd: ctx.actions.transportName() === "outbox" ? 0 : null },
           },
-          emails: store.adminEmails(since).map((e) => ({ ...e, to: maskEmail(e.to) })),
+          emails: store.adminEmails(since).map((e) => ({ ...e, to: maskEmail(e.to), tool: tools.toolOfSession(e.session_id) })),
           screenChecks: await screenCheckMonth(site).catch(() => null),
           settings: {
             corpusVersion: corpus.version, organizations: corpus.organizations.length, policyVersion: POLICY_VERSION,
@@ -642,11 +670,13 @@ export async function createApp(opts = {}) {
     // Each conversation's person: the name they gave the assistant, or the
     // name typed into a form-style workflow.
     const formNames = store.namesFromAnswers ? store.namesFromAnswers() : new Map();
-    const all = store.listSessions().map((s) => ({ ...s, name: s.name || formNames.get(s.id) || null, flow_title: s.flow_title || (flowMeta(corpus, s.flow_id) || {}).title || s.flow_id, openReviews: open.get(s.id) || 0, flowLive: flowRunnable(s.flow_id) }));
+    const all = store.listSessions().map((s) => ({ ...s, name: s.name || formNames.get(s.id) || null, flow_title: s.flow_title || (flowMeta(corpus, s.flow_id) || {}).title || s.flow_id, tool: toolOfFlow(s.flow_id), openReviews: open.get(s.id) || 0, flowLive: flowRunnable(s.flow_id) }));
     // Every workflow that has conversations, including deleted ones (by the title they had).
-    const flowsSeen = new Map([...corpus.flows.values()].map((F) => [F.id, { id: F.id, title: F.title, live: true }]));
-    for (const s of all) if (!flowsSeen.has(s.flow_id)) flowsSeen.set(s.flow_id, { id: s.flow_id, title: s.flow_title || s.flow_id, live: false });
-    const rows = all.filter((s) =>
+    const flowsSeen = new Map([...corpus.flows.values()].map((F) => [F.id, { id: F.id, title: F.title, live: true, tool: toolOfFlow(F.id) }]));
+    for (const s of all) if (!flowsSeen.has(s.flow_id)) flowsSeen.set(s.flow_id, { id: s.flow_id, title: s.flow_title || s.flow_id, live: false, tool: null });
+    const tool = TOOLS.includes(f.tool) ? f.tool : null;
+    // Every filter but the tool, so each tool's count can be shown beside the toggle.
+    const others = all.filter((s) =>
       (!f.flow || f.flow === "all" || s.flow_id === f.flow) &&
       (!f.status || f.status === "all" || s.staff_status === f.status) &&
       (!f.stage || f.stage === "all" || (f.stage === "ended" ? s.status === "ended" || s.phase === "closed" : s.phase === f.stage)) &&
@@ -654,9 +684,11 @@ export async function createApp(opts = {}) {
       (!f.from || localDay(s.created_at) >= f.from) &&
       (!f.to || localDay(s.created_at) <= f.to) &&
       (!f.q || s.id.startsWith(String(f.q).trim().toLowerCase()) || (s.name && s.name.toLowerCase().includes(String(f.q).trim().toLowerCase()))));
+    const rows = tool ? others.filter((s) => s.tool === tool) : others;
+    const toolCounts = { all: others.length, assistant: others.filter((s) => s.tool === "assistant").length, assessment: others.filter((s) => s.tool === "assessment").length };
     const limit = Math.min(200, Math.max(1, Number(f.limit) || 50)), offset = Math.max(0, Number(f.offset) || 0);
     const page = rows.slice(offset, offset + limit).map((s) => ({ ...s, actions: store.actionsForSession(s.id).map((a) => ({ type: a.type, status: a.status })) }));
-    return { sessions: page, total: rows.length, totalAll: all.length, offset, limit, flows: [...flowsSeen.values()] };
+    return { sessions: page, total: rows.length, totalAll: all.length, toolCounts, offset, limit, flows: [...flowsSeen.values()] };
   }
 
   function turnResponse(session, turn) {
