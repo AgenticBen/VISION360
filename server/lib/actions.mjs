@@ -13,6 +13,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { ROOT_DIR } from "./corpus.mjs";
 import { TEST_FORM_ID } from "./form-recipes.mjs";
+import { emailMode, staffEmails, replyToAddress } from "./email-settings.mjs";
 
 const MAX_ATTEMPTS = 5;
 
@@ -57,8 +58,10 @@ export function createActions(ctx) {
   }
 
   // Demo destinations are controlled. With a real provider, only addresses on
-  // V360_EMAIL_ALLOWLIST (exact addresses or @domain entries) are allowed.
+  // V360_EMAIL_ALLOWLIST (exact addresses or @domain entries) are allowed,
+  // unless V360_EMAIL_MODE=live (the person's own confirmed address).
   function recipientAllowed(address) {
+    if (emailMode(env) === "live") return { ok: true };
     const list = String(env.V360_EMAIL_ALLOWLIST || "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
     const a = address.toLowerCase();
     if (transport.name === "outbox" && !list.length) return { ok: true };
@@ -82,12 +85,20 @@ export function createActions(ctx) {
     const rec = store.currentRecommendation(action.session_id);
     const problems = [];
     if (!session) problems.push("session missing");
-    if (!auth) problems.push("no authorisation");
-    if (auth && auth.payload_hash !== payload.hash) problems.push("payload differs from what was authorised");
-    const destProblem = auth ? destinationProblem(action.type, auth, payload) : null;
-    if (destProblem) problems.push(destProblem);
-    if (session && session.revision !== action.revision) problems.push("answers changed after authorisation");
-    if (!rec || rec.id !== payload.recommendationId) problems.push("recommendation is no longer current");
+    if (action.type === "email_staff") {
+      // Staff alerts aren't sent for the person, so there's no consent to
+      // re-check; they only ever go to the configured staff inboxes.
+      const staff = staffEmails(env).map((e) => e.toLowerCase());
+      const to = [].concat(payload.to || []);
+      if (!to.length || to.some((e) => !staff.includes(String(e).toLowerCase()))) problems.push("staff inboxes changed");
+    } else {
+      if (!auth) problems.push("no authorisation");
+      if (auth && auth.payload_hash !== payload.hash) problems.push("payload differs from what was authorised");
+      const destProblem = auth ? destinationProblem(action.type, auth, payload) : null;
+      if (destProblem) problems.push(destProblem);
+      if (session && session.revision !== action.revision) problems.push("answers changed after authorisation");
+      if (!rec || rec.id !== payload.recommendationId) problems.push("recommendation is no longer current");
+    }
     if (problems.length) {
       store.updateAction(action.id, { status: "cancelled", error: problems.join("; "), lease_until: null });
       store.audit("worker", action.session_id, "action_cancelled", { actionId: action.id, problems });
@@ -95,7 +106,11 @@ export function createActions(ctx) {
     }
     if (action.type === "org_form_submit") return runForm(action, payload);
     try {
-      const receipt = await transport.send({ to: payload.to, cc: payload.cc || null, replyTo: payload.replyTo || null, subject: payload.subject, text: payload.text, html: payload.html, idempotencyKey: action.idempotency_key, actionId: action.id });
+      // The person's plan email: replies go to staff, and staff get a blind copy.
+      const plan = action.type === "email_plan";
+      const bcc = plan ? staffEmails(env) : [];
+      const replyTo = payload.replyTo || (plan ? replyToAddress(env) : null);
+      const receipt = await transport.send({ to: payload.to, cc: payload.cc || null, bcc: bcc.length ? bcc : null, replyTo, subject: payload.subject, text: payload.text, html: payload.html, idempotencyKey: action.idempotency_key, actionId: action.id });
       const status = transport.name === "outbox" ? "mock_written" : "provider_accepted";
       store.updateAction(action.id, { status, provider: transport.name, provider_receipt: receipt, error: null, lease_until: null });
       store.audit("worker", action.session_id, "action_" + status, { actionId: action.id, provider: transport.name });
@@ -105,7 +120,9 @@ export function createActions(ctx) {
       const msg = redact(String(e && e.message || e));
       if (attempts >= MAX_ATTEMPTS || e.permanent) {
         store.updateAction(action.id, { status: "failed", error: msg, lease_until: null, provider: transport.name });
-        store.createStaffReview(action.session_id, action.type === "org_referral_email"
+        store.createStaffReview(action.session_id, action.type === "email_staff"
+          ? "Automatic: the staff alert email failed to send — " + msg.slice(0, 120) + ". Please check this conversation."
+          : action.type === "org_referral_email"
           ? `Automatic: couldn't reach ${payload.orgName || "an organization"} by email — ` + msg.slice(0, 120) + ". Please contact them for the person."
           : "Automatic: email plan failed to send — " + msg.slice(0, 120), null, false);
         store.audit("worker", action.session_id, "action_failed", { actionId: action.id });
@@ -205,7 +222,7 @@ export function createActions(ctx) {
     try { return JSON.parse(store.getAction(a.id).payload_json).orgName || "the organization"; } catch { return "the organization"; }
   }
 
-  return { transportName, recipientAllowed, runOnce, drain, runForm, retry, recordDelivery, outreachLive: () => outreachLive(env), outreachTestInbox: () => outreachTestInbox(env) };
+  return { transportName, recipientAllowed, emailMode: () => emailMode(env), staffAlerts: () => staffEmails(env).length > 0, runOnce, drain, runForm, retry, recordDelivery, outreachLive: () => outreachLive(env), outreachTestInbox: () => outreachTestInbox(env) };
 }
 
 function redact(s) {
@@ -217,14 +234,14 @@ function pickTransport(env) {
   if (wantResend) {
     return {
       name: "resend",
-      async send({ to, cc, replyTo, subject, text, html, idempotencyKey }) {
+      async send({ to, cc, bcc, replyTo, subject, text, html, idempotencyKey }) {
         if (!env.RESEND_API_KEY || !env.V360_EMAIL_FROM) {
           const e = new Error("Email provider is not configured (RESEND_API_KEY / V360_EMAIL_FROM)"); e.permanent = true; throw e;
         }
         const res = await fetch("https://api.resend.com/emails", {
           method: "POST",
           headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, "Content-Type": "application/json", "Idempotency-Key": idempotencyKey.slice(0, 64) },
-          body: JSON.stringify({ from: env.V360_EMAIL_FROM, to: [to], ...(cc ? { cc: [cc] } : {}), ...(replyTo ? { reply_to: replyTo } : {}), subject, text, html }),
+          body: JSON.stringify({ from: env.V360_EMAIL_FROM, to: [].concat(to), ...(cc ? { cc: [cc] } : {}), ...(bcc && bcc.length ? { bcc } : {}), ...(replyTo ? { reply_to: replyTo } : {}), subject, text, html }),
           signal: AbortSignal.timeout(15000),
         });
         const body = await res.json().catch(() => ({}));
@@ -240,12 +257,12 @@ function pickTransport(env) {
   const dir = env.V360_OUTBOX_DIR || path.join(ROOT_DIR, ".data", "outbox");
   return {
     name: "outbox",
-    async send({ to, cc, replyTo, subject, text, html, actionId }) {
+    async send({ to, cc, bcc, replyTo, subject, text, html, actionId }) {
       mkdirSync(dir, { recursive: true });
       const file = path.join(dir, `${actionId}.eml`);
       const boundary = "v360-" + actionId;
       const eml = [
-        `To: ${to}`, ...(cc ? [`Cc: ${cc}`] : []), ...(replyTo ? [`Reply-To: ${replyTo}`] : []), `From: Vision 360 CONNECT demo <demo@localhost>`, `Subject: ${subject}`, "MIME-Version: 1.0",
+        `To: ${[].concat(to).join(", ")}`, ...(cc ? [`Cc: ${cc}`] : []), ...(bcc && bcc.length ? [`Bcc: ${bcc.join(", ")}`] : []), ...(replyTo ? [`Reply-To: ${replyTo}`] : []), `From: Vision 360 CONNECT demo <demo@localhost>`, `Subject: ${subject}`, "MIME-Version: 1.0",
         `X-V360-Notice: LOCAL TEST OUTBOX - NOT SENT`,
         `Content-Type: multipart/alternative; boundary="${boundary}"`, "",
         `--${boundary}`, "Content-Type: text/plain; charset=utf-8", "", text, "",

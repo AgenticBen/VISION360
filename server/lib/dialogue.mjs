@@ -1168,6 +1168,11 @@ export function createDialogue(ctx) {
   }
 
   // ---------------------------------------------------------------- email
+  // Real email for everyone (V360_EMAIL_MODE=live) drops the "demo" warnings.
+  function liveEmail() {
+    return !!(ctx.actions && ctx.actions.emailMode && ctx.actions.emailMode() === "live");
+  }
+
   function beginEmail(session) {
     const results = currentResults(session);
     if (!results) {
@@ -1176,7 +1181,7 @@ export function createDialogue(ctx) {
     }
     session.state.phase = "email_address";
     session.state.email = { step: "address" };
-    return reply(session, ["Sure. What's your email address? You can say it out loud, like \"sam at example dot com,\" or type it in the box below. Since this is a demo, please use a test address."], { expect: "email" });
+    return reply(session, [`Sure. What's your email address? You can say it out loud, like "sam at example dot com," or type it in the box below.${liveEmail() ? "" : " Since this is a demo, please use a test address."}`], { expect: "email" });
   }
 
   function leaveEmail(session, lead) {
@@ -1267,7 +1272,7 @@ export function createDialogue(ctx) {
     const askHow = known
       ? `Should they email you at ${known}, or would you rather they call? If calling, what's the best number?`
       : "What's the best phone number or email for them to reach you? Or say no contact if you'd just like them to see your notes.";
-    return reply(session, [lead, askHow, "Since this is a demo, please use made-up details."], { expect: "contact" });
+    return reply(session, [lead, askHow, ...(liveEmail() ? [] : ["Since this is a demo, please use made-up details."])], { expect: "contact" });
   }
 
   function handleStaff(session, text) {
@@ -1303,7 +1308,7 @@ export function createDialogue(ctx) {
       const resume = st.staff.resumePhase;
       st.staff = { requested: true };
       st.phase = resume;
-      const doneText = [`Done — I've passed your answers${isForm(session) ? "" : " and suggestions"} to the Lions Services team.`, c.method === "none" ? "" : "Since this is a demo, nobody will actually contact you."];
+      const doneText = [`Done — I've passed your answers${isForm(session) ? "" : " and suggestions"} to the Lions Services team.`, c.method === "none" ? "" : liveEmail() && ctx.actions.staffAlerts() ? "Someone from Lions Services will get in touch with you." : "Since this is a demo, nobody will actually contact you."];
       if (resume === "results") { st.wrapStep = "anything"; return reply(session, [...doneText, anythingElse()], { expect: "results" }); }
       return resumeAfterAside(session, doneText);
     }

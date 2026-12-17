@@ -5,6 +5,7 @@ import { loadCorpus } from "./corpus.mjs";
 import { openStore } from "./store.mjs";
 import { createDialogue, POLICY_VERSION } from "./dialogue.mjs";
 import { createSqliteSessionRepo } from "./session-repo.mjs";
+import { staffEmails, wantsStaffAlert, buildStaffAlert } from "./email-settings.mjs";
 import { createTurnService } from "./turn-service.mjs";
 import { createActions } from "./actions.mjs";
 import {
@@ -145,7 +146,15 @@ export async function createApp(opts = {}) {
   // the turn service runs the conversation itself, independent of HTTP.
   // With Supabase configured, conversations are kept there and each server
   // copy works from its SQLite cache (see supabase-sessions.mjs).
-  const sqliteRepo = createSqliteSessionRepo(store);
+  // A person's request for staff contact also emails staff (V360_STAFF_EMAILS).
+  const sqliteRepo = createSqliteSessionRepo(store, {
+    staffAlert(session, review) {
+      const to = staffEmails(env);
+      if (!to.length || !wantsStaffAlert(review.reason, review.callbackOk)) return null;
+      const mail = buildStaffAlert(env, { sessionId: session.id, reviewId: review.id, reason: review.reason, contact: review.contact, flow: session.flow_title || session.flow_id || null });
+      return { sessionId: session.id, type: "email_staff", status: "queued", idempotencyKey: "staff-alert:" + review.id, authorizationId: null, revision: session.revision, payload: { to, subject: mail.subject, text: mail.text, html: mail.html, hash: mail.hash, reviewId: review.id } };
+    },
+  });
   const durable = opts.durable !== undefined ? opts.durable
     : opts.sessionRemote ? createDurableSessions({ store, sqliteRepo, remote: opts.sessionRemote })
     : supabaseConfigured(env) ? createDurableSessions({ store, sqliteRepo, remote: createSupabaseSessions(env, opts.supabaseFetch) }) : null;
