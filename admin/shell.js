@@ -177,7 +177,31 @@
         var n = j.needs_review || 0;
         setBadge("/admin/screen-checks/", n);
         document.title = (n ? "(" + (n > 99 ? "99+" : n) + ") " : "") + baseTitle;
+        reviewNotice(n);
       }).catch(function () {});
+    }
+    // A notice at the top of every other admin page while requests wait for
+    // review. Dismissing it hides it until a new request comes in.
+    var NOTICE_KEY = "v360-review-notice-dismissed";
+    function reviewNotice(n) {
+      var main = document.querySelector(".admin-main");
+      var box = document.getElementById("review-notice");
+      var onRequests = activeHref() === "/admin/screen-checks/";
+      var dismissed = 0; try { dismissed = Number(sessionStorage.getItem(NOTICE_KEY)) || 0; } catch (e) {}
+      if (n < dismissed) { try { sessionStorage.setItem(NOTICE_KEY, String(n)); } catch (e) {} dismissed = n; }
+      if (!n || onRequests || !main || n <= dismissed) { if (box) box.remove(); return; }
+      var words = n === 1 ? "1 request needs review" : n + " requests need review";
+      if (box) { box.querySelector("strong").textContent = words; return; }
+      box = el("div", { class: "review-notice", id: "review-notice", role: "status" }, [
+        el("span", { class: "rb-icon", "aria-hidden": "true", text: "!" }),
+        el("strong", { text: words }),
+        el("a", { class: "btn primary sm", href: "/admin/screen-checks/?show=needs_review", text: "Review now" }),
+        el("button", { type: "button", class: "rn-close", "aria-label": "Hide this notice until a new request comes in", text: "×", onclick: function () {
+          try { sessionStorage.setItem(NOTICE_KEY, String(n)); } catch (e) {}
+          box.remove();
+        } })
+      ]);
+      main.insertBefore(box, main.firstChild);
     }
     checkBadge();
     setInterval(checkBadge, 60000);
