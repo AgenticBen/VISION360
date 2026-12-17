@@ -9,15 +9,23 @@
     ["/assessment/", "Vision Assessment"],
     ["/demo/", "Resource Assistant"]
   ];
+  /* The ☰ menu in three short groups: finding help first, then about the
+     site, then staff sign-in on its own at the bottom. */
   var MENUS = [
-    { id: "more", label: "More", icon: true, items: [
-      ["/", "Home", "What Vision 360 is and how to use it"],
-      ["/directory/", "Org Directory", "Every organization, with search and filters"],
-      ["/admin/", "Admin", "Staff sign-in"],
-      ["/directory/#tab-quiz", "Find services", "Answer a few questions for suggestions"],
-      ["/directory/#tab-pathways", "Pathways", "Common routes through services"],
-      ["/guide.html", "How to use VISION360", "Step-by-step guide to every page"],
-      ["/guide.html#privacy", "About and privacy", "What this demo saves and why"]
+    { id: "more", label: "More", icon: true, sections: [
+      { id: "help", title: "Find help", items: [
+        ["/directory/", "Org Directory", "Every organization, searchable"],
+        ["/directory/#tab-quiz", "Find services", "A few questions, then suggestions"],
+        ["/directory/#tab-pathways", "Pathways", "Common routes through services"]
+      ] },
+      { id: "about", title: "About", items: [
+        ["/", "Home", "What Vision 360 is"],
+        ["/guide.html", "How to use VISION360", "A guide to every page"],
+        ["/guide.html#privacy", "Privacy", "What this site saves and why"]
+      ] },
+      { id: "staff", title: "Staff", staff: true, items: [
+        ["/admin/", "Staff sign-in", ""]
+      ] }
     ] }
   ];
 
@@ -73,13 +81,13 @@
     ] : [
       document.createTextNode(m.label), el("span", { "class": "sm-caret", "aria-hidden": "true", text: "▾" })
     ]);
-    var list = el("ul");
-    m.items.forEach(function (it) {
-      var a = el("a", { href: it[0] }, [document.createTextNode(it[1]), el("span", { "class": "sm-desc", text: it[2] })]);
-      a.addEventListener("click", function () { setTimeout(function () { closeAll(); markCurrent(); }, 0); });
-      list.appendChild(el("li", null, [a]));
+    var panel = el("div", { "class": "sm-panel", id: panelId, hidden: "" }, [m.note ? el("p", { "class": "sm-note", text: m.note }) : null]);
+    m.sections.forEach(function (sec) {
+      var hid = "sm-sec-" + m.id + "-" + sec.id;
+      var list = el("ul", { "aria-labelledby": hid, "data-section": sec.id });
+      sec.items.forEach(function (it) { list.appendChild(el("li", null, [menuLink(it)])); });
+      panel.appendChild(el("div", { "class": "sm-sec" + (sec.staff ? " sm-sec-staff" : "") }, [el("p", { "class": "sm-sec-h", id: hid, text: sec.title }), list]));
     });
-    var panel = el("div", { "class": "sm-panel", id: panelId, hidden: "" }, [m.note ? el("p", { "class": "sm-note", text: m.note }) : null, list]);
     var g = el("div", { "class": "sm-group" }, [toggle, panel]);
     toggle.addEventListener("click", function () {
       var open = toggle.getAttribute("aria-expanded") === "true";
@@ -93,6 +101,11 @@
     inner.appendChild(g);
   });
 
+  function menuLink(it) {
+    var a = el("a", { href: it[0] }, [el("span", { "class": "sm-item", text: it[1] }), it[2] ? el("span", { "class": "sm-desc", text: it[2] }) : null]);
+    a.addEventListener("click", function () { setTimeout(function () { closeAll(); markCurrent(); }, 0); });
+    return a;
+  }
   function closeAll() { groups.forEach(function (x) { x.toggle.setAttribute("aria-expanded", "false"); x.panel.hidden = true; }); }
   function markCurrent() {
     [].forEach.call(nav.querySelectorAll(".sm-panel a"), function (a) {
@@ -127,11 +140,9 @@
   window.V360SiteFeatures = siteFeatures;
   if (!/^\/admin(\/|$)/.test(location.pathname)) siteFeatures().then(function (f) {
     if (!f.screenCheck) return;
-    var ul = nav.querySelector("#sm-panel-more ul");
+    var ul = nav.querySelector('#sm-panel-more ul[data-section="help"]');
     if (!ul || ul.querySelector('a[href="/screen-check/"]')) return;
-    var a = el("a", { href: "/screen-check/" }, [document.createTextNode("Screen settings check"), el("span", { "class": "sm-desc", text: "Find your best text size, colors and pointer" })]);
-    var li = el("li", null, [a]);
-    ul.insertBefore(li, ul.children[2] || null);
+    ul.appendChild(el("li", null, [menuLink(["/screen-check/", "Screen settings check", "Your best text size and colors"])]));
     markCurrent();
   }).catch(function () {});
 })();
