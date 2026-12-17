@@ -53,9 +53,9 @@ export const TOOLS = [
     options: { type: "array", items: { type: "string" }, description: "Answer labels for choice questions" },
     follow_up_of: { type: "object", properties: { question: { type: "string" }, answers: { type: "array", items: { type: "string" } } }, required: ["question", "answers"], description: "Only ask after these answer values of that question" },
   }, ["flow", "section", "type", "prompt_screen"]), annotations: EDIT },
-  { name: "update_question", title: "Change a question", description: "Change a question's wording, spoken wording, help, type or flags in the draft.", inputSchema: S({
+  { name: "update_question", title: "Change a question", description: "Change a question's wording, spoken wording, help, type or flags in the draft. ai_assist false turns AI answer help off for the question; ai_goal is its one-sentence job (empty string = default).", inputSchema: S({
     flow: FLOW, id: str("Question id"),
-    changes: { type: "object", properties: { prompt_screen: { type: "string" }, prompt_voice: { type: "string" }, voice_template: { type: "string" }, recap_label: { type: "string" }, topic_words: { type: "array", items: { type: "string" } }, help: { type: "string" }, type: { type: "string" }, required: { type: "boolean" }, sensitive: { type: "boolean" }, skippable: { type: "boolean" } }, additionalProperties: false },
+    changes: { type: "object", properties: { prompt_screen: { type: "string" }, prompt_voice: { type: "string" }, voice_template: { type: "string" }, recap_label: { type: "string" }, topic_words: { type: "array", items: { type: "string" } }, help: { type: "string" }, type: { type: "string" }, required: { type: "boolean" }, sensitive: { type: "boolean" }, skippable: { type: "boolean" }, ai_assist: { type: "boolean" }, ai_goal: { type: "string" } }, additionalProperties: false },
   }, ["flow", "id", "changes"]), annotations: EDIT },
   { name: "delete_question", title: "Delete a question", description: "Delete a question from the draft. Follow-ups that depended on it become always asked.", inputSchema: S({ flow: FLOW, id: str("Question id") }, ["flow", "id"]), annotations: EDIT },
   { name: "move_question", title: "Move a question", description: "Move a question (with its follow-ups) to a section, after a given question or to the start or end.", inputSchema: S({ flow: FLOW, id: str("Question id"), section: str("Target section id"), after: str("Optional question id to place it after"), position: { type: "string", enum: ["start", "end"] } }, ["flow", "id", "section"]), annotations: EDIT },
@@ -153,7 +153,8 @@ export function createMcp({ flows, requests, corpus, overview, canWrite = () => 
       const x = q(a.id);
       for (const [k, v] of Object.entries(a.changes || {})) {
         if (k === "type" && !["single", "multi", "yes_no", "consent"].includes(v)) x.options = [];
-        x[k] = v;
+        if ((k === "ai_goal" && !String(v).trim()) || (k === "ai_assist" && v === true)) { delete x[k]; continue; }
+        x[k] = k === "ai_goal" ? String(v).trim() : v;
       }
       if ("required" in (a.changes || {})) x.skippable = !x.required;
       return { id: x.id };

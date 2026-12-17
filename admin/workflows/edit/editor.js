@@ -18,6 +18,21 @@
 
   var TYPES = { single: "Choose one", multi: "Choose any", yes_no: "Yes / no", text: "Short text", long_text: "Long text", email: "Email", phone: "Phone", address: "Address", date: "Date", consent: "Consent" };
   var CHOICE = ["single", "multi", "yes_no", "consent"];
+  // AI answer help (Claude Haiku). Keep in step with aiAllowedFor() and
+  // aiGoal() in server/lib/ai-understanding.mjs.
+  var AI_NEVER = ["age_band", "county"];
+  function aiEligible(q) { return (q.type === "single" || q.type === "multi") && AI_NEVER.indexOf(q.id) === -1; }
+  function aiOn(q) { return aiEligible(q) && q.ai_assist !== false; }
+  function aiDefaultGoal(q) {
+    return q.type === "multi"
+      ? "Match what the person said to every choice below that it names. Pick only from these choices, or say unsure."
+      : "Match what the person said to one of the choices below. Pick only from these choices, or say unsure.";
+  }
+  function aiWhyNot(q) {
+    if (AI_NEVER.indexOf(q.id) !== -1) return "Not used here: the rules already read ages and counties, and a wrong guess would change which services are suggested.";
+    if (q.type === "yes_no" || q.type === "consent") return "Not used on yes/no or consent questions: those need the person's own clear answer.";
+    return "Not used on typed answers. (Spoken email addresses are the one exception: Haiku can work them out, and they're always spelled back for a yes.)";
+  }
   // Cards are wide enough to read a whole question; sections have room between them.
   var NODE_W = 300, FOLLOW_DX = 340, ROW_GAP = 32, COL_GAP = 120, TOP = 70, LEFT = 50;
 
@@ -204,6 +219,7 @@
     var flags = el("span", { class: "flags" }, [
       q.required ? el("span", { class: "flag req", text: "Required" }) : null,
       q.sensitive ? el("span", { class: "flag", text: "Sensitive" }) : null,
+      aiOn(q) ? el("span", { class: "flag ai", title: "AI help: " + (q.ai_goal || aiDefaultGoal(q)), text: "AI help" }) : null,
       issues.length ? el("span", { class: "flag errc", title: issues.join("\n"), text: "!" + issues.length }) : null
     ]);
     n.appendChild(el("div", { class: "nh" }, [el("span", { class: "ty", text: TYPES[q.type] || q.type }), el("span", { class: "id", text: q.id }), flags]));
@@ -563,6 +579,25 @@
     } else insp.appendChild(el("p", { class: "hint", text: "Move or delete its " + b.questions.length + " questions to delete this section." }));
   }
 
+  // AI help box: is Haiku allowed here, and its one job on this question.
+  function inspectAi(q) {
+    var box = el("div", { class: "opt ai-box" }, [el("strong", { text: "AI help (Claude Haiku)" })]);
+    if (!aiEligible(q)) {
+      box.appendChild(el("p", { class: "hint", text: aiWhyNot(q) }));
+      insp.appendChild(box);
+      return;
+    }
+    box.appendChild(el("p", { class: "hint", text: "Only when the rules can't tell which choice someone meant. Haiku picks from this question's own choices or says it's unsure. It never changes the wording, the order or what's suggested. Unsure picks are read back for a yes. The site-wide switch is on Admin › Estimated costs." }));
+    var cb = el("input", { type: "checkbox" }); cb.checked = q.ai_assist !== false;
+    cb.addEventListener("change", function () { edit("Change AI help", function () { if (cb.checked) delete q.ai_assist; else q.ai_assist = false; }); });
+    box.appendChild(el("div", { class: "checks" }, [el("label", null, [cb, " Let AI help understand answers to this question"])]));
+    if (q.ai_assist !== false) {
+      box.appendChild(field("Its goal on this question", textIn(q.ai_goal || "", function (v) { edit("Edit AI goal", function () { if (v && v.trim()) q.ai_goal = v.trim(); else delete q.ai_goal; }, { inspector: false }); }, { area: true }),
+        "One plain sentence. Leave empty for the default: “" + aiDefaultGoal(q) + "” It can narrow the job (for example “Only pick a lot or can't do it when they describe needing help every time”), never widen it."));
+    }
+    insp.appendChild(box);
+  }
+
   function inspectQuestion(q) {
     insp.appendChild(el("h2", { text: "Question" }));
     insp.appendChild(el("div", { id: "issues" }));
@@ -598,6 +633,7 @@
       return el("label", null, [cb, " " + label]);
     }
     insp.appendChild(el("div", { class: "checks" }, [flag("required", "Required", function (v) { q.skippable = !v; }), flag("sensitive", "Sensitive"), flag("skippable", "Can skip")]));
+    inspectAi(q);
 
     // When it's asked
     var cond = simpleCond(q);
@@ -823,8 +859,8 @@
       cur.questions.forEach(function (q) {
         if (oldIds.indexOf(q.id) === -1) { rows.push(el("li", { class: "diff-add", text: "Added: " + q.prompt_screen })); return; }
         var o = old.questions.find(function (x) { return x.id === q.id; });
-        var changes = ["prompt_screen", "voice_template", "prompt_voice", "recap_label", "topic_words", "help", "type", "required", "sensitive", "skippable", "ask_if", "options"].filter(function (k) { return JSON.stringify(o[k]) !== JSON.stringify(q[k]); });
-        if (changes.length) rows.push(el("li", null, [el("strong", { text: q.prompt_screen }), " — changed: " + changes.map(function (k) { return { prompt_screen: "wording", voice_template: "spoken wording", prompt_voice: "spoken wording", ask_if: "when it's asked", options: "answers/effects" }[k] || k; }).filter(function (x, i, a) { return a.indexOf(x) === i; }).join(", ")]));
+        var changes = ["prompt_screen", "voice_template", "prompt_voice", "recap_label", "topic_words", "help", "type", "required", "sensitive", "skippable", "ask_if", "options", "ai_assist", "ai_goal"].filter(function (k) { return JSON.stringify(o[k]) !== JSON.stringify(q[k]); });
+        if (changes.length) rows.push(el("li", null, [el("strong", { text: q.prompt_screen }), " — changed: " + changes.map(function (k) { return { prompt_screen: "wording", voice_template: "spoken wording", prompt_voice: "spoken wording", ask_if: "when it's asked", options: "answers/effects", ai_assist: "AI help", ai_goal: "AI goal" }[k] || k; }).filter(function (x, i, a) { return a.indexOf(x) === i; }).join(", ")]));
       });
       old.questions.forEach(function (q) { if (curIds.indexOf(q.id) === -1) rows.push(el("li", { class: "diff-del", text: "Removed: " + q.prompt_screen })); });
       if (JSON.stringify(old.blocks.map(function (b) { return [b.id, b.title, b.questions]; })) !== JSON.stringify(cur.blocks.map(function (b) { return [b.id, b.title, b.questions]; }))) rows.push(el("li", { text: "Sections or question order changed." }));
