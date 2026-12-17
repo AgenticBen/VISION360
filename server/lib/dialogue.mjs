@@ -440,7 +440,8 @@ export function createDialogue(ctx) {
     else session.work.createStaffReview(`Form submitted: ${f.title}`, phone ? { method: "phone", value: phone, ...people } : email ? { method: "email", value: email, ...people } : people, !!(phone || email));
     session.work.audit("caller", "form_submitted", { flow: f.id, revision: session.revision });
     const done = (f.flow.on_complete && f.flow.on_complete.message) || "Thank you — a Lions Services team member will follow up.";
-    const msg = noContact ? "Thank you. I've saved your answers, and since you'd rather not be contacted, nobody from Lions Services will reach out about this." : done;
+    // "Thank you — that's everything." already thanks them once.
+    const msg = (noContact ? "I've saved your answers, and since you'd rather not be contacted, nobody from Lions Services will reach out about this." : done).replace(/^Thank you[.,!—\s-]*/i, "").replace(/^./, (c) => c.toUpperCase());
     const other = otherToOffer(session);
     if (other) {
       // The form is saved and sent; one last question before the goodbye.
@@ -543,11 +544,33 @@ export function createDialogue(ctx) {
     }
     const question = q(corpus, target.questionId);
     const interp = target.interpretation;
-    if (interp.kind === "answer" || interp.kind === "unknown" || interp.kind === "declined") {
-      setAnswer(session, target.questionId, interp.kind, interp.value ?? null, "correction", interp.detail || null);
-      session.work.answerEvent(target.questionId, "corrected", interp.value ?? null, interp.kind, session.revision);
-      const now = answersOf(session).find((a) => a.questionId === target.questionId);
-      return { applied: true, questionId: target.questionId, ack: `Okay, I've changed that — ${now ? lineFor(session, now) : "noted"}.` };
+    const settled = (i) => i.kind === "answer" || i.kind === "unknown" || i.kind === "declined";
+    if (settled(interp)) {
+      const apply = (qid, it) => {
+        const qq = q(corpus, qid);
+        // "She also needs help with reading": add to a pick-several answer
+        // instead of replacing what was there.
+        const before = answersOf(session).find((a) => a.questionId === qid);
+        let value = it.value ?? null;
+        if (qq.type === "multi" && it.kind === "answer" && before && before.kind === "answer" && /\b(also|too|as well|add|plus)\b/i.test(text)) {
+          value = [...new Set([...[].concat(before.value || []), ...[].concat(value || [])])];
+        }
+        setAnswer(session, qid, it.kind, value, "correction", it.detail || null);
+        session.work.answerEvent(qid, "corrected", value, it.kind, session.revision);
+        const now = answersOf(session).find((a) => a.questionId === qid);
+        return now ? lineFor(session, now) : "noted";
+      };
+      const lines = [apply(target.questionId, interp)];
+      // "She doesn't have hearing loss, and she also needs help reading her
+      // mail": a second change that names its own topic is made too, not dropped.
+      const done = [target.questionId];
+      for (let i = 0; i < 2; i++) {
+        const more = findCorrectionTarget(text, corpus.assessment, askable.filter((id) => !done.includes(id)), { geography: corpus.geography });
+        if (!more || more.ambiguousTargets || more.strength !== 3 || !settled(more.interpretation)) break;
+        done.push(more.questionId);
+        lines.push(apply(more.questionId, more.interpretation));
+      }
+      return { applied: true, questionId: target.questionId, ack: `Okay, I've changed that — ${lines.join("; ")}.` };
     }
     // We know which question, not the new value: ask it again.
     session.state.pending = { type: "reask_for_correction", questionId: target.questionId, resumePhase: session.state.phase };

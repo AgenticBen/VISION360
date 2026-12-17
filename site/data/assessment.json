@@ -105,7 +105,9 @@
             "me",
             "for me",
             "i am",
-            "myself"
+            "myself",
+            "i'm the one",
+            "i am the one"
           ],
           "effects": [
             {
@@ -248,7 +250,7 @@
               "target": "org",
               "id": "disability-rights-and-resources",
               "weight": 25,
-              "because": "You said Mecklenburg County, which is inside this centre's published service area.",
+              "because": "You said Mecklenburg County, which is inside this center's published service area.",
               "evidence": {
                 "org_id": "disability-rights-and-resources",
                 "branch_condition": "Person lives outside Mecklenburg, Gaston, Union or Cabarrus county"
@@ -361,7 +363,7 @@
               "target": "org",
               "id": "disability-rights-and-resources",
               "weight": -20,
-              "because": "You said somewhere else in North Carolina, outside this centre's published service area.",
+              "because": "You said somewhere else in North Carolina, outside this center's published service area.",
               "evidence": {
                 "org_id": "disability-rights-and-resources",
                 "branch_condition": "Person lives outside Mecklenburg, Gaston, Union or Cabarrus county"
@@ -478,7 +480,14 @@
         "goals",
         "difference",
         "want help with",
-        "what matters"
+        "what matters",
+        "help wanted",
+        "also needs help",
+        "also need help",
+        "also wants help",
+        "also want help",
+        "also help with",
+        "also would like help"
       ],
       "help": "There is no wrong answer, and you can change your mind later.",
       "sensitive": false,
@@ -866,7 +875,15 @@
             "my bills",
             "letters",
             "audio books",
-            "library"
+            "library",
+            "mail",
+            "reading her mail",
+            "reading his mail",
+            "read her mail",
+            "read his mail",
+            "read the mail",
+            "reading the mail",
+            "read mail"
           ],
           "effects": [
             {
@@ -1573,7 +1590,7 @@
               "target": "org",
               "id": "nc-dsdhh-charlotte-regional-center",
               "weight": 30,
-              "because": "You said there is hearing loss as well. This regional centre covers communication access and equipment.",
+              "because": "You said there is hearing loss as well. This regional center covers communication access and equipment.",
               "evidence": {
                 "org_id": "nc-dsb-deaf-blind-services",
                 "branch_condition": "Person's primary need is deaf or hard-of-hearing services rather than vision"
@@ -1718,7 +1735,7 @@
               "target": "org",
               "id": "cw-williams-community-health-center",
               "weight": 30,
-              "because": "You said there is no eye doctor. This health centre works on a sliding fee scale and can be a starting point.",
+              "because": "You said there is no eye doctor. This health center works on a sliding fee scale and can be a starting point.",
               "evidence": {
                 "org_id": "cats-special-transportation-service",
                 "branch_condition": "The person has no eye doctor and no current eye report to give the signing professional"
@@ -2549,7 +2566,7 @@
               "target": "org",
               "id": "va-salisbury-medical-center",
               "weight": 20,
-              "because": "You said the person served in the military. This is the regional VA medical centre for the Charlotte area.",
+              "because": "You said the person served in the military. This is the regional VA medical center for the Charlotte area.",
               "evidence": {
                 "org_id": "disabled-american-veterans",
                 "branch_condition": "The DAV van does not serve the person's county or the person is not ambulatory"
@@ -3228,7 +3245,7 @@
               "target": "org",
               "id": "cw-williams-community-health-center",
               "weight": 20,
-              "because": "You said transport is often a problem. This health centre runs its own patient transport.",
+              "because": "You said transport is often a problem. This health center runs its own patient transport.",
               "evidence": {
                 "org_id": "cw-williams-community-health-center",
                 "branch_condition": "The person cannot get to the clinic"
@@ -3759,7 +3776,15 @@
           "aliases": [
             "nothing",
             "no devices",
-            "no computer or phone"
+            "no computer or phone",
+            "none",
+            "no",
+            "none of those",
+            "neither of those",
+            "don't have any",
+            "doesn't have any",
+            "do not have any",
+            "no device"
           ],
           "effects": [
             {
