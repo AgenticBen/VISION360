@@ -25,8 +25,33 @@
       .finally(function () { $("pw-save").disabled = false; });
   });
 
+  // Email routing: staff inboxes and the reply address.
+  function showEmail(e) {
+    if (!e) return;
+    var from = { admin: "saved here", vercel: "from Vercel", none: "not set" };
+    $("email-staff-now").textContent = "In use: " + (e.staff.length ? e.staff.join(", ") : "nobody") + " (" + from[e.source.staff] + ").";
+    $("email-reply-now").textContent = "In use: " + (e.replyTo || "none") + " (" + from[e.source.replyTo] + ").";
+    $("email-staff").value = e.source.staff === "admin" ? e.staff.join("\n") : "";
+    $("email-reply").value = e.source.replyTo === "admin" ? e.replyTo : "";
+    $("email-transport").textContent = e.transport === "outbox"
+      ? "Real email is off: messages go to a test outbox until RESEND_API_KEY and V360_EMAIL_FROM are set in Vercel and the site is redeployed."
+      : e.mode === "live" ? "Real email is on for everyone." : "Real email is on, for the test inboxes in V360_EMAIL_ALLOWLIST only.";
+    if (!e.canSave) { $("email-save").disabled = true; $("email-msg").textContent = "Saving here needs Supabase; use the Vercel settings instead."; }
+  }
+  $("email-form").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    var msg = $("email-msg");
+    msg.className = "hint"; msg.textContent = "";
+    $("email-save").disabled = true;
+    A.api("PUT", "/api/admin/settings", { email: { staff: $("email-staff").value, replyTo: $("email-reply").value } })
+      .then(function (r) { showEmail(r.email); msg.className = "ok-text"; msg.textContent = "✓ Saved."; })
+      .catch(function (err) { msg.className = "danger-text"; msg.textContent = "⚠ " + err.message; })
+      .finally(function () { $("email-save").disabled = false; });
+  });
+
   // Which Vision Assessment is live is chosen on the Workflows page.
   A.api("GET", "/api/admin/settings").then(function (r) {
+    showEmail(r.email);
     $("assessment-live").textContent = r.live && r.live.assessment.live === "live-test"
       ? "Live now: the full-screen test."
       : "Live now: the question-and-answer version.";

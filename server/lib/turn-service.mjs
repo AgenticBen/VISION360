@@ -97,8 +97,11 @@ export function createTurnService({ corpus, store, repo, dialogue, actions, env,
       ? await outreach.forTurn().catch(() => ({ enabled: false }))
       : { enabled: false };
     const reply = dialogue.handle(s, input);
+    // A request for staff contact queues a staff alert email on save, so the
+    // worker has to run for it too, not only for the person's own email.
+    const staffAlert = s.work.ops.some((o) => o.name === "createStaffReview");
     await repo.save(s);
-    if (!reply.actionId) return { reply, session: s };
+    if (!reply.actionId && !staffAlert) return { reply, session: s };
     if (env.V360_SERVERLESS) {
       // The emails were handled before replying, so show their real status.
       await runWorker(true);

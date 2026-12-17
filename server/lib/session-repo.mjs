@@ -87,7 +87,7 @@ export function createSessionWork({ sessionId, answers, recommendations, actions
     cancelStaleActions(revision) {
       let n = 0;
       for (const a of st.actions) {
-        if (a.revision < revision && CANCELLABLE.includes(a.status)) {
+        if (a.revision < revision && a.type !== "email_staff" && CANCELLABLE.includes(a.status)) {
           a.status = "cancelled";
           a.error = "Answers changed after this was authorised";
           n++;
@@ -166,7 +166,10 @@ function applyOp(store, sessionId, { name, args }) {
 }
 
 // SQLite implementation. A hosted database implements the same two methods.
-export function createSqliteSessionRepo(store) {
+// opts.staffAlert(session, review) returns a staff alert action to queue with
+// a new staff review, or null (see email-settings.mjs). It's queued in the
+// same transaction as the review, so a saved request always has its alert.
+export function createSqliteSessionRepo(store, opts = {}) {
   return {
     async load(sessionId) {
       const s = store.getSession(sessionId);
@@ -186,7 +189,14 @@ export function createSqliteSessionRepo(store) {
       const work = s.work;
       store.tx(() => {
         if (!store.saveSessionGuarded(s, work.expectedVersion)) throw new SessionConflict();
-        for (const change of work.ops) applyOp(store, s.id, change);
+        for (const change of work.ops) {
+          applyOp(store, s.id, change);
+          if (change.name === "createStaffReview" && opts.staffAlert) {
+            const [reason, contact, callbackOk, reviewId] = change.args;
+            const alert = opts.staffAlert(s, { id: reviewId, reason, contact, callbackOk });
+            if (alert) store.enqueueAction(alert);
+          }
+        }
       });
       work.ops.length = 0;
       work.expectedVersion += 1;
