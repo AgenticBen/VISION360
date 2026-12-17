@@ -56,6 +56,9 @@ export function checkFlow(flow, { organizations = [], routing = true } = {}) {
     if (!optStr(q.voice_template, 600)) err(w, `"${q.id}" spoken wording template is too long.`);
     if (q.voice_template && /\{(?!S\}|Sc\}|pos\}|obj\}|Do\}|do\}|Be\}|be\}|Have\}|have\}|s\}|re\})[^}]*\}/.test(q.voice_template)) warn(w, `"${q.id}" spoken wording has a placeholder the assistant doesn't know.`);
     if (!optStr(q.help, 1500)) err(w, `"${q.id}" help text is too long.`);
+    // AI answer help (Claude Haiku): an on/off flag and a short goal.
+    if (q.ai_assist !== undefined && typeof q.ai_assist !== "boolean") err(w, `"${q.id}" AI help must be on or off.`);
+    if (!optStr(q.ai_goal, 300)) err(w, `"${q.id}" AI goal is too long (300 characters at most).`);
     // The assistant reads these from the data (recap, corrections), so a
     // question the assistant asks must carry them.
     if (routing) {

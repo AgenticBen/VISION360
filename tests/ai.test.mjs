@@ -321,3 +321,34 @@ test("admin switch: Off / Shadow / On on Estimated costs wins over the Vercel se
   assert.equal(h.json.aiUnderstanding.on, false);
   assert.ok(!JSON.stringify(o.json).includes('"k"'), "key never exposed");
 });
+
+test("AI goal: each question's one job goes in the prompt (its own goal, or the plain default)", async () => {
+  const { interpretWithAI, aiGoal } = await import("../server/lib/ai-understanding.mjs");
+  const bodies = [];
+  const fetchImpl = fakeClaude((b) => { bodies.push(JSON.parse(b.messages[0].content)); return { kind: "unclear", value: [], candidates: [], confidence: "low" }; });
+  const env = { ANTHROPIC_API_KEY: "k" };
+  const q = { id: "reading_print", type: "single", prompt_screen: "How hard is it to read print?", options: [{ value: "none", label_screen: "No difficulty" }, { value: "a_lot", label_screen: "A lot" }] };
+  await interpretWithAI(env, fetchImpl, { question: q, utterance: "hmm" });
+  assert.match(bodies[0].goal, /one of the choices below/);
+  await interpretWithAI(env, fetchImpl, { question: { ...q, ai_goal: "Only pick a lot when they need help every time." }, utterance: "hmm" });
+  assert.equal(bodies[1].goal, "Only pick a lot when they need help every time.");
+  assert.match(aiGoal({ type: "multi" }), /every choice/);
+});
+
+test("AI help flags in a workflow are checked: on/off only, goal at most 300 characters", async () => {
+  const { checkFlow } = await import("../server/lib/flow-check.mjs");
+  const { readFileSync } = await import("node:fs");
+  const flow = JSON.parse(readFileSync(new URL("../site/data/flows/vision-assessment.json", import.meta.url)));
+  const ok = structuredClone(flow);
+  ok.questions[1].ai_goal = "Match the answer to one of the four levels.";
+  ok.questions[1].ai_assist = false;
+  const bad = structuredClone(flow);
+  bad.questions[1].ai_assist = "yes";
+  bad.questions[1].ai_goal = "x".repeat(301);
+  const orgs = JSON.parse(readFileSync(new URL("../site/data/organizations.json", import.meta.url)));
+  const good = checkFlow(ok, { organizations: orgs, routing: false });
+  const r = checkFlow(bad, { organizations: orgs, routing: false });
+  assert.ok(!good.errors.some((e) => /AI/.test(e.message || e)), "valid AI fields pass");
+  assert.ok(r.errors.some((e) => /AI help must be on or off/.test(e.message || e)));
+  assert.ok(r.errors.some((e) => /AI goal is too long/.test(e.message || e)));
+});
