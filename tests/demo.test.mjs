@@ -573,3 +573,31 @@ test("live email mode: any confirmed address is allowed and the demo warnings go
   assert.match(r.turn.text, /Someone from Lions Services will get in touch with you/);
   assert.doesNotMatch(r.turn.text, /demo/i);
 });
+
+test("staff and reply addresses saved in the admin override Vercel and reach the plan email", async () => {
+  const dir = (process.env.TMPDIR || "/tmp") + "/v360-outbox-route-" + process.pid;
+  const app = await makeApp({ V360_OUTBOX_DIR: dir, V360_STAFF_EMAILS: "vercel@lions.test", V360_EMAIL_REPLY_TO: "vercel-reply@lions.test" });
+  let r = await call(app, "GET", "/api/admin/settings");
+  assert.deepEqual(r.json.email.staff, ["vercel@lions.test"]);
+  assert.equal(r.json.email.source.staff, "vercel");
+  r = await call(app, "PUT", "/api/admin/settings", { email: { staff: "not an email" } });
+  assert.equal(r.status, 400);
+  r = await call(app, "PUT", "/api/admin/settings", { email: { staff: "a@lions.test\nb@lions.test", replyTo: "desk@lions.test" } });
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  assert.deepEqual(r.json.email.staff, ["a@lions.test", "b@lions.test"]);
+  assert.equal(r.json.email.source.replyTo, "admin");
+  const { say } = await toResults(app, PERSONAS.A_low_vision_phone);
+  await say("email me the plan");
+  await say("sam@example.com");
+  await say("yes");
+  const done = await say("yes");
+  await app.ctx.actions.drain(5);
+  const a = app.store.actionsForSession(done.state.sessionId).find((x) => x.type === "email_plan");
+  const eml = readFileSync(`${dir}/${a.id}.eml`, "utf8");
+  assert.match(eml, /^Bcc: a@lions\.test, b@lions\.test$/m);
+  assert.match(eml, /^Reply-To: desk@lions\.test$/m);
+  // Clearing goes back to the Vercel settings.
+  r = await call(app, "PUT", "/api/admin/settings", { email: { staff: "", replyTo: "" } });
+  assert.deepEqual(r.json.email.staff, ["vercel@lions.test"]);
+  rmSync(dir, { recursive: true, force: true });
+});

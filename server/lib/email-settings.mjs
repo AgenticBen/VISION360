@@ -21,6 +21,14 @@ export function staffEmails(env) {
   return String(env.V360_STAFF_EMAILS || "").split(",").map((s) => s.trim()).filter((s) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s));
 }
 
+// What's in effect: addresses saved on the admin Settings page win over the
+// Vercel settings. site is settings.site() (or null when it can't be read).
+export function emailRouting(env, site) {
+  const saved = site && site.email ? site.email : {};
+  const staff = saved.staff && saved.staff.length ? saved.staff.slice() : staffEmails(env);
+  return { staff, replyTo: saved.replyTo || replyToAddress(env), source: { staff: saved.staff && saved.staff.length ? "admin" : staff.length ? "vercel" : "none", replyTo: saved.replyTo ? "admin" : replyToAddress(env) ? "vercel" : "none" } };
+}
+
 export function replyToAddress(env) {
   const r = String(env.V360_EMAIL_REPLY_TO || "").trim();
   return r || null;

@@ -13,7 +13,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { ROOT_DIR } from "./corpus.mjs";
 import { TEST_FORM_ID } from "./form-recipes.mjs";
-import { emailMode, staffEmails, replyToAddress } from "./email-settings.mjs";
+import { emailMode, emailRouting } from "./email-settings.mjs";
 
 const MAX_ATTEMPTS = 5;
 
@@ -52,6 +52,9 @@ export function createActions(ctx) {
   const env = ctx.env || process.env;
 
   const transport = pickTransport(env);
+  // Staff inboxes and Reply-To: from the admin Settings page when saved there
+  // (the API keeps this current), otherwise from the Vercel settings.
+  const routing = () => (ctx.emailRouting ? ctx.emailRouting() : emailRouting(env, null));
 
   function transportName() {
     return transport.name;
@@ -88,7 +91,7 @@ export function createActions(ctx) {
     if (action.type === "email_staff") {
       // Staff alerts aren't sent for the person, so there's no consent to
       // re-check; they only ever go to the configured staff inboxes.
-      const staff = staffEmails(env).map((e) => e.toLowerCase());
+      const staff = routing().staff.map((e) => e.toLowerCase());
       const to = [].concat(payload.to || []);
       if (!to.length || to.some((e) => !staff.includes(String(e).toLowerCase()))) problems.push("staff inboxes changed");
     } else {
@@ -108,8 +111,8 @@ export function createActions(ctx) {
     try {
       // The person's plan email: replies go to staff, and staff get a blind copy.
       const plan = action.type === "email_plan";
-      const bcc = plan ? staffEmails(env) : [];
-      const replyTo = payload.replyTo || (plan ? replyToAddress(env) : null);
+      const bcc = plan ? routing().staff : [];
+      const replyTo = payload.replyTo || (plan ? routing().replyTo : null);
       const receipt = await transport.send({ to: payload.to, cc: payload.cc || null, bcc: bcc.length ? bcc : null, replyTo, subject: payload.subject, text: payload.text, html: payload.html, idempotencyKey: action.idempotency_key, actionId: action.id });
       const status = transport.name === "outbox" ? "mock_written" : "provider_accepted";
       store.updateAction(action.id, { status, provider: transport.name, provider_receipt: receipt, error: null, lease_until: null });
@@ -222,7 +225,7 @@ export function createActions(ctx) {
     try { return JSON.parse(store.getAction(a.id).payload_json).orgName || "the organization"; } catch { return "the organization"; }
   }
 
-  return { transportName, recipientAllowed, emailMode: () => emailMode(env), staffAlerts: () => staffEmails(env).length > 0, runOnce, drain, runForm, retry, recordDelivery, outreachLive: () => outreachLive(env), outreachTestInbox: () => outreachTestInbox(env) };
+  return { transportName, recipientAllowed, emailMode: () => emailMode(env), staffAlerts: () => routing().staff.length > 0, runOnce, drain, runForm, retry, recordDelivery, outreachLive: () => outreachLive(env), outreachTestInbox: () => outreachTestInbox(env) };
 }
 
 function redact(s) {

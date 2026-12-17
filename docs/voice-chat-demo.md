@@ -36,7 +36,7 @@ Optional settings in `.env.local` (never commit):
 | `V360_EMAIL_ALLOWLIST` | Comma-separated test inboxes or `@domain` entries. Required when a real provider is on and `V360_EMAIL_MODE` is not `live`. |
 | `V360_EMAIL_MODE` | `allowlist` (default) or `live`. `live` lets the person's own plan email go to any address they confirmed and drops the "this is a demo" lines. Emails to organizations stay gated by `V360_OUTREACH_LIVE`. |
 | `V360_EMAIL_REPLY_TO` | Lions Services inbox that replies to the person's plan email go to. |
-| `V360_STAFF_EMAILS` | Comma-separated staff inboxes. They get a blind copy of every plan email and an alert email (name, how to reach them, link to the conversation, no answers) whenever someone asks staff to contact them. |
+| `V360_STAFF_EMAILS` | Comma-separated staff inboxes (the admin Settings page's Email routing box overrides this and `V360_EMAIL_REPLY_TO` when filled in). They get a blind copy of every plan email and an alert email (name, how to reach them, link to the conversation, no answers) whenever someone asks staff to contact them. |
 | `V360_PUBLIC_URL` | Site address used in staff alert links. Default `https://vision360.agenticarc.ai`. |
 | `RESEND_WEBHOOK_SECRET` | Signing secret of the Resend webhook pointed at `/api/webhooks/email` (events: delivered, bounced, complained). |
 | `V360_DB_PATH` | SQLite file location. |

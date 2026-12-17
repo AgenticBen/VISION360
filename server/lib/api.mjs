@@ -5,7 +5,8 @@ import { loadCorpus } from "./corpus.mjs";
 import { openStore } from "./store.mjs";
 import { createDialogue, POLICY_VERSION } from "./dialogue.mjs";
 import { createSqliteSessionRepo } from "./session-repo.mjs";
-import { staffEmails, wantsStaffAlert, buildStaffAlert } from "./email-settings.mjs";
+import { emailRouting, wantsStaffAlert, buildStaffAlert } from "./email-settings.mjs";
+import { EMAIL_RE } from "./site-settings.mjs";
 import { createTurnService } from "./turn-service.mjs";
 import { createActions } from "./actions.mjs";
 import {
@@ -67,6 +68,13 @@ export async function createApp(opts = {}) {
   const gh = opts.ghStore || createAdminStore(env, { dir: env.V360_ADMIN_STORE_DIR, repoRoot: opts.repoRoot });
   const requests = createRequests(gh);
   const settings = opts.settings || createSiteSettings({ gh, env });
+  // Staff inboxes and Reply-To in effect (admin Settings page, else Vercel).
+  // Refreshed at the start of each request; settings.site() is cached.
+  let routing = emailRouting(env, null);
+  ctx.emailRouting = () => routing;
+  async function refreshRouting() {
+    try { routing = emailRouting(env, await settings.site()); } catch { /* keep the last known */ }
+  }
   ctx.settings = settings;
   const editsOn = String(env.V360_FLOW_EDITS || "on").toLowerCase() !== "off";
   const flows = createFlowRepo({ gh, corpus, requests });
@@ -149,7 +157,7 @@ export async function createApp(opts = {}) {
   // A person's request for staff contact also emails staff (V360_STAFF_EMAILS).
   const sqliteRepo = createSqliteSessionRepo(store, {
     staffAlert(session, review) {
-      const to = staffEmails(env);
+      const to = ctx.emailRouting().staff;
       if (!to.length || !wantsStaffAlert(review.reason, review.callbackOk)) return null;
       const mail = buildStaffAlert(env, { sessionId: session.id, reviewId: review.id, reason: review.reason, contact: review.contact, flow: session.flow_title || session.flow_id || null });
       return { sessionId: session.id, type: "email_staff", status: "queued", idempotencyKey: "staff-alert:" + review.id, authorizationId: null, revision: session.revision, payload: { to, subject: mail.subject, text: mail.text, html: mail.html, hash: mail.hash, reviewId: review.id } };
@@ -606,6 +614,7 @@ export async function createApp(opts = {}) {
     const p = url.pathname.replace(/\/+$/, "");
     const method = req.method;
     try {
+      await refreshRouting();
       const ip = String(req.headers["x-forwarded-for"] || (req.socket && req.socket.remoteAddress) || "local").split(",")[0].trim();
       // OAuth endpoints first: apps call /oauth/token and /oauth/register from
       // their own servers or other origins, so they skip the same-site check.
@@ -858,7 +867,7 @@ export async function createApp(opts = {}) {
       // ---------------- site settings (main workflow, voice switch) ----------
       if (p === "/api/admin/settings" && (method === "GET" || method === "PUT")) {
         const u = await requireStaff(req);
-        if (method === "GET") return send(res, 200, { settings: await settings.site(), live: liveRows(await settings.site()), voiceKeySet: ttsKeySet(env) });
+        if (method === "GET") return send(res, 200, { settings: await settings.site(), live: liveRows(await settings.site()), voiceKeySet: ttsKeySet(env), email: { ...emailRouting(env, await settings.site()), transport: ctx.actions.transportName(), mode: ctx.actions.emailMode(), canSave: settings.privateData } });
         requireSameSite(req);
         if (!limiter(ip + ":write", 30)) throw httpError(429, "Too many changes at once — please wait a minute.");
         const body = await readJson(req);
@@ -874,6 +883,22 @@ export async function createApp(opts = {}) {
           return send(res, 200, { settings: await settings.site(), live: liveRows(await settings.site()), note: out.what });
         }
         const patch = {};
+        if (body.email) {
+          // Staff inboxes (comma or new line separated) and Reply-To; empty
+          // means "use the Vercel settings".
+          const list = String(body.email.staff || "").split(/[\s,;]+/).map((s) => s.trim()).filter(Boolean);
+          const bad = list.filter((e) => !EMAIL_RE.test(e));
+          const replyTo = String(body.email.replyTo || "").trim();
+          if (bad.length) throw httpError(400, "These don't look like email addresses: " + bad.join(", "));
+          if (replyTo && !EMAIL_RE.test(replyTo)) throw httpError(400, "The reply address doesn't look like an email address.");
+          if (list.length > 10) throw httpError(400, "Up to 10 staff addresses.");
+          patch.email = { staff: list, replyTo: replyTo || null };
+          await settings.updateSite(patch);
+          await refreshRouting();
+          store.audit("staff:" + u.username, null, "settings_changed", { email: { staff: list.length, replyTo: !!replyTo } });
+          await requests.logChange({ title: "Email routing changed", summary: `Staff emails and alerts now go to ${list.length ? list.length + " address" + (list.length > 1 ? "es" : "") : "the Vercel default"}; replies go to ${replyTo ? "the saved address" : "the Vercel default"}.`, kind: "app" }).catch(() => {});
+          return send(res, 200, { settings: await settings.site(), live: liveRows(await settings.site()), email: { ...routing, transport: ctx.actions.transportName(), mode: ctx.actions.emailMode(), canSave: settings.privateData } });
+        }
         if (body.voice && body.voice.elevenlabs !== undefined) {
           if (body.voice.elevenlabs && !ttsKeySet(env)) throw httpError(400, "Add ELEVENLABS_API_KEY in Vercel first, then switch natural voice on.");
           patch.voice = { elevenlabs: !!body.voice.elevenlabs };
