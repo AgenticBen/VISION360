@@ -553,6 +553,34 @@ test("asking for staff contact queues one staff alert email, sent only to staff 
   rmSync(dir, { recursive: true, force: true });
 });
 
+test("the admin email log lists plans and staff alerts, with kind, sent time and no email bodies", async () => {
+  const dir = (process.env.TMPDIR || "/tmp") + "/v360-outbox-log-" + process.pid;
+  const app = await makeApp({ V360_OUTBOX_DIR: dir, V360_STAFF_EMAILS: "staff1@lions.test" });
+  const { s, say } = await toResults(app, PERSONAS.A_low_vision_phone);
+  await say("email me the plan");
+  await say("sam@example.com");
+  await say("yes");
+  await say("yes");
+  await say("talk to a person");
+  await say("704-555-0100");
+  await say("yes");
+  await app.ctx.actions.drain(5);
+  const r = await call(app, "GET", "/api/admin/overview");
+  assert.equal(r.status, 200);
+  const mine = r.json.emails.filter((e) => e.session_id === s.id);
+  assert.deepEqual(mine.map((e) => e.type).sort(), ["email_plan", "email_staff"]);
+  const plan = mine.find((e) => e.type === "email_plan");
+  assert.equal(plan.to, "s•••@example.com", "addresses stay partly hidden");
+  assert.ok(plan.subject);
+  assert.equal(plan.status, "mock_written");
+  assert.ok(plan.sentAt, "a sent email carries its sent time");
+  assert.equal(plan.resendId, null, "the test outbox has no Resend id");
+  assert.equal(mine.find((e) => e.type === "email_staff").to, "s•••@lions.test");
+  const raw = JSON.stringify(r.json.emails);
+  assert.doesNotMatch(raw, /"(text|html|payload_json)":/, "bodies never reach the log");
+  rmSync(dir, { recursive: true, force: true });
+});
+
 test("hosted: the staff alert is sent before the reply, with no later turn needed", async () => {
   const dir = (process.env.TMPDIR || "/tmp") + "/v360-outbox-alert-sl-" + process.pid;
   const app = await makeApp({ V360_OUTBOX_DIR: dir, V360_STAFF_EMAILS: "staff1@lions.test", V360_SERVERLESS: "1" });

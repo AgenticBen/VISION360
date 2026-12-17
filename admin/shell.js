@@ -22,7 +22,7 @@
   };
   var NAV = [
     { title: "Overview", items: [["/admin/", "Dashboard", "dashboard"]] },
-    { title: "People", items: [["/admin/conversations/", "Responses", "chat"], ["/admin/screen-checks/", "Requests", "eye"], ["/admin/emails/", "Email tracker", "mail"], ["/admin/outreach/", "Outreach", "send"], ["/admin/feedback/", "Feedback", "star"]] },
+    { title: "People", items: [["/admin/conversations/", "Responses", "chat"], ["/admin/screen-checks/", "Requests", "eye"], ["/admin/emails/", "Email log", "mail"], ["/admin/outreach/", "Outreach", "send"], ["/admin/feedback/", "Feedback", "star"]] },
     { title: "Build", items: [["/admin/workflows/", "Workflows", "flow"], ["/admin/data/", "Raw data", "data"]] },
     { title: "Money", items: [["/admin/costs/", "Estimated costs", "money"]] },
     { title: "Settings", items: [["/admin/requests/", "Change requests", "target"], ["/admin/changelog/", "Change log", "log"], ["/admin/settings/", "Settings & connectors", "plug"]] }

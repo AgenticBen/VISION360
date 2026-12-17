@@ -25,6 +25,7 @@
   /* New this release. `pages` lists where each one shows; `target` is a CSS
      selector or a data-tour key. */
   var NEW = [
+    { id: "2026-12-17-email-log", pages: ["admin-emails"], target: "email-kind", title: "Every email, in one log", body: "The email tracker is now the Email log. It lists every email the tool sends: plans to people, staff alerts and referrals to organizations, with when it was queued and sent.", how: "Filter by kind or status. “In Resend” opens that email in Resend to check delivery." },
     { id: "2026-11-09-workflow-rows", pages: ["admin-workflows", "admin-dashboard"], target: "flow-list", title: "Two rows: Resource Assistant and Vision Assessment", body: "Workflows are now in two rows, one for each item in the public site menu. In each row, the one marked “★ Live on the site” is what people get from that menu item. The Vision Assessment row also has the full-screen test.", how: "Press “Make live” to switch a row. “Try it” opens the full-screen test just for you before it's live." },
     { id: "2026-11-09-display-bar", pages: ["demo"], target: "#display-bar", title: "Display settings on screen", body: "Text size, colors and read aloud now sit under the heading, so anyone can change them in one press. Hide folds them away to leave more room for the conversation.", how: "On a computer, press the Space bar to start talking. On a phone, Talk and Type are at the bottom of the screen." },
     { id: "2026-11-08-admin-password", pages: ["admin-settings"], target: "admin-password", title: "The admin has a password", body: "Every admin page now needs the admin password. You stay signed in for 8 hours on this device.", how: "Change the password here. Changing it signs everyone else out. Sign out is at the bottom of the sidebar." },
@@ -65,8 +66,9 @@
       { target: "conversation-list", hint: "The list appears once it has loaded.", title: "Every conversation", body: "Newest first, with the stage, staff status, anything needing attention and the email status.", how: "Open one to see answers, suggestions with reasons, emails and follow-up requests, and to mark it reviewed." }
     ],
     "admin-emails": [
+      { target: "email-kind", title: "Filter by kind", body: "Plans sent to people, staff alerts sent to Lions staff, or referral emails sent to organizations." },
       { target: "email-filter", title: "Filter by status", body: "Show all emails, only sent, only failed or only waiting ones." },
-      { target: "email-table", title: "The email list", body: "Who it went to (partly hidden), the subject, its status and attempts.", how: "Retry a failed email, or open the conversation behind it." }
+      { target: "email-table", title: "The email log", body: "When it was queued and sent, what kind it is, who it went to (partly hidden), the subject, its status and attempts.", how: "Retry a failed email, open the conversation behind it, or open it in Resend to check delivery." }
     ],
     "admin-costs": [
       { target: "cost-table", title: "Running costs", body: "AI understanding, voice and email, with usage and an estimate for the last 30 days." }

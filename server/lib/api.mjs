@@ -577,7 +577,7 @@ export async function createApp(opts = {}) {
             },
             email: { transport: ctx.actions.transportName(), estimateUsd: ctx.actions.transportName() === "outbox" ? 0 : null },
           },
-          emails: store.adminEmails(since).map((e) => ({ ...e, to: maskEmail(e.to) })),
+          emails: store.adminEmails(since).map((e) => ({ ...e, to: e.to && e.to.split(", ").map(maskEmail).join(", ") })),
           screenChecks: await screenCheckMonth(site).catch(() => null),
           settings: {
             corpusVersion: corpus.version, organizations: corpus.organizations.length, policyVersion: POLICY_VERSION,
