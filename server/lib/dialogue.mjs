@@ -17,7 +17,7 @@ import { createHash } from "node:crypto";
 import {
   interpretAnswer, extractMany, detectGlobal, yesNo, strictConfirm, findCorrectionTarget, mentionedTopics,
   looksLikeCorrection, parseEmail, parseName, spellEmail, normalize,
-  isTyped, formatTyped, interpretTyped, spellPhone, goBackIntent, listStepsIntent, stepNumber,
+  isTyped, formatTyped, interpretTyped, spellPhone, parsePhone, spokenDigits, goBackIntent, listStepsIntent, stepNumber,
 } from "./understand.mjs";
 import { corpusView, flowMeta } from "./corpus.mjs";
 import { buildResults, resultsSpeech } from "./results.mjs";
@@ -60,6 +60,10 @@ export const OTHER_ASSESSMENT = {
   },
 };
 
+// Asked when someone names an insurance company, if the workflow has no
+// plan_names_voice of its own.
+const PLAN_KIND_ASK = "Thanks. Is that plan through work or one {S} bought, or is it a Medicare or Medicaid plan?";
+
 // ------------------------------------------------------------------ helpers
 export function newDialogueState() {
   return {
@@ -100,6 +104,7 @@ function answerText(corpus, a, screen = false) {
   const question = q(corpus, a.questionId);
   if (a.kind === "answer" && isTyped(question)) return formatTyped(question, a.value, a.detail);
   if (a.kind === "answer" && a.detail && ["age_band", "county"].includes(a.questionId)) return a.detail;
+  if (a.questionId === "insurance" && a.detail) return a.kind === "answer" ? `${optionLabel(question, a.value, screen)} (${a.detail})` : `${a.detail}, type not sure`;
   if (a.kind === "answer") return optionLabel(question, a.value, screen);
   // "I don't know" shows as "not sure" everywhere, matching what the assistant said,
   // even when the closest option reads differently ("Never, or cannot remember").
@@ -838,7 +843,7 @@ export function createDialogue(ctx) {
         return resumeAfterAside(session, ["Okay, I'll keep that as it is.", "Now, back to where we left off."]);
       }
       const question = q(corpus, st.pending.questionId);
-      const interp = input.choice && input.choice.questionId === question.id ? choiceInterp(question, input.choice.value) : interpretAnswer(text, question, { geography: corpus.geography, aiEmail: turnAi.email, attempts: (st.unclearCount[question.id] || 0) });
+      const interp = input.choice && input.choice.questionId === question.id ? choiceInterp(question, input.choice.value) : settlePlan(interpretAnswer(text, question, { geography: corpus.geography, aiEmail: turnAi.email, attempts: (st.unclearCount[question.id] || 0) }), st.pending.company);
       if (interp.kind === "ambiguous") return clarify(session, question, interp, st.pending);
       if (interp.kind === "invalid") return reply(session, [interp.reason, askOpen(question, whoFor(session))], { expect: "answer", question: questionPayload(question, whoFor(session)) });
       if (question.required === true && ["skipped", "declined", "unknown"].includes(interp.kind)) return reply(session, ["I need this one for the form.", askOpen(question, whoFor(session))], { expect: "answer", question: questionPayload(question, whoFor(session)) });
@@ -964,20 +969,31 @@ export function createDialogue(ctx) {
     return askNext(session, lead);
   }
 
+  // The reply to "is that plan through work, or Medicare or Medicaid?". The
+  // company stays with the answer. When the kind still isn't clear, keep the
+  // company, mark the kind "not sure" and move on: no list, no third try.
+  function settlePlan(interp, company) {
+    if (!company) return interp;
+    if (interp.kind === "answer") return ["private", "medicare", "medicaid"].includes(interp.value) ? { ...interp, detail: interp.detail || company } : interp;
+    if (interp.kind === "unclear" || interp.kind === "unknown" || interp.planName) return { kind: "unknown", value: "not_sure", detail: interp.detail || interp.company || company };
+    return interp;
+  }
+
   function clarify(session, question, interp, keepPending) {
     const corpus = C(session);
     const names = interp.options.map((v) => optionLabel(question, v));
     const reason = interp.reason ? `Just to check: ${interp.reason}.` : "Just to check.";
     const w = whoFor(session);
     session.state.pending = keepPending && keepPending.type === "reask_for_correction"
-      ? { ...keepPending, clarifyOptions: interp.options }
-      : { type: "clarify", questionId: question.id, options: interp.options, year: interp.year || null };
+      ? { ...keepPending, clarifyOptions: interp.options, company: interp.company || null }
+      : { type: "clarify", questionId: question.id, options: interp.options, year: interp.year || null, company: interp.company || null };
     const qp = questionPayload(question, w);
     // Eye exam dates are worked out from today's date; only an answer right
     // on the one-year line gets this plain either-or.
     const yearLine = question.id === "eye_exam_recency" && interp.options.includes("within_year") && interp.options.includes("more_than_year") ? "Was that in the last 12 months, or longer ago?" : null;
-    if (interp.planName && question.plan_names_voice) {
-      return reply(session, [sayFor(question.plan_names_voice, w)], { expect: "answer", question: { ...qp, options: qp.options.filter((o) => interp.options.includes(o.value) || o.value === "not_sure") } });
+    if (interp.planName) {
+      const line = sayFor(question.plan_names_voice || PLAN_KIND_ASK, w);
+      return reply(session, [interp.company ? line.replace(/^Thanks\./, `Okay, ${interp.company}.`) : line], { expect: "answer", question: { ...qp, options: qp.options.filter((o) => interp.options.includes(o.value) || o.value === "not_sure") } });
     }
     return reply(session, [reason, yearLine || `Which is closer: ${joinList(names, "or")}?`], {
       expect: "answer",
@@ -1081,6 +1097,7 @@ export function createDialogue(ctx) {
 
     const clarifying = st.pending && st.pending.type === "clarify" && st.pending.questionId === question.id ? st.pending : null;
     let interp = interpretAnswer(text, question, { geography: corpus.geography, aiEmail: turnAi.email, attempts: (st.unclearCount[question.id] || 0), clarify: clarifying });
+    if (clarifying) interp = settlePlan(interp, clarifying.company);
     if (interp.kind === "invalid") {
       st.unclearCount[question.id] = (st.unclearCount[question.id] || 0) + 1;
       const tail = question.required === true ? "" : " You can also say skip.";
@@ -1133,6 +1150,7 @@ export function createDialogue(ctx) {
           const notSure = (question.options || []).find((o) => ["not_sure", "never_or_unknown"].includes(o.value));
           return acceptAnswer(session, question, { kind: "unknown", value: notSure ? notSure.value : null }, "intake (not understood, moved on)", [], ["I'm still not sure I understood that one, so I'll mark it as not sure for now. You can change it at the end."]);
         }
+        if (clarifying) st.pending = { ...clarifying, listed: true }; // the full numbered list is read out now
         const tail = st.unclearCount[question.id] >= 2 ? " You can also say skip, or that you're not sure." : "";
         return reply(session, ["Sorry, I didn't quite catch that.", askWithChoices(question, w, true) + tail], { expect: "answer", question: questionPayload(question, w) });
       }
@@ -1161,9 +1179,10 @@ export function createDialogue(ctx) {
     st.pending = null;
     setAnswer(session, question.id, interp.kind, interp.value ?? null, source, interp.detail || null);
     // The same words may already answer this question's own follow-up ("an
-    // iPhone" answers both "which devices?" and "which kinds?"), so don't ask it.
+    // iPhone" answers both "which devices?" and "which kinds?"), so don't ask
+    // it. The same goes for a follow-up next to it: "an iPhone and a Dell".
     if (interp.kind === "answer" && turnText && !isForm(session)) {
-      const followUps = new Set((corpus.assessment.questions || []).filter((x) => x.ask_if && x.ask_if.q === question.id).map((x) => x.id));
+      const followUps = new Set((corpus.assessment.questions || []).filter((x) => x.id !== question.id && x.ask_if && x.ask_if.q && (x.ask_if.q === question.id || (question.ask_if && x.ask_if.q === question.ask_if.q))).map((x) => x.id));
       if (followUps.size) {
         const already = new Set(answersOf(session).map((a) => a.questionId));
         for (const f of extractMany(turnText, corpus.assessment, { geography: corpus.geography })) {
@@ -1174,6 +1193,7 @@ export function createDialogue(ctx) {
       }
     }
     let text = ack(question, interp.kind, interp.value, interp.detail || null, whoFor(session), st.ackN++);
+    if (question.id === "insurance" && interp.kind === "unknown" && interp.detail) text = `Okay, I've put down ${interp.detail}. We can leave the type of plan as not sure.`;
     // An AI reading is always said back by name, so a wrong one is heard and can be fixed.
     if (source === "intake (AI-understood)" && interp.kind === "answer") text = `Okay, I've noted "${optionLabel(question, interp.value)}".`;
     if (alsoNoted.length) text += ` I've also noted that ${joinList(alsoNoted)}.`;
@@ -1445,23 +1465,36 @@ export function createDialogue(ctx) {
     if (st.phase === "staff_contact") {
       const known = st.email && st.email.address;
       const email = turnAi.email || parseEmail(text);
-      const digits = text.replace(/[^0-9]/g, "");
+      // Speech recognition may write a number as digits or as words, and a
+      // pause can split it over two replies: join a part to the part before.
+      const heard = email ? "" : spokenDigits(text);
+      const before = st.staff.partialPhone || "";
+      const phone = email ? null : parsePhone(text) || (before && heard ? parsePhone(before + heard) : null);
       let contact = null;
       if (email) contact = { method: "email", value: email };
-      else if (digits.length >= 10 && digits.length <= 11) contact = { method: "phone", value: digits.slice(-10).replace(/(\d{3})(\d{3})(\d{4})/, "$1-$2-$3") };
+      else if (phone) contact = { method: "phone", value: phone };
+      else if (heard.length >= 3) {
+        const joined = before + heard;
+        st.staff.partialPhone = joined.length < 10 ? joined : null;
+        return reply(session, [joined.length < 10 ? `I have ${joined.split("").join(" ")} so far. What's the rest of the number?` : "I heard more than ten digits. Could you say the whole number again, with the area code?"], { expect: "contact" });
+      }
       else if (known && (/ email /.test(n) || yesNo(text) === "yes")) contact = { method: "email", value: known };
       else if (/ (call|phone|ring) /.test(n)) return reply(session, ["Sure — what's the best number to call?"], { expect: "contact" });
       else if (/no contact|don't contact|do not contact|just a note|no thanks|^ no $/.test(n) || yesNo(text) === "no" || g.declined) contact = { method: "none" };
       if (!contact) return reply(session, ["Sorry, I didn't get that. What's the best phone number or email? Or say no contact."], { expect: "contact" });
       st.staff.contact = contact;
+      st.staff.partialPhone = null;
       st.phase = "staff_confirm";
       const what = contact.method === "none"
         ? "pass your notes to the Lions Services team without any contact details"
-        : `ask Lions Services to ${contact.method === "phone" ? "call you at " + contact.value.split("").join(" ") : "email you at " + spellEmail(contact.value)}`;
+        : `ask Lions Services to ${contact.method === "phone" ? "call you at " + spellPhone(contact.value) : "email you at " + spellEmail(contact.value)}`;
       return reply(session, [`So I'll ${what}. Is that right?`], { expect: "yes_no" });
     }
     if (st.phase === "staff_confirm") {
       const yn = yesNo(text);
+      // "No, it's 704..." gives the right number (or address) straight away.
+      const fixed = turnAi.email || parseEmail(text) || parsePhone(text);
+      if (fixed && fixed !== st.staff.contact.value) { st.phase = "staff_contact"; return handleStaff(session, text); }
       if (yn === "no") { st.phase = "staff_contact"; return reply(session, ["Okay. What's the best phone number or email? Or say no contact."], { expect: "contact" }); }
       if (yn !== "yes") return reply(session, ["Just say yes or no."], { expect: "yes_no" });
       const c = st.staff.contact;
