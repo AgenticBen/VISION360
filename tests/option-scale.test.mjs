@@ -28,11 +28,11 @@ test("every often/sometimes/never question asks how often, without a tacked-on l
   }
 });
 
-test("past-year questions say which month the year starts from", () => {
+test("past-year questions don't name a specific month or year", () => {
   for (const id of ["food_worry", "utilities", "transport_barrier"]) {
     const said = askOpen(Q(id), w);
-    assert.match(said, /^Since (January|February|March|April|May|June|July|August|September|October|November|December) of last year, how often/, said);
-    assert.ok(!said.includes("{"), said);
+    assert.match(said, /^In the past year, how often/, said);
+    assert.ok(!/\b(19|20)\d\d\b|January|February|March|April|June|July|August|September|October|November|December/.test(said), said);
   }
 });
 

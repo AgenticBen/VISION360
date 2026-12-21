@@ -24,17 +24,3 @@ export function localDayStart(ymd, next = false) {
   return new Date(Date.UTC(y, m - 1, d + (next ? 1 : 0)) - offset).toISOString();
 }
 
-const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-
-// "December 2025" on 21 December 2026: the month one year back, in Charlotte
-// time. The assistant says this instead of "within the last year".
-export function yearAgoLabel(now = new Date()) {
-  const [y, m] = localDay(now).split("-").map(Number);
-  return `${MONTH_NAMES[m - 1]} ${y - 1}`;
-}
-
-// "December of last year", for spoken questions about the past year.
-export function yearAgoSpoken(now = new Date()) {
-  const m = Number(localDay(now).split("-")[1]);
-  return `${MONTH_NAMES[m - 1]} of last year`;
-}

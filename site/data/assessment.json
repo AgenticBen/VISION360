@@ -1548,7 +1548,7 @@
     {
       "id": "hearing_loss",
       "domain": "person",
-      "type": "yes_no",
+      "type": "single",
       "prompt_screen": "Does the person also have hearing loss?",
       "prompt_voice": "Does the person also have any hearing loss?",
       "voice_template": "{Do} {S} have any trouble with hearing as well?",
@@ -1635,6 +1635,91 @@
               "id": "deafblind",
               "weight": 15,
               "because": "You said there is hearing loss as well.",
+              "evidence": {
+                "org_id": "nc-lions-foundation",
+                "branch_condition": "The person is deaf-blind"
+              }
+            }
+          ]
+        },
+        {
+          "value": "sometimes",
+          "label_screen": "Sometimes, or a little",
+          "label_voice": "sometimes",
+          "aliases": [
+            "a little",
+            "a bit",
+            "kind of",
+            "sort of",
+            "now and then",
+            "some trouble",
+            "a little trouble",
+            "not great",
+            "getting worse",
+            "mild"
+          ],
+          "effects": [
+            {
+              "op": "boost",
+              "target": "org",
+              "id": "nc-dsb-deaf-blind-services",
+              "weight": 20,
+              "because": "You said hearing is sometimes a problem too. This is the state's specialist service for combined hearing and sight loss.",
+              "evidence": {
+                "org_id": "nc-dsb",
+                "branch_condition": "Combined hearing and vision loss"
+              }
+            },
+            {
+              "op": "boost",
+              "target": "org",
+              "id": "nc-dsdhh-charlotte-regional-center",
+              "weight": 15,
+              "because": "You said hearing is sometimes a problem too. This regional center covers communication access and equipment.",
+              "evidence": {
+                "org_id": "nc-dsb-deaf-blind-services",
+                "branch_condition": "Person's primary need is deaf or hard-of-hearing services rather than vision"
+              }
+            },
+            {
+              "op": "boost",
+              "target": "org",
+              "id": "nc-deafblind-project-ecac",
+              "weight": 12,
+              "because": "You said hearing is sometimes a problem too. This project supports families of children with deaf-blindness.",
+              "evidence": {
+                "org_id": "nc-elssp-vi",
+                "branch_condition": "The child has combined vision and hearing loss"
+              }
+            },
+            {
+              "op": "boost",
+              "target": "org",
+              "id": "rha-health-services-deaf-hard-of-hearing",
+              "weight": 10,
+              "because": "You said hearing is sometimes a problem too. This provider offers a communication-accessible way in.",
+              "evidence": {
+                "org_id": "rha-health-services-deaf-hard-of-hearing",
+                "branch_condition": "The person is deaf-blind and needs a communication-accessible route in"
+              }
+            },
+            {
+              "op": "boost",
+              "target": "org",
+              "id": "beginnings-nc",
+              "weight": 10,
+              "because": "You said hearing is sometimes a problem too. This is free family support for children who are DeafBlind.",
+              "evidence": {
+                "org_id": "beginnings-nc",
+                "branch_condition": "Child is DeafBlind and needs educational technical assistance as well as family support"
+              }
+            },
+            {
+              "op": "boost",
+              "target": "category",
+              "id": "deafblind",
+              "weight": 7,
+              "because": "You said hearing is sometimes a problem too.",
               "evidence": {
                 "org_id": "nc-lions-foundation",
                 "branch_condition": "The person is deaf-blind"
@@ -2152,12 +2237,17 @@
           "label_voice": "private or employer insurance",
           "aliases": [
             "work insurance",
-            "blue cross",
-            "aetna",
-            "cigna",
-            "united",
             "ppo",
-            "hmo"
+            "hmo",
+            "through work",
+            "through my job",
+            "my job",
+            "employer",
+            "my employer",
+            "bought it myself",
+            "marketplace",
+            "obamacare",
+            "affordable care act"
           ],
           "effects": [
             {
@@ -2454,7 +2544,29 @@
             }
           ]
         }
-      ]
+      ],
+      "plan_names": [
+        "blue cross",
+        "bcbs",
+        "blue cross blue shield",
+        "aetna",
+        "cigna",
+        "united",
+        "united healthcare",
+        "unitedhealthcare",
+        "humana",
+        "ambetter",
+        "wellcare",
+        "amerihealth",
+        "carolina complete",
+        "oscar"
+      ],
+      "plan_names_options": [
+        "private",
+        "medicare",
+        "medicaid"
+      ],
+      "plan_names_voice": "Thanks. Is that plan through work or one {S} bought, or is it a Medicare or Medicaid plan?"
     },
     {
       "id": "veteran",
@@ -3073,7 +3185,7 @@
       "type": "single",
       "prompt_screen": "In the last year, has food run out before there was money to buy more?",
       "prompt_voice": "In the last year, how often has food run out before there was money to buy more?",
-      "voice_template": "Since {year_ago}, how often has food run out before there was money to buy more?",
+      "voice_template": "In the past year, how often has food run out before there was money to buy more?",
       "recap_label": "Food running out",
       "topic_words": [
         "food"
@@ -3130,7 +3242,7 @@
       "type": "single",
       "prompt_screen": "In the last year, has a utility company threatened to shut off service?",
       "prompt_voice": "In the last year, how often has a utility company threatened to cut off the power, water or gas?",
-      "voice_template": "Since {year_ago}, how often has a utility company threatened to shut off the power, water or gas?",
+      "voice_template": "In the past year, how often has a utility company threatened to shut off the power, water or gas?",
       "recap_label": "Utility shut-off threats",
       "topic_words": [
         "utility",
@@ -3200,7 +3312,7 @@
       "type": "single",
       "prompt_screen": "In the last year, has a lack of transport meant missing an appointment, work, or getting the things needed for daily life?",
       "prompt_voice": "In the last year, how often has not having a ride stopped the person getting to appointments or getting what they need?",
-      "voice_template": "Since {year_ago}, how often has not having a ride kept {obj} from appointments or things {S} need{s}?",
+      "voice_template": "In the past year, how often has not having a ride kept {obj} from appointments or things {S} need{s}?",
       "recap_label": "Transportation problems",
       "topic_words": [
         "transport",

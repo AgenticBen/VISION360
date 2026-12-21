@@ -4,6 +4,7 @@
 // of the top-ranked records to show (its "conversation" policy: strong matches
 // only, so weak ones are not padded in). Nothing here re-weights or filters.
 import { canonicalUrl } from "./corpus.mjs";
+import { aboutPerson } from "./phrasing.mjs";
 
 const NOT_PUBLISHED = /not published|verification call required|unknown/i;
 
@@ -78,7 +79,10 @@ export function recordView(corpus, org, answers = []) {
   };
 }
 
-export function buildResults(corpus, engineState, answers) {
+// w (phrasing.who): who the reasons are about, so "the person" becomes "you"
+// or their name. Left out, the workflow's own wording is kept.
+export function buildResults(corpus, engineState, answers, w = null) {
+  const say = (t) => aboutPerson(t, w);
   const E = corpus.engine;
   const ranked = E.score(engineState, corpus.organizations, corpus.geoRank);
   const { top: chosen, floor } = E.selectResults(ranked, "conversation", corpus.assessment.settings);
@@ -87,11 +91,11 @@ export function buildResults(corpus, engineState, answers) {
   const matches = chosen.map((r, i) => {
     const view = recordView(corpus, r.org, answers);
     const seen = new Set();
-    const reasons = r.reasons.filter((x) => x.weight > 0).sort((a, b) => b.weight - a.weight).filter((x) => !seen.has(x.text) && seen.add(x.text)).map((x) => x.text)
+    const reasons = r.reasons.filter((x) => x.weight > 0).sort((a, b) => b.weight - a.weight).filter((x) => !seen.has(x.text) && seen.add(x.text)).map((x) => say(x.text))
       // "You said getting around safely matters." adds nothing next to the same
       // sentence followed by more detail.
       .filter((t, i, all) => !all.some((o, j) => j !== i && o.length > t.length && o.startsWith(t)));
-    const cautions = r.reasons.filter((x) => x.weight < 0).map((x) => x.text);
+    const cautions = r.reasons.filter((x) => x.weight < 0).map((x) => say(x.text));
     return { rank: i + 1, points: r.points, strength: E.matchStrength(r.points, topPoints, i + 1), reasons, cautions, ...view };
   });
 

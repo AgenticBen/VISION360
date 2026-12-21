@@ -9,8 +9,6 @@
 //   { self: false, name: "Maria" }          -> "Maria", "Maria's", "does"
 //   { self: false, name: null }             -> "they", "their", "do"
 
-import { yearAgoSpoken } from "./local-time.mjs";
-
 export function who(answers, names) {
   const actor = (answers.find((a) => a.questionId === "actor") || {}).value;
   const self = !actor || actor === "self";
@@ -24,9 +22,7 @@ function forms(w) {
 }
 
 function fill(t, w) {
-  // {year_ago}: "December of last year", from today's date, so a question can
-  // say when "the past year" starts instead of leaving people to work it out.
-  const f = { ...forms(w), year_ago: yearAgoSpoken() };
+  const f = forms(w);
   return t.replace(/\{(\w+)\}/g, (m, k) => (f[k] !== undefined ? f[k] : m));
 }
 
@@ -44,9 +40,9 @@ const ASK = {
   va_enrolled: "{Be} {S} signed up for VA health care?",
   discharge: "What type of discharge did {S} receive?",
   housing_stable: "Is {pos} housing steady right now?",
-  food_worry: "Since {year_ago}, how often has food run out before there was money to buy more?",
-  utilities: "Since {year_ago}, how often has a utility company threatened to shut off the power, water or gas?",
-  transport_barrier: "Since {year_ago}, how often has not having a ride kept {obj} from appointments or things {S} need{s}?",
+  food_worry: "In the past year, how often has food run out before there was money to buy more?",
+  utilities: "In the past year, how often has a utility company threatened to shut off the power, water or gas?",
+  transport_barrier: "In the past year, how often has not having a ride kept {obj} from appointments or things {S} need{s}?",
   legal_matter: "Some people need legal help, for example when a disability service or accommodation was turned down, or when a military discharge needs reviewing. {Do} {S} need help with anything like that?",
   loneliness: "How often {do} {S} feel lonely or cut off from people?",
   broadband: "{Do} {S} have internet at home?",
@@ -57,6 +53,27 @@ const ASK = {
 // editor); ASK is the fallback for flows that don't carry voice_template.
 // Placeholders: {S} the person, {pos} their, {obj} them, {do}/{Do}, {be}/{Be},
 // {have}/{Have}, {s} verb ending — each turns into "you"/"they"/a name forms.
+// Reasons in the workflow data say "the person" ("You said the person is
+// enrolled in VA health care"). Spoken to the person themselves that reads
+// as if someone else were meant, so say "you" (or the person's name).
+export function aboutPerson(text, w) {
+  const s = String(text || "");
+  if (!w || (!w.self && !w.name)) return s;
+  if (w.self) {
+    return s.replace(/\b([Tt])he person is\b/g, (m, t) => (t === "T" ? "You are" : "you are"))
+      .replace(/\b([Tt])he person has\b/g, (m, t) => (t === "T" ? "You have" : "you have"))
+      .replace(/\b([Tt])he person turns\b/g, (m, t) => (t === "T" ? "You turn" : "you turn"))
+      .replace(/\b([Tt])he person's\b/g, (m, t) => (t === "T" ? "Your" : "your"))
+      .replace(/\b([Tt])he person\b/g, (m, t) => (t === "T" ? "You" : "you"));
+  }
+  return s.replace(/\b[Tt]he person's\b/g, `${w.name}'s`).replace(/\b[Tt]he person\b/g, w.name);
+}
+
+// Workflow wording with {S}/{pos}/... filled in for this person.
+export function sayFor(text, w) {
+  return fill(String(text || ""), w);
+}
+
 export function askOpen(question, w) {
   if (question.voice_template) return fill(question.voice_template, w);
   const t = ASK[question.id];
@@ -127,6 +144,7 @@ export function ack(question, kind, value, detail, w, n = 0) {
     case "goals":
       return `Okay — help with ${joinList(v.map((x) => optLabel(question, x)))}.`;
     case "hearing_loss":
+      if (value === "sometimes") return "Okay, some trouble with hearing now and then.";
       return value === "yes" ? "Okay, some hearing loss as well." : "Okay, no trouble with hearing.";
     case "eye_doctor":
       return value === "has" ? fill("Good, so {S} {have} an eye doctor.", w) : "Okay, no eye doctor right now.";
@@ -162,7 +180,7 @@ export function recapLine(question, a, w, label) {
     case "county": return t(`{S} live{s} in ${a.detail || L(v)}`);
     case "goals": return w.self ? `you'd like help with ${joinList([].concat(v).map(L))}` : t(`{S} would like help with ${joinList([].concat(v).map(L))}`);
     case "age_band": return t(`{re} ${a.detail || L(v)}`);
-    case "hearing_loss": return v === "yes" ? t("{S} {have} some hearing loss") : v === "no" ? "no trouble with hearing" : "not sure about hearing";
+    case "hearing_loss": return v === "yes" ? t("{S} {have} some hearing loss") : v === "sometimes" ? t("{S} sometimes {have} trouble hearing") : v === "no" ? "no trouble with hearing" : "not sure about hearing";
     case "eye_doctor": return v === "has" ? t("{S} {have} an eye doctor") : v === "none" ? "no eye doctor right now" : "not sure about an eye doctor";
     case "eye_exam_recency": return v === "never_or_unknown" ? t("{pos} last eye exam: never, or not remembered") : t(`{pos} last eye exam was ${L(v)}`);
     case "insurance": return v === "uninsured" ? "no health insurance" : v === "not_sure" ? "not sure about insurance" : t(`{S} {have} ${L(v).replace(/^V A/, "VA")}`);

@@ -605,8 +605,8 @@
     insp.appendChild(el("p", { class: "hint", style: "margin:0", text: "id " + q.id + " · in " + blockOf(q.id).title }));
     insp.appendChild(field("On screen", textIn(q.prompt_screen, function (v) { edit("Edit wording", function () { q.prompt_screen = v; }, { inspector: false }); }, { area: true })));
     if (q.voice_template != null) {
-      insp.appendChild(field("Spoken by the assistant", textIn(q.voice_template, function (v) { edit("Edit spoken wording", function () { q.voice_template = v; q.prompt_voice = v.replace(/\{(\w+)\}/g, function (m, k) { return ({ S: "the person", Sc: "The person", pos: "their", obj: "them", Do: "Does", do: "does", Be: "Is", be: "is", Have: "Has", have: "has", s: "s", re: "they're", year_ago: "this time last year" })[k] || m; }); }, { inspector: false }); }, { area: true }),
-        "{S} becomes “you”, “they” or the person's name; {pos} their, {obj} them, {do}/{Do}, {be}/{Be}, {have}/{Have}; {year_ago} is the month a year back, like “December of last year”."));
+      insp.appendChild(field("Spoken by the assistant", textIn(q.voice_template, function (v) { edit("Edit spoken wording", function () { q.voice_template = v; q.prompt_voice = v.replace(/\{(\w+)\}/g, function (m, k) { return ({ S: "the person", Sc: "The person", pos: "their", obj: "them", Do: "Does", do: "does", Be: "Is", be: "is", Have: "Has", have: "has", s: "s", re: "they're" })[k] || m; }); }, { inspector: false }); }, { area: true }),
+        "{S} becomes “you”, “they” or the person's name; {pos} their, {obj} them, {do}/{Do}, {be}/{Be}, {have}/{Have}."));
     } else {
       insp.appendChild(field("Spoken by the assistant", textIn(q.prompt_voice, function (v) { edit("Edit spoken wording", function () { q.prompt_voice = v; }, { inspector: false }); }, { area: true })));
     }

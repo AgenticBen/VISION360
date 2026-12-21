@@ -259,9 +259,9 @@ function ageBand(n) {
 function examRecency(n, today, clarify) {
   const year = today.getFullYear();
   if (clarify) {
-    // Answering "was that since December 2025, or before then?"
-    if (/^ (before|before that|before then|earlier|earlier than that|longer|longer ago|longer than that) $/.test(n) || / (it was|it's|probably|i think) before /.test(n)) return { value: "more_than_year" };
-    if (/^ (since|after|after that|since then|yes since then) $/.test(n) || / (it was|it's|probably|i think) (since|after) /.test(n)) return { value: "within_year" };
+    // Answering "was that in the last 12 months, or longer ago?"
+    if (/^ (before|before that|before then|earlier|longer|longer ago|longer than that|longer than that ago|it was longer|it was longer ago) $/.test(n) || / (it was|it's|probably|i think) (before|longer) /.test(n)) return { value: "more_than_year" };
+    if (/^ (since|after|after that|since then|in the last 12 months|the last 12 months|last 12 months|in the last twelve months|the last one|the first one) $/.test(n) || / (it was|it's|probably|i think) (since|after|in the last) /.test(n)) return { value: "within_year" };
     // "You said 2025": a month on its own now means that month of 2025.
     if (clarify.year && !/\b(19|20)\d\d\b/.test(n)) n = n + clarify.year + " ";
   }
@@ -287,7 +287,7 @@ function examRecency(n, today, clarify) {
     const y = Number(yearMatch[0]);
     if (y >= year) return { value: "within_year" };
     if (y <= year - 2) return { value: "more_than_year" };
-    return { ambiguous: true, reason: `you said ${y}, and which month matters`, year: y };
+    return { ambiguous: true, reason: `you said ${y}`, year: y };
   }
   const num = findNumber(n);
   if (num !== null && / (month|months) (ago|back) /.test(n)) {
@@ -420,6 +420,13 @@ export function interpretAnswer(text, q, ctx = {}) {
     if (yn === "yes" && values.includes("yes") && !matches.some((m) => m.value === "yes")) matches.push({ value: "yes", score: 3, phrase: "yes" });
     if (yn === "no" && values.includes("no") && !matches.some((m) => m.value === "no")) matches.push({ value: "no", score: 2, phrase: "no" });
     matches.sort((a, b) => b.score - a.score);
+  }
+
+  // A plan named by company ("Blue Cross", "Aetna"): the same company sells
+  // work, Medicare and Medicaid plans, so ask which kind (question.plan_names
+  // in the workflow data) rather than guess.
+  if (!matches.length && (q.plan_names || []).some((p) => has(n, p))) {
+    return { kind: "ambiguous", options: q.plan_names_options || values.filter((v) => v !== "not_sure"), reason: null, planName: true };
   }
 
   // How-often questions that read like "has this happened?" (food, utilities,

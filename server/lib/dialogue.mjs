@@ -20,12 +20,11 @@ import {
   isTyped, formatTyped, interpretTyped, spellPhone, goBackIntent, listStepsIntent, stepNumber,
 } from "./understand.mjs";
 import { corpusView, flowMeta } from "./corpus.mjs";
-import { yearAgoLabel } from "./local-time.mjs";
 import { buildResults, resultsSpeech } from "./results.mjs";
 import { buildPlan } from "./plan.mjs";
 import { normalizeDisplay, emailStyle } from "./email-style.mjs";
 import { createOutreachDialogue } from "./dialogue-outreach.mjs";
-import { who, askOpen, askWithChoices, sectionIntro, ack, recapLine, screenLabel, greetingText, joinList, noConcernTopic } from "./phrasing.mjs";
+import { who, askOpen, askWithChoices, sectionIntro, ack, recapLine, screenLabel, greetingText, joinList, noConcernTopic, sayFor } from "./phrasing.mjs";
 
 export const POLICY_VERSION = "dialogue-2026-11-04.1";
 
@@ -392,7 +391,7 @@ export function createDialogue(ctx) {
     session.work.audit("caller", "recap_confirmed", { revision: session.revision });
     let results;
     try {
-      results = buildResults(corpus, engineState(corpus, answersOf(session), st.skippedBlocks), answersOf(session));
+      results = buildResults(corpus, engineState(corpus, answersOf(session), st.skippedBlocks), answersOf(session), whoFor(session));
     } catch (e) {
       session.work.createStaffReview("Automatic: matching failed — " + String(e.message).slice(0, 120), null, false);
       st.phase = "results";
@@ -884,7 +883,9 @@ export function createDialogue(ctx) {
     // They jumped straight into describing things: treat that as the opening.
     if (!name && words > 4) return handleOpening(session, text, ["Thanks for telling me."]);
     const hello = name ? `Nice to meet you, ${name}!` : "No problem.";
-    return reply(session, [hello, "So, tell me a little about what's going on. Is this for you or for someone else, and what kind of help are you looking for?"], { expect: "free" });
+    // What the assistant does, before the first question (testers found
+    // "tell me what's going on" too vague, Dec 21).
+    return reply(session, [hello, "Here's how this works. I'll ask a few short questions about the vision loss and what help is needed. Then I'll suggest local services that fit, and how to reach them.", "To start, is this for you or for someone else? And what kind of help are you looking for?"], { expect: "free" });
   }
 
   function resumeAfterAside(session, lead) {
@@ -957,9 +958,12 @@ export function createDialogue(ctx) {
       ? { ...keepPending, clarifyOptions: interp.options }
       : { type: "clarify", questionId: question.id, options: interp.options, year: interp.year || null };
     const qp = questionPayload(question, w);
-    // Eye exam dates: name the actual month a year back, so nobody has to
-    // work out what "within the last year" means today.
-    const yearLine = question.id === "eye_exam_recency" && interp.options.includes("within_year") && interp.options.includes("more_than_year") ? `Was that since ${yearAgoLabel()}, or before then?` : null;
+    // Eye exam dates are worked out from today's date; only an answer right
+    // on the one-year line gets this plain either-or.
+    const yearLine = question.id === "eye_exam_recency" && interp.options.includes("within_year") && interp.options.includes("more_than_year") ? "Was that in the last 12 months, or longer ago?" : null;
+    if (interp.planName && question.plan_names_voice) {
+      return reply(session, [sayFor(question.plan_names_voice, w)], { expect: "answer", question: { ...qp, options: qp.options.filter((o) => interp.options.includes(o.value) || o.value === "not_sure") } });
+    }
     return reply(session, [reason, yearLine || `Which is closer: ${joinList(names, "or")}?`], {
       expect: "answer",
       question: { ...qp, options: qp.options.filter((o) => interp.options.includes(o.value)).concat(qp.options.filter((o) => ["not_sure", "never_or_unknown"].includes(o.value) && !interp.options.includes(o.value))) },

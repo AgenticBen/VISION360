@@ -243,7 +243,7 @@ test("correcting veteran status changes recommendations as the rules require", a
   assert.equal(vaAfter, 0, "VA services drop after correction");
 });
 
-test("an eye-exam date on the one-year line asks with a real month, not a guess", async () => {
+test("an eye-exam date on the one-year line asks, rather than guessing", async () => {
   const app = await makeApp();
   const s = await startSession(app);
   const say = talker(app, s);
@@ -251,8 +251,8 @@ test("an eye-exam date on the one-year line asks with a real month, not a guess"
   let r = await say("about a year ago");
   assert.ok(!r.state.answers.some((a) => a.questionId === "eye_exam_recency"), "no date guessed");
   assert.match(r.turn.text, /Just to check/);
-  assert.match(r.turn.text, /since (January|February|March|April|May|June|July|August|September|October|November|December) 20\d\d, or before then\?/);
-  r = await say("before");
+  assert.match(r.turn.text, /Was that in the last 12 months, or longer ago\?/);
+  r = await say("longer ago");
   assert.equal(r.state.answers.find((a) => a.questionId === "eye_exam_recency").value, "more_than_year");
 });
 
