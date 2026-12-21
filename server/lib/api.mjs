@@ -47,6 +47,7 @@ import { ROOT_DIR as ROOT_DIR_CHECK } from "./corpus.mjs";
 
 import { randomUUID } from "node:crypto";
 import { REVIEW_STATUSES, reviewKind, emailFailReason, emailNeedsHandling, validEmail } from "./followups.mjs";
+import { interpretAnswer } from "./understand.mjs";
 
 const MAX_BODY = 16 * 1024;
 const ADMIN_USER = "admin";
@@ -1278,7 +1279,7 @@ export async function createApp(opts = {}) {
           const b = await readJson(req);
           return send(res, 201, await flows.create({ id: b.id, title: b.title, description: b.description, copyFrom: b.copyFrom || null, author: b.author || u.username, group: b.group || undefined }));
         }
-        const fm = p.match(/^\/api\/flows\/([a-z0-9-]{1,40})(?:\/(draft|check|publish|revert|versions)(?:\/([0-9a-z-]{7,40}))?)?$/);
+        const fm = p.match(/^\/api\/flows\/([a-z0-9-]{1,40})(?:\/(draft|check|try|publish|revert|versions)(?:\/([0-9a-z-]{7,40}))?)?$/);
         if (fm) {
           const [, id, action, arg] = fm;
           if (!action && method === "GET") return send(res, 200, await flows.get(id));
@@ -1295,6 +1296,17 @@ export async function createApp(opts = {}) {
           if (action === "draft" && method === "PUT") return send(res, 200, await flows.saveDraft(id, await readJson(req, BIG_BODY)));
           if (action === "draft" && method === "DELETE") return send(res, 200, await flows.discardDraft(id));
           if (action === "check" && method === "POST") { const b = await readJson(req, BIG_BODY); return send(res, 200, await flows.check(id, b.flow)); }
+          // "Try an answer" in the editor: how the live rules read a phrase
+          // for one question (the draft's own wording and phrasings).
+          if (action === "try" && method === "POST") {
+            const b = await readJson(req);
+            const qq = b && b.question;
+            if (!qq || !Array.isArray(qq.options) || typeof b.text !== "string") throw httpError(400, "Send a question and what someone said.");
+            const it = interpretAnswer(String(b.text).slice(0, 300), qq, { geography: corpus.geography });
+            const label = (v) => { const o = qq.options.find((x) => x.value === v); return o ? o.label_screen || o.value : String(v); };
+            const vals = it.kind === "answer" ? [].concat(it.value) : it.kind === "ambiguous" ? (it.options || []) : [];
+            return send(res, 200, { kind: it.kind, understood: it.kind === "answer", values: vals, labels: vals.map(label), note: it.detail || null });
+          }
           if (action === "publish" || action === "revert") {
             if (method !== "POST") throw httpError(405, "Method not allowed");
             requirePublishKey(req);
