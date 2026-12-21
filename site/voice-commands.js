@@ -110,6 +110,29 @@
     return null;
   };
 
+  // What helps someone see, in their own words, for the display screen before
+  // the first test: "I use high contrast and big text" gives { textSize:
+  // "200", theme: "high" }. Returns null when nothing was named. "I don't use
+  // dark mode" and "small text is fine" name nothing.
+  C.needs = function (text) {
+    var out = {}, found = false;
+    var put = function (k, v) { out[k] = v; found = true; };
+    C.norm(text).split(/\b(?:but|and|also|plus|with|then)\b/).forEach(function (p) {
+      p = p.trim();
+      if (!p || /\b(dont|do not|doesnt|not|no|never|isnt|arent)\b/.test(p) && !/\bcant\b/.test(p)) return;
+      var ptr = /\b(big|bigger|large|larger|huge)( mouse)? (pointer|cursor|mouse|arrow)\b|\b(pointer|cursor|mouse|arrow) (big|bigger|large|larger|huge)\b/;
+      if (ptr.test(p)) { put("cursor", "xl"); p = p.replace(ptr, " "); }
+      if (/\b(huge|giant|enormous|biggest|largest|(very|really|extra|super|much|even) (big|bigger|large|larger))\b/.test(p)) put("textSize", "300");
+      else if (/\b(big|bigger|large|larger|enlarged?|magnif[a-z]*|zoom(ed)?|too small)\b/.test(p) || (/\b(small|tiny|little) (text|print|letters|words|writing)\b/.test(p) && !/\b(fine|ok|okay|good)\b/.test(p))) put("textSize", "200");
+      if (/\b(high|higher|more|strong|extra) contrast\b|\byellow\b|^contrast$/.test(p)) put("theme", "high");
+      else if (/\b(white|light) (background|screen|page|mode)\b|\b(black|dark) (text |letters |writing |print )?on (a )?white\b/.test(p)) put("theme", "standard");
+      else if (/\bblue\b/.test(p)) put("theme", "blue");
+      else if (/\b(black|dark|darker) (background|screen|page|mode|colou?rs?|theme)\b|\bwhite (text |letters |writing |print )?on (a )?black\b|\bnight mode\b|\binvert[a-z]*\b|\btoo bright\b|\bglare\b|^(dark|darker|black)$/.test(p)) { if (out.theme !== "high") put("theme", "dark"); }
+      if (/\b(bold|thick|thicker|heavier)\b/.test(p)) put("bold", "on");
+    });
+    return found ? out : null;
+  };
+
   // Commands that work at any step (the rest are answers).
   C.GLOBAL = ["end", "help", "menu", "stop_listening", "repeat", "back", "skip", "pointer", "voice", "bigger", "smaller", "too_bright", "theme", "bold", "highlight", "scroll", "read"];
   C.isGlobal = function (c) { return !!c && C.GLOBAL.indexOf(c.cmd) !== -1; };

@@ -322,6 +322,9 @@ function magnification(trials, ctx) {
     const ts = textSizeFor(comfortPx);
     if (ts.extraZoom > 1) flags.push("needs_magnifier_or_zoom");
     if (reason === "max") flags.push("stopped_at_trial_limit");
+    // Never shrink the page below the size the person asked for at the start.
+    const asked = Number(ctx.start.textSize) || 0;
+    if (asked > Number(ts.textSize)) { ts.textSize = String(asked); flags.push("kept_size_asked_for"); }
     return {
       done: true,
       result: {
@@ -375,8 +378,12 @@ function tournament(options, trials, key) {
   return { done: false, prompt: { kind: key, left: champ, right: options[next], round: next } };
 }
 
-function contrast(trials) {
-  const r = tournament(THEMES, trials, "pair_theme");
+function contrast(trials, ctx) {
+  // Colors the person asked for at the start go first, on the left, so they
+  // are what every other choice is compared with (and what "same" keeps).
+  const asked = LIVE_SETTINGS.theme.includes(ctx.start.theme) ? ctx.start.theme : null;
+  const order = asked ? [asked, ...THEMES.filter((t) => t !== asked)] : THEMES;
+  const r = tournament(order, trials, "pair_theme");
   if (!r.done) return r;
   return { done: true, result: { measured_limit: null, recommended_value: r.winner, unit: "theme", tries: trials.length, flags: struggleFlags(trials), apply: { theme: r.winner } } };
 }
@@ -447,12 +454,12 @@ function cursorFirstVersion(trials) {
 // One step of a test: what to show next, or the result.
 export function next(setting, trials = [], ctx = {}) {
   const t = Array.isArray(trials) ? trials : [];
-  const c = { words: ctx.words || ["apple"], phrases: ctx.phrases || null, soundsLike: ctx.soundsLike || {}, seed: ctx.seed || "", device: ctx.device || {} };
+  const c = { words: ctx.words || ["apple"], phrases: ctx.phrases || null, soundsLike: ctx.soundsLike || {}, seed: ctx.seed || "", device: ctx.device || {}, start: ctx.start || {} };
   let out;
   if (setting === "speech_rate") out = speechRate(t);
   else if (setting === "magnification") out = magnification(t, c);
   else if (setting === "pictures") out = pictures(t, c);
-  else if (setting === "contrast") out = contrast(t);
+  else if (setting === "contrast") out = contrast(t, c);
   else if (setting === "cursor") out = cursor(t, c);
   else if (setting === "bold") out = bold(t);
   else if (setting === "highlight") out = highlight(t, c);
@@ -497,7 +504,8 @@ export function describe(setting, result) {
     const comfort = result.comfort_px || (result.measured_limit ? Number(result.measured_limit) * 2 : LADDER_UP[LADDER_UP.length - 1] * 2);
     const extra = result.extra_zoom || textSizeFor(comfort).extraZoom;
     const lim = result.measured_limit ? `smallest text read correctly: ${result.measured_limit}px` : `could not read the largest text (${result.largest_px || LADDER_UP[LADDER_UP.length - 1]}px)`;
-    return `Text size ${v}% (${lim}; comfortable size about ${comfort}px${extra > 1 ? `, needs about ${extra}x extra zoom or a magnifier` : ""})`;
+    const kept = (result.flags || []).includes("kept_size_asked_for") ? "the size asked for at the start; " : "";
+    return `Text size ${v}% (${kept}${lim}; comfortable size about ${comfort}px${extra > 1 ? `, needs about ${extra}x extra zoom or a magnifier` : ""})`;
   }
   if (setting === "pictures") return result.measured_limit ? `Pictures: smallest picture recognized ${result.measured_limit}px; icons and pictures about ${v}px should be comfortable` : `Pictures: could not recognize the largest picture (${result.largest_px || PICTURE_LADDER_UP[PICTURE_LADDER_UP.length - 1]}px)`;
   if (setting === "contrast") return `Colors: ${{ high: "high contrast (yellow and white on black)", dark: "light text on dark", standard: "dark text on white" }[v] || v}`;
@@ -561,11 +569,27 @@ export const LIVE_SETTINGS = {
   cursorColor: CURSOR_COLORS,
   rate: RATES.map(String),
 };
+// What the person asked for before the first test ("big text", "dark
+// background"), from the choices they made on the display screen. Cleaned
+// here; kept with the other changes, marked via "start".
+export function cleanStart(raw) {
+  const out = {};
+  for (const k of ["textSize", "theme", "bold", "cursor"]) {
+    const v = raw && raw[k] != null ? String(raw[k]) : "";
+    if (LIVE_SETTINGS[k].includes(v)) out[k] = v;
+  }
+  return out;
+}
+export function startSettings(c) {
+  const out = {};
+  for (const ch of (c && Array.isArray(c.setting_changes) ? c.setting_changes : [])) if (ch.via === "start") out[ch.setting] = ch.value;
+  return out;
+}
 const LIVE_WORDS = { textSize: "text size", theme: "colors", bold: "bold", cursor: "pointer size", cursorColor: "pointer color", rate: "speaking speed", highlight: "word highlighting" };
 const VALUE_WORDS = { standard: "dark on white", blue: "white on dark blue", dark: "light on dark", high: "yellow and white on black", xl: "extra large" };
 export function settingChangeWords(ch) {
   const v = ch.setting === "textSize" ? `${ch.value}%` : ch.setting === "rate" ? `${ch.value}x` : VALUE_WORDS[ch.value] || ch.value;
-  return `${LIVE_WORDS[ch.setting] || ch.setting} → ${v} (${ch.via === "voice" ? "by voice" : "from the menu"}${ch.step ? `, during ${(PRETTY[ch.step] || ch.step).toLowerCase()}` : ""})`;
+  return `${LIVE_WORDS[ch.setting] || ch.setting} → ${v} (${ch.via === "start" ? "asked for at the start" : ch.via === "voice" ? "by voice" : "from the menu"}${ch.step ? `, during ${(PRETTY[ch.step] || ch.step).toLowerCase()}` : ""})`;
 }
 
 // ---------------------------------------------------------------- staff side
@@ -581,6 +605,7 @@ const FLAG_WORDS = {
   slow_step: "took a long time on a step",
   stopped_at_trial_limit: "stopped at the trial limit",
   no_pointer_on_this_device: "no pointer on this device",
+  kept_size_asked_for: "kept the larger text size they asked for at the start",
 };
 export function flagWords(flags) { return (flags || []).map((f) => FLAG_WORDS[f] || f.replace(/_/g, " ")); }
 

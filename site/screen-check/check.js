@@ -358,7 +358,7 @@
     setListen("", "Heard: " + t);
     // The screen's own meaning first ("faster" on the speed test), then
     // commands that work anywhere, then the screen's answer.
-    if (cmd && st.onCommand && st.onCommand(cmd) === true) return;
+    if (cmd && st.onCommand && st.onCommand(cmd, t) === true) return;
     if (cmd && K.isGlobal(cmd)) return command(cmd, "voice");
     if (st.busy) return;
     onText(t, n, cmd, alts);
@@ -564,7 +564,12 @@
       ], actions: actions, focus: false });
     // Talk first: a few seconds after opening, or on the first tap or key.
     var started = false;
-    function welcome() { if (started || st.id || st.sr || st.leftStart) return; started = true; say(ASSESS && C.say.assessIntro ? C.say.assessIntro : C.say.intro).then(function (ok) { if (!ok && st.blocked) { started = false; } else listen(function (t, n) { if (/\b(ready|start|yes|begin|go)\b/.test(n)) begin(); }); }); }
+    function welcome() { if (started || st.id || st.sr || st.leftStart) return; started = true; say(ASSESS && C.say.assessIntro ? C.say.assessIntro : C.say.intro).then(function (ok) { if (!ok && st.blocked) { started = false; } else listen(function onAns(t, n) {
+      // "Big text please" works here too; anything else keeps it listening.
+      var want = K ? K.needs(t) : null;
+      if (want) { D.set(want); st.asked = Object.assign(st.asked || {}, want); syncMenu(); return say(C.say.displayStart).then(function () { listen(onAns); }); }
+      if (/\b(ready|start|yes|begin|go)\b/.test(n)) begin(); else listen(onAns);
+    }); }); }
     st.leftStart = false;
     clearTimeout(st.welcomeTimer);
     st.welcomeTimer = setTimeout(welcome, 2500);
@@ -602,7 +607,7 @@
       if (!st.sr && (canListen || canSpeak)) $("voice-row").hidden = false;
       syncListenBtn();
       if (st.sr) return showDevice();
-      showPractice();
+      showDisplay();
     }).catch(function (e) {
       alertNow(e.message);
       $("stage-sub").textContent = e.message;
@@ -622,6 +627,75 @@
       var i = 0; while (i < c.steps.length && c.steps[i].done) i++;
       runStep(i);
     }).catch(function () { try { sessionStorage.removeItem(KEY); } catch (e) {} showStart(null); });
+  }
+
+  // Before anything is tested: what makes a screen easier to see? (Dec 21:
+  // the colors came halfway through, and Omar couldn't read the screens
+  // before them.) Changes show right away, so the person can keep going until
+  // it looks right. What they pick is kept, and the tests start from it: their
+  // colors are compared first, and the text never gets smaller than they
+  // asked for.
+  var DISPLAY_SIZES = [["100", "Regular text"], ["200", "Big text"], ["300", "Very big text"]];
+  var DISPLAY_THEMES = [["standard", "White background"], ["dark", "Dark background"], ["high", "High contrast"]];
+  function showDisplay() {
+    st.phase = "pre";
+    // Only what this person picks here counts as asked for: on a shared
+    // computer the page may still have the last person's size and colors.
+    var asked = st.asked || {}, changed = !!st.asked;
+    function draw() {
+      var cur = D.get();
+      [].forEach.call(document.querySelectorAll("#stage [data-look]"), function (b) { b.setAttribute("aria-pressed", String(cur[b.getAttribute("data-look")] === b.getAttribute("data-value"))); });
+      syncMenu();
+    }
+    function set(patch) { D.set(patch); Object.assign(asked, patch); changed = true; draw(); }
+    function go() {
+      if (st.busy) return;
+      lock(); stopSpeaking();
+      api("POST", "/api/check/" + st.id + "/details", { start: asked }).catch(function () {}).then(showPractice);
+    }
+    function step(by) {
+      var sizes = ["100", "200", "300", "400"], cur = Number(D.get().textSize);
+      var next = by > 0 ? sizes.filter(function (s) { return Number(s) > cur; })[0] : sizes.filter(function (s) { return Number(s) < cur; }).pop();
+      if (!next) return again(by > 0 ? C.say.sizeMax : C.say.sizeMin);
+      set({ textSize: next }); again(C.say.displayDone);
+    }
+    function again(line) { say(line).then(function () { listen(onAns); }); }
+    function take(want) { set(want); again(C.say.displayDone); }
+    function onAns(t, n) {
+      var want = K ? K.needs(t) : null;
+      if (want) return take(want);
+      if (/\b(ready|go on|next|continue|keep|fine|good|great|perfect|better|okay|ok|none|nothing|neither|skip|not sure|don't know|don't need)\b/.test(n)) return go();
+      // After a change "yes" means it's easier. Before one, it needs a "which".
+      if (YES.test(n)) return changed ? go() : again(C.say.displayWhich);
+      if (NO.test(n)) return changed ? again(C.say.displayWhich) : go();
+      again(C.say.displayWhich);
+    }
+    var group = function (key, title, list) {
+      return el("div", { class: "look-group", role: "group", "aria-label": title }, list.map(function (x) {
+        var patch = {}; patch[key] = x[0];
+        return el("button", { type: "button", class: "look-btn" + (key === "theme" ? " theme-" + x[0] : " look-size-" + x[0]), "data-look": key, "data-value": x[0], "aria-pressed": "false",
+          onclick: function () { stopSpeaking(); take(patch); } }, [x[1]]);
+      }));
+    };
+    screen({ title: "What is easier for you to see?", sub: "Pick a text size and colors. The page changes right away. Then choose Go on.", resume: showDisplay,
+      body: [group("textSize", "Text size", DISPLAY_SIZES), group("theme", "Colors", DISPLAY_THEMES)],
+      actions: [{ label: "Go on", primary: true, keyHint: "Space", onClick: go }],
+      speak: C.say.displayAsk, listen: onAns,
+      onCommand: function (c, t) {
+        if (c.cmd === "bigger") {
+          var want = K.needs(t);
+          if (!changed && want && want.textSize && Number(want.textSize) > Number(D.get().textSize)) take(want); else step(1);
+          return true;
+        }
+        if (c.cmd === "smaller") { step(-1); return true; }
+        if (c.cmd === "theme") { take({ theme: c.value }); return true; }
+        if (c.cmd === "too_bright") { take({ theme: "dark" }); return true; }
+        if (c.cmd === "bold") { take({ bold: c.value }); return true; }
+        if (c.cmd === "pointer") { take({ cursor: c.value === "bigger" ? "xl" : "default" }); return true; }
+        if (c.cmd === "skip" || (c.cmd === "read" && c.value === "continue")) { go(); return true; }
+        return false;
+      } });
+    draw();
   }
 
   function showPractice() {
@@ -719,7 +793,7 @@
   function applyResult(res) {
     var a = res.apply || {};
     var patch = {};
-    ["textSize", "theme", "cursor", "cursorColor", "bold"].forEach(function (k) { if (a[k] !== undefined) patch[k] = a[k]; });
+    ["textSize", "theme", "cursor", "cursorColor", "bold", "highlight"].forEach(function (k) { if (a[k] !== undefined) patch[k] = a[k]; });
     if (Object.keys(patch).length) D.set(patch); else D.set({});
     if (a.rate) { st.rate = String(a.rate); saveRate(a.rate); }
     st.onN = null;

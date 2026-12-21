@@ -243,3 +243,28 @@ body.assess:has(.a-side:not([hidden])) .check-main { padding-right: 104px; }
 @keyframes v360-wander { from { transform: translateX(-28px); } to { transform: translateX(28px); } }
 @media (prefers-reduced-motion: reduce) { .pointer-move { animation: none; } }
 .stage-sub.visually-hidden { position: absolute !important; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+/* The display screen before the first test. The words are big before anything
+   is chosen, and each color button shows its own colors. */
+.look-group { display: flex; flex-wrap: wrap; gap: 0.8rem; margin: 0 0 1rem; }
+.look-btn { font: inherit; font-weight: 800; font-size: min(max(1.2rem, 28px), 11vw); line-height: 1.2; flex: 1 1 11rem; max-width: 100%; min-width: 0; min-height: 88px; padding: 0.5rem 0.8rem; border: 3px solid var(--ink); border-radius: 12px; background: var(--page); color: var(--ink); cursor: pointer; overflow-wrap: anywhere; }
+.look-btn.theme-standard { background: #fff; color: #16191d; }
+.look-btn.theme-dark { background: #11151b; color: #f1f4f8; }
+.look-btn.theme-high { background: #000; color: #ffd24a; }
+.look-btn[aria-pressed="true"] { outline: 6px solid var(--accent); outline-offset: 3px; }
+.look-btn[aria-pressed="true"]::before { content: "\2713\00a0" / ""; }
+.look-btn:focus-visible { outline: 8px solid #ffd24a; outline-offset: 3px; box-shadow: 0 0 0 14px #000; }
+@media (max-width: 640px) {
+  .look-group { gap: 0.6rem; }
+  .look-btn { font-size: min(max(1.1rem, 22px), 11vw); min-height: 64px; padding: 0.4rem 0.5rem; flex-basis: 8.5rem; }
+}
+/* At very big text the bar's words and buttons no longer fit side by side
+   (they pushed the page wider than the screen): one under the other. */
+html:is([data-textsize="300"], [data-textsize="400"]) .a-caption-row { grid-template-columns: minmax(0, 1fr); }
+html:is([data-textsize="300"], [data-textsize="400"]) .a-caption-row > * { grid-column: 1; grid-row: auto; min-width: 0; }
+@media (max-width: 640px) {
+  html[data-textsize="200"] .a-caption-row { grid-template-columns: minmax(0, 1fr); }
+  html[data-textsize="200"] .a-caption-row > * { grid-column: 1; grid-row: auto; min-width: 0; }
+}
+#listen-text { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 640px) { html:is([data-textsize="300"], [data-textsize="400"]) .listen-status { font-size: min(1em, 10vw); } }
