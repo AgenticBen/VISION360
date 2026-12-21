@@ -62,6 +62,8 @@
   function savedRate() {
     try { var r = (JSON.parse(localStorage.getItem(ASSIST_KEY) || "{}") || {}).rate; return ["0.7", "0.85", "1", "1.2", "1.4"].indexOf(String(r)) !== -1 ? String(r) : "1"; } catch (e) { return "1"; }
   }
+  // Chosen in the Resource Assistant on this device.
+  function usesReader() { try { return !!(JSON.parse(localStorage.getItem(ASSIST_KEY) || "{}") || {}).screenReader; } catch (e) { return false; } }
   function saveRate(r) {
     try { var s = JSON.parse(localStorage.getItem(ASSIST_KEY) || "{}") || {}; s.rate = String(r); s.speedRev = 1; localStorage.setItem(ASSIST_KEY, JSON.stringify(s)); } catch (e) {}
   }
@@ -158,7 +160,9 @@
   function say(text, rate, opts) {
     var o = opts || {};
     st.lastSay = text;
-    announce(text);
+    // Only for a screen reader. With the page's own voice on, sending the same
+    // words to VoiceOver made the two talk over each other.
+    if (st.sr) announce(text);
     var hl = o.hl != null ? o.hl : D.get().highlight === "on";
     var light = null;
     if (text) {
@@ -233,7 +237,43 @@
         })
         .catch(function () { return device(); });
     } else p = device();
-    return p.then(function (ok) { lastTalk = Date.now(); if (my === speakToken) setListen("", ""); return ok; });
+    return p.then(function (ok) { lastTalk = Date.now(); if (my === speakToken) { setListen("", ""); if (!ok && (st.blocked || (!canSpeak && !natural))) announce(text); } return ok; });
+  }
+
+  // A short line on the way to the next screen ("Okay, I've skipped that
+  // test"). With a screen reader it opens the next screen's text instead: a
+  // separate announcement would be cut off when the next heading takes focus.
+  function tell(line) {
+    if (!st.sr) return say(line);
+    st.note = line || "";
+    return Promise.resolve(false);
+  }
+
+  // ------------------------------------------------------------- screen reader
+  // The page can't tell that VoiceOver is on, so the person says so: on the
+  // first screen, in the Menu, or by voice. The page's voice and microphone go
+  // off, each screen starts at its heading, and the tests that need the voice
+  // or a mouse are left out. Kept for this tab, so a reload stays quiet.
+  function keepSession() { try { if (st.id && !st.closed) sessionStorage.setItem(KEY, JSON.stringify({ id: st.id, token: st.token, sr: st.sr })); } catch (e) {} }
+  function screenReader(on) {
+    if (st.sr === on) return Promise.resolve();
+    st.sr = on;
+    stopSpeaking();
+    if (on) { micOff(); bargeIn(false); if (st.reader) { st.reader.token++; st.reader = null; setReading(null); } }
+    $("voice-row").hidden = on || !(canListen || canSpeak);
+    syncMenu(); syncSide(); keepSession();
+    if (!st.id) { if (on) begin(); return Promise.resolve(); }
+    if (st.closed || st.phase === "post") { announce(on ? C.say.screenReader : ""); return Promise.resolve(); }
+    if (on) st.note = C.say.screenReader;
+    var d = Object.assign({}, st.device, { skipPointer: on });
+    return api("POST", "/api/check/" + st.id + "/details", { device: d }).then(function (j) {
+      st.device = j.check.device; st.plan = j.check.plan;
+      // The display choice and the practice are for eyes and the microphone.
+      if (on && (st.resume === showDisplay || st.resume === showPractice)) return showDevice();
+      if (st.phase !== "test") return st.resume ? st.resume() : null;
+      var i = 0; while (i < j.check.steps.length && j.check.steps[i].done) i++;
+      runStep(i);
+    }).catch(function (e) { alertNow(e.message); });
   }
 
   // ------------------------------------------------------------- listening
@@ -358,6 +398,7 @@
     var offered = K && (K.parse(t) || K.cantReadPrint(t));
     if (!offered && Date.now() - lastTalk < 2500 && n.split(" ").length >= 3 && norm(st.lastSay).indexOf(n) !== -1) return;
     armed = false;
+    if (K && K.usesScreenReader(t)) return screenReader(true);
     var cmd = K ? K.parse(t) : null;
     setListen("", "Heard: " + t);
     // The screen's own meaning first ("faster" on the speed test), then
@@ -396,9 +437,13 @@
     st.onDigit = o.onDigit || null;
     st.onCommand = o.onCommand || null;
     if (o.resume !== undefined) st.resume = o.resume;
-    $("stage-h").textContent = o.title;
-    $("stage-sub").textContent = o.sub || "";
-    $("stage-sub").hidden = !o.sub;
+    // With a screen reader: what just happened, where they are, then what to do.
+    var title = st.sr && o.srTitle ? o.srTitle : o.title;
+    var sub = st.sr ? [st.note, o.progress ? o.progress + "." : "", o.srSub || o.sub].filter(Boolean).join(" ") : o.sub;
+    st.note = "";
+    $("stage-h").textContent = title;
+    $("stage-sub").textContent = sub || "";
+    $("stage-sub").hidden = !sub;
     // During the tests the small line under the heading is for screen
     // readers only: the people taking them often can't read it (Dec 21).
     $("stage-sub").classList.toggle("visually-hidden", st.phase === "test" || st.phase === "pre");
@@ -407,7 +452,7 @@
     var acts = $("stage-actions"); acts.textContent = "";
     primary = null;
     (o.actions || []).forEach(function (a) {
-      var b = el("button", { type: "button", class: "btn " + (a.primary ? "btn-primary" : "btn-secondary"), disabled: a.disabled ? true : null, onclick: a.onClick }, [a.label, a.keyHint ? el("span", { class: "hint-key", text: " (" + a.keyHint + ")" }) : null]);
+      var b = el("button", { type: "button", class: "btn " + (a.primary ? "btn-primary" : "btn-secondary"), disabled: a.disabled ? true : null, onclick: a.onClick }, [a.label, a.keyHint && !TOUCH ? el("span", { class: "hint-key", text: " (" + a.keyHint + ")" }) : null]);
       if (a.id) b.id = a.id;
       if (a.primary) primary = b;
       acts.appendChild(b);
@@ -423,7 +468,7 @@
     var shown = body.querySelector(".word-box");
     var fits = !!body.querySelector(":scope > .pair, :scope > .pick-grid");
     document.body.classList.toggle("read-test", !!shown && !shown.classList.contains("pic-box"));
-    if (o.focus !== false) { try { (o.focusEl || $("stage")).focus({ preventScroll: !!shown || fits }); } catch (e) {} }
+    if (o.focus !== false) { try { (st.sr ? $("stage-h") : o.focusEl || $("stage")).focus({ preventScroll: !!shown || fits }); } catch (e) {} }
     if (shown) { try { shown.scrollIntoView({ block: "center" }); } catch (e) { shown.scrollIntoView(); } }
     fitTest(true);
     setTimeout(function () { fitTest(true); }, 80);
@@ -431,7 +476,8 @@
     setTimeout(keepTestInView, 80);
     st.trialStart = Date.now();
     st.repeats = 0;
-    var p = o.speak ? say(o.speak, o.rate) : Promise.resolve();
+    // The heading has just taken focus; the text under it has the instructions.
+    var p = o.speak && !st.sr ? say(o.speak, o.rate) : Promise.resolve();
     p.then(function () { if (o.listen) listen(o.listen); });
   }
 
@@ -549,13 +595,17 @@
     return d;
   }
 
+  // No key hints ("Space", "1") where there is no keyboard.
+  var TOUCH = detectDevice().touchOnly;
+
   // ------------------------------------------------------------- the flow
   function showStart(resume) {
     var actions = [
       { label: "Start", primary: true, keyHint: "Space", onClick: function () { begin(); } },
-      { label: "I use a screen reader", onClick: function () { st.sr = true; stopSpeaking(); micOff(); $("voice-row").hidden = true; announce(C.say.screenReader); begin(); } },
       { label: "I have a code from before", onClick: function () { showCode(); } },
     ];
+    // First, so it's the first button a screen reader reaches.
+    actions.unshift({ label: "I use a screen reader", onClick: function () { screenReader(true); } });
     if (resume) actions.unshift({ label: "Carry on where I left off", onClick: function () { carryOn(resume); } });
     if (ASSESS) actions.push({ label: "Answer questions instead", onClick: function () { location.href = INTERVIEW_URL; } });
     st.phase = "start";
@@ -564,6 +614,7 @@
         ? "A live check of what you can see on this screen: read short phrases out loud, name pictures, and pick the colors and pointer that are easiest for you. It takes about ten minutes. Answer by talking, with the keyboard, or by tapping."
         : "Find the text size, colors, speaking speed and pointer that are easiest for you. It takes about ten minutes. Answer by talking, with the keyboard, or by tapping.",
       body: [
+        el("p", { text: "Using VoiceOver or another screen reader? Choose \"I use a screen reader\" and this page won't talk over it." }),
         el("p", { class: "hint", text: "Your answers are kept private, for Lions Services staff only. This isn't a medical eye exam." }),
         ASSESS ? el("p", { class: "hint", text: "If your vision changed suddenly, or you have eye pain, please contact an eye doctor or urgent care today." }) : null,
         ASSESS ? el("p", { class: "hint", text: "Helping someone? Let the person with low vision sit at the screen and answer." }) : null,
@@ -578,7 +629,13 @@
     }); }); }
     st.leftStart = false;
     clearTimeout(st.welcomeTimer);
-    st.welcomeTimer = setTimeout(welcome, 2500);
+    // Not on its own if this device's assistant is set for a screen reader, or
+    // if someone is already moving around the page with the keyboard.
+    if (!usesReader()) st.welcomeTimer = setTimeout(welcome, 2500);
+    document.addEventListener("keydown", function moving(e) {
+      if (/^(Tab|Arrow\w+|Home|End)$/.test(e.key) || e.ctrlKey || e.altKey || e.metaKey) { if (!started) clearTimeout(st.welcomeTimer); }
+      document.removeEventListener("keydown", moving, true);
+    }, true);
     function first(e) { if (e.target && e.target.closest && e.target.closest(".stage-actions")) return; if (st.blocked || !started) { st.blocked = false; started = false; setTimeout(welcome, 50); } document.removeEventListener("pointerdown", first, true); }
     document.addEventListener("pointerdown", first, true);
   }
@@ -608,11 +665,12 @@
     if (st.sr) dev.skipPointer = true; // the pointer test needs a mouse and eyes on the screen
     st.deviceKey = dev.key;
     api("POST", "/api/check/start", { device: dev, from: from, code: code ? String(code) : undefined }).then(function (j) {
-      try { sessionStorage.removeItem(FROM_KEY); sessionStorage.setItem(KEY, JSON.stringify({ id: j.id, token: j.token })); } catch (e) {}
+      try { sessionStorage.removeItem(FROM_KEY); } catch (e) {}
       st.id = j.id; st.token = j.token; st.code = j.code; st.plan = j.plan; st.device = j.device;
+      keepSession();
       if (!st.sr && (canListen || canSpeak)) $("voice-row").hidden = false;
       syncListenBtn();
-      if (st.sr) return showDevice();
+      if (st.sr) { st.note = C.say.screenReader; return showDevice(); }
       showDisplay();
     }).catch(function (e) {
       alertNow(e.message);
@@ -623,12 +681,13 @@
   function carryOn(saved) {
     leaveStart();
     st.id = saved.id; st.token = saved.token;
+    if (saved.sr) { st.sr = true; micOff(); $("voice-row").hidden = true; }
     api("GET", "/api/check/" + st.id).then(function (j) {
       var c = j.check;
       st.code = c.code; st.plan = c.plan; st.device = c.device;
       if (c.status !== "started") return showResults(c);
       st.phase = "test";
-      if (canListen || canSpeak) $("voice-row").hidden = false;
+      if (!st.sr && (canListen || canSpeak)) $("voice-row").hidden = false;
       syncListenBtn();
       var i = 0; while (i < c.steps.length && c.steps[i].done) i++;
       runStep(i);
@@ -783,7 +842,7 @@
       var line = C.say[DONE_LINE[setting]];
       if (r.result.recommended_value === "not_tested") line = "";
       if (r.result.recommended_value === "cant_read_print") line = C.say.noPrint;
-      return say(line).then(function () { runStep(st.stepIdx + 1); });
+      return tell(line).then(function () { runStep(st.stepIdx + 1); });
     }
     var p = r.prompt;
     var firstTime = !st.first[setting]; st.first[setting] = true;
@@ -838,7 +897,9 @@
     // Not this phrase but reading at all: on to the pictures.
     var noPrint = function () { send("magnification", { no_print: true }); };
     var box = el("div", { class: "word-box" + (phrase ? " phrase-box" : ""), "aria-hidden": "true" }, [el("span", { class: "word", style: "font-size:" + p.px + "px", text: p.word })]);
-    screen({ title: phrase ? "Read this out loud" : "What word do you see?", sub: "Sit about two feet from the screen. " + (phrase ? "Read the phrase out loud, or type it." : "Say the word, or type it.") + " If you can't read it, that's fine: choose \"I can't tell\".", progress: progressText(st.stepIdx) + " — " + what + " " + p.n,
+    screen({ title: phrase ? "Read this out loud" : "What word do you see?", sub: "Sit about two feet from the screen. " + (phrase ? "Read the phrase out loud, or type it." : "Say the word, or type it.") + " If you can't read it, that's fine: choose \"I can't tell\".",
+      srTitle: "Type the " + what + " you see",
+      srSub: !firstTime ? "Type the next " + what + ", or choose \"I can't tell\" or \"I can't read print\"." : "This checks what your eyes can see, so the " + what + " on the screen is hidden from your screen reader. If you can see it, type it. If not, choose \"I can't tell\". To skip the reading, choose \"I can't read print\".", progress: progressText(st.stepIdx) + " — " + what + " " + p.n,
       body: [box, el("form", { class: "answer-row", onsubmit: function (e) { e.preventDefault(); if (input.value.trim()) go(input.value); } }, [el("label", { for: "word-in", text: "Type the " + what }), input, el("button", { type: "submit", class: "btn btn-primary", text: "Done" })])],
       actions: [{ label: "I can't tell", onClick: cant }, { label: "I can't read print", onClick: noPrint }],
       // After two misses with nothing read, say the way out again.
@@ -873,7 +934,9 @@
     var box = el("div", { class: "word-box pic-box" }, [pictureSvg(p.picture, p.px)]);
     var acts = (p.choices || ["house", "apple", "circle", "square"]).map(function (c, i) { return { label: PIC_LABEL[c] || c, keyHint: String(i + 1), onClick: function () { go(c); } }; });
     acts.push({ label: "I can't tell", onClick: cant });
+    if (st.sr) acts.push({ label: "Skip the pictures", onClick: function () { skipStep(); } });
     screen({ title: "What picture do you see?", sub: "Sit about two feet from the screen. A house, an apple, a circle or a square. Say it, or press its button. If you can't tell, that's fine: choose \"I can't tell\".", progress: progressText(st.stepIdx) + " — picture " + p.n,
+      srSub: !firstTime ? "Choose house, apple, circle or square, or \"I can't tell\"." : "This checks what your eyes can see, so your screen reader can't describe the picture. If you can see it, choose house, apple, circle or square. If not, choose \"I can't tell\", or \"Skip the pictures\".",
       body: [box], actions: acts,
       onDigit: function (k) { var c = (p.choices || [])[k - 1]; if (c) go(c); },
       speak: firstTime ? C.say.picIntro : C.say.picNext,
@@ -915,7 +978,8 @@
     };
     var title = kind === "cursor" ? "Which pointer is easier to see?" : "Which is easier to read?";
     var speak = kind === "theme" ? (firstTime ? C.say.contrastIntro : C.say.contrastNext) : kind === "bold" ? C.say.boldIntro : C.say.cursorColor;
-    screen({ title: title, sub: "Choose a side, or \"About the same\".", progress: progressText(st.stepIdx),
+    screen({ title: title, sub: "Choose a side, or \"About the same\".",
+      srSub: "The next two buttons show the same sentence in two different looks. If you can see them, choose the one that's easier to read. If not, choose \"About the same\".", progress: progressText(st.stepIdx),
       body: [pairBox(side, go)],
       actions: [{ label: "About the same", onClick: function () { go("same"); } }, { label: "I can't tell", onClick: function () { go("same"); } }],
       speak: speak,
@@ -1072,7 +1136,7 @@
     }
     form.addEventListener("submit", function (e) { e.preventDefault(); submit(); });
     screen({ title: "How should we contact you?", sub: "Only Lions Services staff see this.", body: [form], actions: [{ label: "Send", primary: true, onClick: submit }, { label: "Back", onClick: function () { showContact(); } }], focusEl: null });
-    try { $("c-name").focus(); } catch (e) {}
+    if (!st.sr) { try { $("c-name").focus(); } catch (e) {} }
   }
 
   function finish(body) {
@@ -1114,22 +1178,24 @@
         wrap.appendChild(el("ol", null, steps.map(function (x) { all.push(x); return el("li", { text: x }); })));
       });
       var row = el("div", { class: "stage-actions" });
-      row.appendChild(el("button", { type: "button", class: "btn btn-secondary", text: "Read the steps aloud", onclick: function () { readSteps(all); } }));
+      if (!st.sr) row.appendChild(el("button", { type: "button", class: "btn btn-secondary", text: "Read the steps aloud", onclick: function () { readSteps(all); } }));
       wrap.appendChild(row);
       wrap.appendChild(el("p", { class: "hint", text: "Menus can move a little between system versions. Lions Services can help: 704-921-1527." }));
       var other = el("p", { class: "hint" }, ["Different device? "]);
       Object.keys(G).filter(function (k) { return k.charAt(0) !== "_" && k !== sys; }).forEach(function (k, i) {
         if (i) other.appendChild(document.createTextNode(" · "));
-        other.appendChild(el("button", { type: "button", class: "linkish", text: G[k].name, onclick: function () { render(k); } }));
+        other.appendChild(el("button", { type: "button", class: "linkish", text: G[k].name, onclick: function () { pick(k); } }));
       });
       wrap.appendChild(other);
     }
+    // The button just pressed is gone, so go to the new heading.
+    function pick(sys) { render(sys); var h = wrap.querySelector("h2"); h.setAttribute("tabindex", "-1"); try { h.focus(); } catch (e) {} }
     if (os) render(os);
     else {
       wrap.appendChild(el("h2", { id: "guide-h", text: "Set this up on your own device" }));
       wrap.appendChild(el("p", { text: "Which do you use?" }));
       var row = el("div", { class: "stage-actions" });
-      Object.keys(G).filter(function (k) { return k.charAt(0) !== "_"; }).forEach(function (k) { row.appendChild(el("button", { type: "button", class: "btn btn-secondary", text: G[k].name, onclick: function () { render(k); } })); });
+      Object.keys(G).filter(function (k) { return k.charAt(0) !== "_"; }).forEach(function (k) { row.appendChild(el("button", { type: "button", class: "btn btn-secondary", text: G[k].name, onclick: function () { pick(k); } })); });
       wrap.appendChild(row);
     }
     return wrap;
@@ -1364,6 +1430,8 @@
     var scriptOff = document.body.classList.contains("script-off");
     [].forEach.call(document.querySelectorAll("[data-script]"), function (b) { b.setAttribute("aria-pressed", String((b.getAttribute("data-script") === "off") === scriptOff)); });
     $("m-pause").textContent = st.listenOn ? "Pause listening" : "Start listening";
+    $("m-sr").textContent = st.sr ? "Turn the page's voice back on" : "I use a screen reader";
+    $("m-voice").hidden = $("m-hl").hidden = $("m-listening").hidden = st.sr;
     $("m-pointer").hidden = !!(st.device && st.device.touchOnly);
     var inTests = !!st.id && !st.closed && (st.phase === "test" || st.phase === "review");
     $("m-back").disabled = !inTests || (st.phase === "test" && st.stepIdx === 0);
@@ -1395,6 +1463,7 @@
   $("m-faster").addEventListener("click", function () { voice("faster", "menu", true); });
   $("m-repeat").addEventListener("click", function () { st.repeats++; after(st.lastSay); });
   $("m-pause").addEventListener("click", function () { st.listenOn = !st.listenOn; syncListenBtn(); syncMenu(); if (st.listenOn && waiting) listen(waiting); });
+  $("m-sr").addEventListener("click", function () { closeMenu(false); screenReader(!st.sr); });
   $("m-end").addEventListener("click", function () { closeMenu(false); askEnd(); });
   $("m-back").addEventListener("click", function () { closeMenu(false); goBack(); });
   [].forEach.call(document.querySelectorAll("[data-script]"), function (b) {
@@ -1580,14 +1649,14 @@
     var setting = st.plan[prev];
     return api("POST", "/api/check/" + st.id + "/back", { setting: setting }).then(function () {
       st.first[setting] = false;
-      return say(C.say.back);
+      return tell(C.say.back);
     }).then(function () { runStep(prev); }).catch(function (e) { alertNow(e.message); });
   }
   function skipStep() {
     if (!st.id || st.closed || st.phase !== "test") return after(C.say.notInTest);
     var setting = st.plan[st.stepIdx];
     stopListening(); lock();
-    return api("POST", "/api/check/" + st.id + "/skip", { setting: setting }).then(function () { return say(C.say.skipped); })
+    return api("POST", "/api/check/" + st.id + "/skip", { setting: setting }).then(function () { return tell(C.say.skipped); })
       .then(function () { runStep(st.stepIdx + 1); })
       .catch(function (e) { if (e.status === 409) return runStep(st.stepIdx + 1); st.busy = false; alertNow(e.message); });
   }
@@ -1601,7 +1670,7 @@
       var c = j.check;
       var done = c.steps.filter(function (x) { return x.done; });
       var notYet = c.steps.filter(function (x) { return !x.done; });
-      var keep = function () { st.phase = phase; say(C.say.keepGoing).then(function () { if (resume) resume(); else runStep(st.stepIdx); }); };
+      var keep = function () { st.phase = phase; tell(C.say.keepGoing).then(function () { if (resume) resume(); else runStep(st.stepIdx); }); };
       screen({ title: "End the assessment now?", sub: "Everything you've done so far is saved for Lions Services staff.",
         body: [
           el("h2", { class: "a-sub-h", text: "Saved" }),
@@ -1625,7 +1694,6 @@
     var at = st.phase === "test" ? st.plan[st.stepIdx] : undefined;
     api("POST", "/api/check/" + st.id + "/end", { at: at }).then(function (j) {
       st.closed = true;
-      say(C.say.ended);
       showResults(j.check);
     }).catch(function (e) {
       if (e.status === 409) return api("GET", "/api/check/" + st.id).then(function (j) { showResults(j.check); });

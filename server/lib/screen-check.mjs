@@ -569,7 +569,8 @@ export function normalizeCode(text) {
 
 // Which tests a device gets, in order.
 export function plan(device = {}) {
-  const steps = ["speech_rate", "magnification", "pictures", "contrast"];
+  // With a screen reader the page's own voice is off, so its speed isn't asked.
+  const steps = [...(device.skipPointer ? [] : ["speech_rate"]), "magnification", "pictures", "contrast"];
   if (!device.touchOnly && !device.skipPointer) steps.push("cursor");
   steps.push("bold");
   // Screen-reader users hear everything already; the highlight is for eyes.

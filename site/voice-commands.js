@@ -133,6 +133,11 @@
     return found ? out : null;
   };
 
+  // "I use VoiceOver" (or another screen reader): the page stops talking.
+  C.usesScreenReader = function (text) {
+    return /\b(screen ?reader|voice ?over|talk ?back|nvda|jaws)\b/.test(C.norm(text)) && !/\b(dont|do not|not|no|never)\b/.test(C.norm(text));
+  };
+
   // "I can't read print" on the reading test: reading at all, not this one
   // phrase ("I can't read it" is just a miss).
   C.cantReadPrint = function (text) {
