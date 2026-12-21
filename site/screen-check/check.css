@@ -268,3 +268,12 @@ html:is([data-textsize="300"], [data-textsize="400"]) .a-caption-row > * { grid-
 }
 #listen-text { min-width: 0; overflow-wrap: anywhere; }
 @media (max-width: 640px) { html:is([data-textsize="300"], [data-textsize="400"]) .listen-status { font-size: min(1em, 10vw); } }
+
+/* The reading test: "I can't tell" and "I can't read print" sit above the
+   phrase, beside the heading, so the bar at the bottom never covers them. */
+.read-test .stage { display: grid; grid-template-columns: 1fr auto; column-gap: 1rem; align-items: center; }
+.read-test .stage > * { grid-column: 1 / -1; min-width: 0; }
+.read-test .stage > .stage-h { grid-column: 1; grid-row: 1; }
+.read-test .stage > .stage-actions { grid-column: 2; grid-row: 1; margin: 0 0 0.4rem; justify-content: flex-end; }
+html:is([data-textsize="200"], [data-textsize="300"], [data-textsize="400"]) .read-test .stage > .stage-actions { grid-column: 1 / -1; grid-row: 2; justify-content: flex-start; }
+@media (max-width: 640px) { .read-test .stage > .stage-actions { grid-column: 1 / -1; grid-row: 2; } }

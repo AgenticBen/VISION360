@@ -310,7 +310,7 @@ export async function createApp(opts = {}) {
     const type = ["phone", "tablet", "computer"].includes(d.type) ? d.type : "computer";
     const os = ["ios", "android", "mac", "windows", "chromeos", "other"].includes(d.os) ? d.os : "other";
     const num = (v) => (Number.isFinite(Number(v)) ? Math.max(0, Math.min(20000, Math.round(Number(v)))) : null);
-    return { type, os, touchOnly: type !== "computer" || !!d.touchOnly, skipPointer: !!d.skipPointer, screenW: num(d.screenW), screenH: num(d.screenH), dpr: Number.isFinite(Number(d.dpr)) ? Math.min(8, Math.max(0.5, Number(d.dpr))) : null };
+    return { type, os, touchOnly: type !== "computer" || !!d.touchOnly, skipPointer: !!d.skipPointer, screenW: num(d.screenW), screenH: num(d.screenH), viewW: num(d.viewW) || null, dpr: Number.isFinite(Number(d.dpr)) ? Math.min(8, Math.max(0.5, Number(d.dpr))) : null };
   }
   // ---------------------------------------------- the other assessment
   // After the Resource Assistant, the assistant offers the Vision Assessment,
@@ -445,18 +445,22 @@ export async function createApp(opts = {}) {
       const setting = String(body.setting || "");
       if (!check.plan(c.device).includes(setting)) throw httpError(400, "That test isn't part of this check.");
       if (c.status !== "started") throw httpError(409, "This check is finished.");
-      const existing = (await checks.steps(c.id)).find((x) => x.setting === setting);
+      const allSteps = await checks.steps(c.id);
+      const existing = allSteps.find((x) => x.setting === setting);
+      const ctx = { ...checkCtx(c), noPrint: allSteps.some((x) => x.setting === "magnification" && x.recommended_value === "cant_read_print") };
       // Skipped by the person: done, with nothing measured.
       if (existing && existing.recommended_value === "skipped") {
         if (sub === "trial") throw httpError(409, "That test was skipped.");
         return send(res, 200, { setting, done: true, prompt: null, result: { recommended_value: "skipped", apply: {}, flags: existing.flags || [], summary: check.describe(setting, existing) } });
       }
       let trials = existing && Array.isArray(existing.trials) ? existing.trials : [];
-      let out = check.next(setting, trials, checkCtx(c));
+      let out = check.next(setting, trials, ctx);
+      // Done without asking anything (not for this person): kept as done.
+      if (sub === "step" && out.done && !existing) await checks.putStep(c.id, setting, { trials: [], tries: 0, measured_limit: null, recommended_value: out.result.recommended_value, unit: out.result.unit, duration_ms: 0, flags: out.result.flags });
       if (sub === "trial") {
         if (out.done) throw httpError(409, "That test is already done.");
         trials = [...trials, check.cleanTrial(setting, body.trial, out.prompt)];
-        out = check.next(setting, trials, checkCtx(c));
+        out = check.next(setting, trials, ctx);
         const step = { trials, tries: trials.length };
         if (out.done) Object.assign(step, { measured_limit: out.result.measured_limit, recommended_value: out.result.recommended_value, unit: out.result.unit, duration_ms: out.result.duration_ms, flags: out.result.flags });
         await checks.putStep(c.id, setting, step);

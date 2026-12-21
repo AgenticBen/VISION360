@@ -232,19 +232,23 @@ export function textSizeFor(px) {
 //   - Once a size is too small, two right in a row at the size just above it
 //     is the smallest size the person can read, and the test ends. Two right
 //     in a row at the smallest size ends it too.
+//   - Missing the first size twice, with nothing read yet, goes straight to
+//     the largest size instead of through every size between (Dec 21: someone
+//     who can't read letters had ten misses in a row). Reading that one comes
+//     back down as usual.
 //   - Missing the largest size twice ends it with no size read.
 // ladder is smallest first; start is an index into it.
 function shrinkingFast(trials, ladder, start, isRight) {
-  let level = start, rightRun = 0, wrongHere = 0, failed = -1;
+  let level = start, rightRun = 0, wrongHere = 0, failed = -1, anyRight = false;
   for (const t of trials) {
     if (isRight(t)) {
-      wrongHere = 0;
+      wrongHere = 0; anyRight = true;
       const confirming = level === 0 || failed === level - 1;
       if (confirming) {
         rightRun++;
         if (rightRun >= 2) return { done: true, smallestOk: ladder[level] };
       } else {
-        level = Math.max(0, level - 2);
+        level = Math.max(0, failed + 1, level - 2);
         rightRun = 0;
       }
     } else {
@@ -253,7 +257,7 @@ function shrinkingFast(trials, ladder, start, isRight) {
         failed = Math.max(failed, level);
         wrongHere = 0;
         if (level === ladder.length - 1) return { done: true, smallestOk: null };
-        level++;
+        level = anyRight ? level + 1 : ladder.length - 1;
       }
     }
   }
@@ -312,9 +316,31 @@ function runSizeTest(trials, isRight, old, up, startPx) {
   return { ladder: up, biggest, r: shrinkingFast(trials, up, up.indexOf(startPx), isRight) };
 }
 
+// A word has to fit across the screen, or it breaks in the middle and can't
+// be read at any eyesight. On a phone that means the sizes stop where a
+// four-letter word still fits, and big sizes use phrases with short words.
+// A letter is about 0.6 of the text size; 60px is the page's own margins.
+const wordFits = (chars, px, device) => { const w = Math.min(device.screenW || Infinity, device.viewW || Infinity); return chars * 0.6 * px + 60 <= w; };
+export function textLadder(device = {}) {
+  const fit = LADDER_UP.filter((px) => wordFits(4, px, device));
+  return fit.includes(START_PX) ? fit : LADDER_UP;
+}
+function phraseFor(trials, px, ctx) {
+  const list = phraseList(ctx);
+  const turn = list.map((_, i) => list[(trials.length + i) % list.length]);
+  const fits = turn.filter((p) => wordFits(Math.max(...p.split(/\s+/).map((w) => w.length)), px, ctx.device));
+  const last = trials.length ? trials[trials.length - 1].word : null;
+  return fits.find((p) => !trials.some((t) => t.word === p)) || fits.find((p) => p !== last) || fits[0] || turn[0];
+}
+
 function magnification(trials, ctx) {
+  // "I can't read print": the reading test stops there, with nothing measured
+  // and nothing changed on the page; the pictures come next.
+  if (trials.some((t) => t.no_print)) {
+    return { done: true, result: { measured_limit: null, recommended_value: "cant_read_print", unit: "percent", tries: trials.length, flags: [...struggleFlags(trials), "cannot_read_print"], apply: {} } };
+  }
   const isRight = (t) => !t.cant_tell && heardAny(t, (a) => phraseMatches(a, t.word, ctx.soundsLike));
-  const { ladder, biggest, r } = runSizeTest(trials, isRight, LADDER, LADDER_UP, START_PX);
+  const { ladder, biggest, r } = runSizeTest(trials, isRight, LADDER, textLadder(ctx.device), START_PX);
   const end = (smallestOk, reason) => {
     const flags = struggleFlags(trials);
     if (smallestOk == null) flags.push("could_not_read_largest");
@@ -342,8 +368,7 @@ function magnification(trials, ctx) {
   };
   if (r.done) return end(r.smallestOk);
   if (trials.length >= MAX_TRIALS) return end(null, "max");
-  const list = phraseList(ctx);
-  return { done: false, prompt: { kind: "word", px: ladder[r.level], word: list[trials.length % list.length], n: trials.length + 1 } };
+  return { done: false, prompt: { kind: "word", px: ladder[r.level], word: phraseFor(trials, ladder[r.level], ctx), n: trials.length + 1, ...(trials.length >= 2 && !trials.some(isRight) ? { stuck: true } : {}) } };
 }
 
 // ------------------------------------------------------------------- pictures
@@ -398,6 +423,9 @@ function highlight(trials, ctx) {
   if (!r.done) return r;
   return { done: true, result: { measured_limit: null, recommended_value: r.winner, unit: "highlight", tries: trials.length, flags: struggleFlags(trials), apply: { highlight: r.winner } } };
 }
+
+// Tests that compare lines of text mean nothing to someone who can't read print.
+const noPrint = () => ({ done: true, result: { measured_limit: null, recommended_value: "not_tested", unit: null, tries: 0, flags: ["cannot_read_print"], apply: {} } });
 
 function bold(trials) {
   const r = tournament(["regular", "bold"], trials, "pair_bold");
@@ -454,9 +482,10 @@ function cursorFirstVersion(trials) {
 // One step of a test: what to show next, or the result.
 export function next(setting, trials = [], ctx = {}) {
   const t = Array.isArray(trials) ? trials : [];
-  const c = { words: ctx.words || ["apple"], phrases: ctx.phrases || null, soundsLike: ctx.soundsLike || {}, seed: ctx.seed || "", device: ctx.device || {}, start: ctx.start || {} };
+  const c = { words: ctx.words || ["apple"], phrases: ctx.phrases || null, soundsLike: ctx.soundsLike || {}, seed: ctx.seed || "", device: ctx.device || {}, start: ctx.start || {}, noPrint: !!ctx.noPrint };
   let out;
-  if (setting === "speech_rate") out = speechRate(t);
+  if (c.noPrint && !t.length && (setting === "bold" || setting === "highlight")) out = noPrint();
+  else if (setting === "speech_rate") out = speechRate(t);
   else if (setting === "magnification") out = magnification(t, c);
   else if (setting === "pictures") out = pictures(t, c);
   else if (setting === "contrast") out = contrast(t, c);
@@ -481,7 +510,7 @@ export function cleanTrial(setting, raw, prompt) {
   const repeats = Math.round(Math.max(0, Math.min(50, Number(r.repeats) || 0)));
   const base = { ms, repeats, at: new Date().toISOString() };
   if (setting === "speech_rate") return { ...base, answer: ["faster", "slower", "keep"].includes(r.answer) ? r.answer : "keep", rate: prompt.rate };
-  if (setting === "magnification") return { ...base, word: prompt.word, px: prompt.px, answer: String(r.answer || "").slice(0, 120), ...alts(r, 120), cant_tell: !!r.cant_tell };
+  if (setting === "magnification") return { ...base, word: prompt.word, px: prompt.px, answer: String(r.answer || "").slice(0, 120), ...alts(r, 120), cant_tell: !!r.cant_tell, ...(r.no_print === true ? { no_print: true } : {}) };
   if (setting === "pictures") return { ...base, picture: prompt.picture, px: prompt.px, answer: String(r.answer || "").slice(0, 60), ...alts(r, 60), cant_tell: !!r.cant_tell };
   if (setting === "contrast" || setting === "bold" || setting === "highlight") return { ...base, left: prompt.left, right: prompt.right, answer: ["left", "right", "same"].includes(r.answer) ? r.answer : "same" };
   if (setting === "cursor") {
@@ -499,6 +528,8 @@ export function describe(setting, result) {
   const v = result.recommended_value;
   if (v === "skipped") return `${PRETTY[setting] || setting}: skipped`;
   if (v == null) return `${PRETTY[setting] || setting}: started, not finished`;
+  if (v === "cant_read_print") return "Text size: not measured, print can't be read; pictures were used instead";
+  if (v === "not_tested" && (result.flags || []).includes("cannot_read_print")) return `${PRETTY[setting] || setting}: not tested, print can't be read`;
   if (setting === "speech_rate") return `Speech rate ${v}x (started at normal, ${RATES[RATE_START]}x)`;
   if (setting === "magnification") {
     const comfort = result.comfort_px || (result.measured_limit ? Number(result.measured_limit) * 2 : LADDER_UP[LADDER_UP.length - 1] * 2);
@@ -605,6 +636,7 @@ const FLAG_WORDS = {
   slow_step: "took a long time on a step",
   stopped_at_trial_limit: "stopped at the trial limit",
   no_pointer_on_this_device: "no pointer on this device",
+  cannot_read_print: "said they can't read print; ask how they read now (braille, audio, magnifier)",
   kept_size_asked_for: "kept the larger text size they asked for at the start",
 };
 export function flagWords(flags) { return (flags || []).map((f) => FLAG_WORDS[f] || f.replace(/_/g, " ")); }
@@ -613,7 +645,7 @@ export function flagWords(flags) { return (flags || []).map((f) => FLAG_WORDS[f]
 // the largest, or the person struggled.
 export function needsAttention(steps) {
   const all = (steps || []).flatMap((s) => s.flags || []);
-  return all.some((f) => ["needs_magnifier_or_zoom", "could_not_read_largest", "could_not_see_largest_picture", "could_not_find_largest_pointer", "many_cant_tell"].includes(f));
+  return all.some((f) => ["needs_magnifier_or_zoom", "could_not_read_largest", "could_not_see_largest_picture", "could_not_find_largest_pointer", "many_cant_tell", "cannot_read_print"].includes(f));
 }
 
 const DEVICE_WORDS = { ios: { phone: "iPhone", tablet: "iPad" }, android: { phone: "Android phone", tablet: "Android tablet" }, mac: { computer: "Mac" }, windows: { computer: "Windows computer" }, chromeos: { computer: "Chromebook" } };

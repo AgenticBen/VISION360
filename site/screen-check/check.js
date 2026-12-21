@@ -352,7 +352,11 @@
     var n = norm(t);
     // The voice's own words, heard late: three or more words that are part of
     // the line it just said, right after it said it. Ignore and keep waiting.
-    if (Date.now() - lastTalk < 2500 && n.split(" ").length >= 3 && norm(st.lastSay).indexOf(n) !== -1) return;
+    // Not when it's an answer the line just offered ("I can't tell", "I can't
+    // read print"): someone answering quickly was ignored. The echo filter
+    // above already drops those in the first moment after the voice stops.
+    var offered = K && (K.parse(t) || K.cantReadPrint(t));
+    if (!offered && Date.now() - lastTalk < 2500 && n.split(" ").length >= 3 && norm(st.lastSay).indexOf(n) !== -1) return;
     armed = false;
     var cmd = K ? K.parse(t) : null;
     setListen("", "Heard: " + t);
@@ -418,6 +422,7 @@
     // sat on the menu bar).
     var shown = body.querySelector(".word-box");
     var fits = !!body.querySelector(":scope > .pair, :scope > .pick-grid");
+    document.body.classList.toggle("read-test", !!shown && !shown.classList.contains("pic-box"));
     if (o.focus !== false) { try { (o.focusEl || $("stage")).focus({ preventScroll: !!shown || fits }); } catch (e) {} }
     if (shown) { try { shown.scrollIntoView({ block: "center" }); } catch (e) { shown.scrollIntoView(); } }
     fitTest(true);
@@ -540,6 +545,7 @@
     else if (/Windows/.test(ua)) d = { type: "computer", os: "windows", key: "windows" };
     d.touchOnly = d.type !== "computer" || !!coarseOnly;
     d.screenW = window.screen ? screen.width : null; d.screenH = window.screen ? screen.height : null; d.dpr = window.devicePixelRatio || 1;
+    d.viewW = window.innerWidth || null; // the window can be narrower than the screen
     return d;
   }
 
@@ -775,7 +781,8 @@
     if (r.done) {
       applyResult(r.result);
       var line = C.say[DONE_LINE[setting]];
-      if (setting === "cursor" && r.result.recommended_value === "not_tested") line = "";
+      if (r.result.recommended_value === "not_tested") line = "";
+      if (r.result.recommended_value === "cant_read_print") line = C.say.noPrint;
       return say(line).then(function () { runStep(st.stepIdx + 1); });
     }
     var p = r.prompt;
@@ -828,14 +835,17 @@
     var input = el("input", { id: "word-in", type: "text", autocomplete: "off", autocapitalize: "off", spellcheck: "false", maxlength: "120", "aria-label": "Type the " + what + " you see" });
     var go = function (answer, alts) { send("magnification", alts && alts.length ? { answer: answer, alts: alts } : { answer: answer }); };
     var cant = function () { send("magnification", { cant_tell: true }); };
+    // Not this phrase but reading at all: on to the pictures.
+    var noPrint = function () { send("magnification", { no_print: true }); };
     var box = el("div", { class: "word-box" + (phrase ? " phrase-box" : ""), "aria-hidden": "true" }, [el("span", { class: "word", style: "font-size:" + p.px + "px", text: p.word })]);
     screen({ title: phrase ? "Read this out loud" : "What word do you see?", sub: "Sit about two feet from the screen. " + (phrase ? "Read the phrase out loud, or type it." : "Say the word, or type it.") + " If you can't read it, that's fine: choose \"I can't tell\".", progress: progressText(st.stepIdx) + " — " + what + " " + p.n,
       body: [box, el("form", { class: "answer-row", onsubmit: function (e) { e.preventDefault(); if (input.value.trim()) go(input.value); } }, [el("label", { for: "word-in", text: "Type the " + what }), input, el("button", { type: "submit", class: "btn btn-primary", text: "Done" })])],
-      actions: [{ label: "I can't tell", onClick: cant }],
-      speak: phrase ? (firstTime ? C.say.readIntro : C.say.readNext) : (firstTime ? C.say.magIntro + " " + C.say.magWord : C.say.magWord),
+      actions: [{ label: "I can't tell", onClick: cant }, { label: "I can't read print", onClick: noPrint }],
+      // After two misses with nothing read, say the way out again.
+      speak: p.stuck ? C.say.readStuck : phrase ? (firstTime ? C.say.readIntro : C.say.readNext) : (firstTime ? C.say.magIntro + " " + C.say.magWord : C.say.magWord),
       // Here "bigger" means "I can't read this one yet" (counts as a miss).
       onCommand: function (c) { if (c.cmd === "bigger" || c.cmd === "cant_tell") { cant(); return true; } return false; },
-      listen: function (t, n, cmd, alts) { if (/\b(can't tell|cannot tell|can't see|cannot see|can't read|don't know|no idea|not sure|nothing)\b/.test(n)) cant(); else go(t, alts); } });
+      listen: function (t, n, cmd, alts) { if (K && K.cantReadPrint(t)) noPrint(); else if (/\b(can't tell|cannot tell|can't see|cannot see|can't read|don't know|no idea|not sure|nothing)\b/.test(n)) cant(); else go(t, alts); } });
   }
 
   // The four pictures, drawn as thick outlines in the page's text color.
