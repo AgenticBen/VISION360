@@ -46,6 +46,7 @@ import pathCheck from "node:path";
 import { ROOT_DIR as ROOT_DIR_CHECK } from "./corpus.mjs";
 
 import { randomUUID } from "node:crypto";
+import { REVIEW_STATUSES, reviewKind, emailFailReason, emailNeedsHandling, validEmail } from "./followups.mjs";
 
 const MAX_BODY = 16 * 1024;
 const ADMIN_USER = "admin";
@@ -625,6 +626,50 @@ export async function createApp(opts = {}) {
     return { minutes: LIVE_MINUTES, count: byTool.assistant + byTool.assessment + byTool.form + byTool.screenCheck, byTool };
   }
 
+  // Emails for the admin: each with its failure in plain words.
+  function emailList(since, toolOfSession) {
+    return store.adminEmails(since).map((e) => ({
+      ...e,
+      reason: e.status === "failed" || e.status === "bounced" ? emailFailReason(e) : null,
+      needsHandling: emailNeedsHandling(e),
+      to: e.to && e.to.split(", ").map(maskEmail).join(", "),
+      tool: toolOfSession ? toolOfSession(e.session_id) : null,
+    }));
+  }
+
+  // The Call backs list. Email failures are left out: the Email log handles
+  // those, so one failure is never counted twice.
+  function followUpList() {
+    const fromForms = store.namesFromAnswers();
+    const items = store.followUps().map((r) => {
+      const kind = reviewKind(r);
+      const c = r.contact || {};
+      const F = flowMeta(corpus, r.flow_id || "referral");
+      return {
+        id: r.id, sessionId: r.session_id, kind, status: r.status || "pending", reason: r.reason,
+        name: c.callerName || r.names.caller || fromForms.get(r.session_id) || null,
+        forName: c.subjectName || r.names.subject || null,
+        method: c.method === "phone" || c.method === "email" ? c.method : null,
+        contact: c.method === "email" ? maskEmail(c.value) : c.method === "phone" ? c.value : null,
+        tool: F && F.group === "assessment" ? "Vision Assessment" : F && F.routing === false ? (r.flow_title || F.title || "Form") : "Resource Assistant",
+        createdAt: r.created_at, updatedAt: r.updated_at, by: r.owner || null, note: r.note || null, attempts: r.attempts || 0,
+        detail: r.detail ? { orgName: r.detail.orgName || null, formUrl: r.detail.formUrl || null } : null,
+      };
+    }).filter((x) => x.kind !== "email");
+    const open = (k) => items.filter((x) => x.kind === k && x.status !== "closed");
+    const oldest = open("callback").map((x) => x.createdAt).sort()[0] || null;
+    return { items, counts: { callbacksWaiting: open("callback").length, tasksOpen: open("task").length, oldestCallback: oldest } };
+  }
+
+  // "Needs you": only things a person has to act on, each cleared by acting.
+  function needsYou(emails) {
+    const f = followUpList().counts;
+    return {
+      callbacks: f.callbacksWaiting, oldestCallback: f.oldestCallback, tasks: f.tasksOpen,
+      failedEmails: emails.filter((e) => e.needsHandling).length,
+    };
+  }
+
   async function adminOverview() {
     const days = 30;
     const site = await settings.site().catch(() => ({ mainFlow: "referral", voice: { elevenlabs: false } }));
@@ -648,6 +693,7 @@ export async function createApp(opts = {}) {
       return { aiUsd, aiCalls: u.aiCalls || 0, ttsUsd, ttsChars: u.ttsChars || 0, totalUsd: aiUsd == null || ttsUsd == null ? null : +(aiUsd + ttsUsd).toFixed(4) };
     };
     const allTime = store.adminUsage("1970-01-01T00:00:00.000Z");
+    const emails = emailList(since, tools.toolOfSession);
     return {
           generatedAt: new Date().toISOString(), days, since,
           commit: env.VERCEL_GIT_COMMIT_SHA || "local",
@@ -671,7 +717,8 @@ export async function createApp(opts = {}) {
             },
             email: { transport: ctx.actions.transportName(), estimateUsd: ctx.actions.transportName() === "outbox" ? 0 : null },
           },
-          emails: store.adminEmails(since).map((e) => ({ ...e, to: e.to && e.to.split(", ").map(maskEmail).join(", "), tool: tools.toolOfSession(e.session_id) })),
+          emails,
+          needs: needsYou(emails),
           screenChecks: await screenCheckMonth(site).catch(() => null),
           settings: {
             corpusVersion: corpus.version, organizations: corpus.organizations.length, policyVersion: POLICY_VERSION,
@@ -1253,6 +1300,34 @@ export async function createApp(opts = {}) {
         await pullRecent(36500);
         return send(res, 200, await adminOverview());
       }
+      // Email log: its own small call (it used to load the whole dashboard).
+      if (p === "/api/admin/emails" && method === "GET") {
+        await requireStaff(req);
+        await pullRecent(30);
+        const since = new Date(Date.now() - 30 * 864e5).toISOString();
+        return send(res, 200, { emails: emailList(since, null), signInRequired: !adminOpen });
+      }
+      // Call backs: people who asked Lions Services to contact them, plus
+      // other jobs the tool flagged for staff. Staff mark each one done.
+      if (p === "/api/admin/followups" && method === "GET") {
+        await requireStaff(req);
+        await pullRecent(RETENTION_DAYS ? RETENTION_DAYS + 30 : 365);
+        return send(res, 200, followUpList());
+      }
+      m = p.match(/^\/api\/admin\/followups\/([0-9a-f-]{36})$/);
+      if (m && method === "POST") {
+        const u = await requireStaff(req);
+        requireSameSite(req);
+        const body = await readJson(req);
+        if (!REVIEW_STATUSES.includes(body.status)) throw httpError(400, "Pick done, couldn't reach, or waiting.");
+        const r = store.getStaffReview(m[1]);
+        if (!r) throw httpError(404, "Not found");
+        const by = String(body.by || "").trim().slice(0, 60) || u.username;
+        const sid = store.setReviewStatus(m[1], { status: body.status, owner: by, note: body.note == null ? null : String(body.note) });
+        ctx.markDirty(sid);
+        store.audit("staff:" + u.username, sid, "followup_" + body.status, { reviewId: m[1], by });
+        return send(res, 200, { ok: true, item: followUpList().items.find((x) => x.id === m[1]) || null });
+      }
       if (p === "/api/staff/sessions" && method === "GET") {
         await requireStaff(req);
         await pullRecent(RETENTION_DAYS ? RETENTION_DAYS + 30 : 36500);
@@ -1444,14 +1519,38 @@ export async function createApp(opts = {}) {
           audit: store.auditFor(s.id).map((a) => ({ at: a.at, actor: a.actor, event: a.event })),
         });
       }
+      // A failed email staff dealt with another way: it leaves "Needs you".
+      m = p.match(/^\/api\/staff\/actions\/([0-9a-f-]{36})\/handled$/);
+      if (m && method === "POST") {
+        const u = await requireStaff(req);
+        requireSameSite(req);
+        const act = store.getAction(m[1]);
+        if (!act) throw httpError(404, "Not found");
+        const body = await readJson(req).catch(() => ({}));
+        const by = String((body && body.by) || "").trim().slice(0, 60) || u.username;
+        store.setActionHandled(m[1], by);
+        ctx.markDirty(act.session_id);
+        store.audit("staff:" + u.username, act.session_id, "action_handled", { actionId: m[1], by });
+        return send(res, 200, { ok: true });
+      }
       m = p.match(/^\/api\/staff\/actions\/([0-9a-f-]{36})\/retry$/);
       if (m && method === "POST") {
         const u = await requireStaff(req);
         requireSameSite(req);
         const act = store.getAction(m[1]);
         if (act) ctx.markDirty(act.session_id);
+        // Optional: a corrected address (a spoken address is often misheard).
+        // Only for the person's own plan; organization emails come from the directory.
+        const body = await readJson(req).catch(() => ({}));
+        const to = body && body.to ? String(body.to).trim() : "";
+        if (to) {
+          if (!act || act.type !== "email_plan") throw httpError(400, "Only the plan sent to the person can go to a new address.");
+          if (!validEmail(to)) throw httpError(400, "That doesn't look like an email address.");
+          if (!ctx.actions.recipientAllowed(to).ok) throw httpError(400, "Real email is limited to test addresses right now, so that address would be refused too.");
+          store.setActionRecipient(m[1], to);
+        }
         const ok = ctx.actions.retry(m[1]);
-        store.audit("staff:" + u.username, null, "action_retry", { actionId: m[1], ok });
+        store.audit("staff:" + u.username, act ? act.session_id : null, "action_retry", { actionId: m[1], ok, newAddress: !!to });
         if (ok) await processQueueSoon();
         return send(res, ok ? 200 : 409, { ok });
       }

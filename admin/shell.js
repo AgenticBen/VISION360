@@ -19,11 +19,12 @@
     logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>',
     collapse: '<path d="M4 6h16M4 12h10M4 18h16"/>',
     spark: '<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6"/>',
-    send: '<path d="m22 2-7 20-4-9-9-4z"/><path d="M22 2 11 13"/>'
+    send: '<path d="m22 2-7 20-4-9-9-4z"/><path d="M22 2 11 13"/>',
+    phone: '<path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/>'
   };
   var NAV = [
     { title: "Overview", items: [["/admin/", "Dashboard", "dashboard"], ["/admin/ai-beta/", "All AI beta", "spark"]] },
-    { title: "People", items: [["/admin/conversations/", "Responses", "chat"], ["/admin/screen-checks/", "Requests", "eye"], ["/admin/emails/", "Email log", "mail"], ["/admin/outreach/", "Outreach", "send"], ["/admin/feedback/", "Feedback", "star"]] },
+    { title: "People", items: [["/admin/callbacks/", "Call backs", "phone"], ["/admin/conversations/", "Responses", "chat"], ["/admin/screen-checks/", "Requests", "eye"], ["/admin/emails/", "Email log", "mail"], ["/admin/outreach/", "Outreach", "send"], ["/admin/feedback/", "Feedback", "star"]] },
     { title: "Build", items: [["/admin/workflows/", "Workflows", "flow"], ["/admin/data/", "Raw data", "data"]] },
     { title: "Usage", items: [["/admin/costs/", "API", "money"]] },
     { title: "Settings", items: [["/admin/requests/", "Change requests", "target"], ["/admin/changelog/", "Change log", "log"], ["/admin/settings/", "Settings & connectors", "plug"]] }
@@ -165,6 +166,11 @@
       var open = j.requests.filter(function (r) { return r.status === "open" || r.status === "in_progress" || r.status === "needs_ben"; }).length;
       setBadge("/admin/requests/", open);
     }).catch(function () {});
+    function followupBadge() {
+      api("GET", "/api/admin/followups").then(function (j) { setBadge("/admin/callbacks/", j.counts.callbacksWaiting + j.counts.tasksOpen); }).catch(function () {});
+    }
+    followupBadge();
+    window.V360Admin.refreshFollowupBadge = followupBadge;
     api("GET", "/api/admin/feedback?limit=200").then(function (j) {
       var seen = ""; try { seen = localStorage.getItem("v360-feedback-seen") || ""; } catch (e) {}
       setBadge("/admin/feedback/", j.items.filter(function (f) { return f.created_at > seen; }).length, "sky");

@@ -42,22 +42,27 @@
   function render(o, reqs, log) {
     $("updated").textContent = "Updated " + A.when(o.generatedAt);
     $("open-note").hidden = o.signInRequired;
-    var u = o.usage;
-    var failed = o.emails.filter(function (e) { return e.status === "failed"; }).length;
+    var n = o.needs || { callbacks: 0, tasks: 0, failedEmails: 0 };
     var needsBen = reqs.filter(function (r) { return r.status === "needs_ben"; }).length;
-    var open = reqs.filter(function (r) { return r.status === "open" || r.status === "in_progress"; }).length;
-
-    var needs = $("needs"); needs.textContent = "";
-    var chips = [];
-    if (needsBen) chips.push(["/admin/requests/", needsBen + (needsBen === 1 ? " request needs you" : " requests need you"), "warn"]);
-    if (failed) chips.push(["/admin/emails/#failed", failed + (failed === 1 ? " email failed" : " emails failed"), "err"]);
-    if (u.staffRequests) chips.push(["/admin/conversations/", u.staffRequests + (u.staffRequests === 1 ? " person asked for staff follow-up" : " people asked for staff follow-up"), "warn"]);
-    if (open) chips.push(["/admin/requests/", open + (open === 1 ? " request waiting for Claude" : " requests waiting for Claude"), ""]);
     var sc = o.screenChecks;
-    if (sc && sc.needsReview) chips.push(["/admin/screen-checks/?show=needs_review", sc.needsReview + (sc.needsReview === 1 ? " request (screen check) to review" : " requests (screen checks) to review"), "warn"]);
-    if (sc && sc.wantsCall) chips.push(["/admin/screen-checks/?show=call", sc.wantsCall + (sc.wantsCall === 1 ? " person asked for a call (screen check)" : " people asked for a call (screen check)"), "warn"]);
-    if (!chips.length) needs.appendChild(el("span", { class: "hint", text: "Nothing needs you right now." }));
-    chips.forEach(function (c) { needs.appendChild(el("a", { href: c[0], class: c[2], text: c[1] })); });
+    // Only things a person has to act on. Each one clears when someone acts
+    // (marks the call done, fixes or handles the email), not when it's viewed.
+    var items = [];
+    if (n.callbacks) items.push(["/admin/callbacks/", plural(n.callbacks, "person is", "people are") + " waiting for a call back", n.oldestCallback ? "Oldest asked " + A.ago(n.oldestCallback).replace(" ago", "") + " ago" : "", "warn", "Call"]);
+    if (n.failedEmails) items.push(["/admin/emails/#needs", plural(n.failedEmails, "email", "emails") + " didn't send", "Fix the address and resend, or mark it handled", "err", "Fix"]);
+    if (n.tasks) items.push(["/admin/callbacks/", plural(n.tasks, "job", "jobs") + " the tool couldn't finish", "For example an online form it couldn't fill in", "warn", "Open"]);
+    if (sc && sc.needsReview) items.push(["/admin/screen-checks/?show=needs_review", plural(sc.needsReview, "vision test result", "vision test results") + " to review", "", "warn", "Review"]);
+    if (sc && sc.wantsCall) items.push(["/admin/screen-checks/?show=call", plural(sc.wantsCall, "person", "people") + " asked for a call after the vision test", "", "warn", "Call"]);
+    if (needsBen) items.push(["/admin/requests/", plural(needsBen, "change request needs", "change requests need") + " your answer", "", "", "Answer"]);
+    var needs = $("needs"); needs.textContent = "";
+    if (!items.length) needs.appendChild(el("p", { class: "hint", text: "Nothing needs you right now." }));
+    else {
+      var ul = el("ul", { class: "needs-list" });
+      items.forEach(function (c) {
+        ul.appendChild(el("li", null, [el("a", { href: c[0], class: c[3] }, [el("span", null, [el("span", { text: c[1] }), c[2] ? el("span", { class: "why", text: " · " + c[2] }) : null]), el("span", { class: "tag", "aria-hidden": "true", text: c[4] + " →" })])]));
+      });
+      needs.appendChild(ul);
+    }
 
     shownO = o;
     drawTool(o, tool);
