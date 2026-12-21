@@ -16,7 +16,7 @@
   "use strict";
 
   var SETTINGS_KEY = "v360-demo-settings";
-  var DEFAULTS = { textSize: "150", theme: "standard", readAloud: true, rate: "1", bargeIn: false, announce: true, voiceName: "", endSilence: "2000", screenReader: false, speedRev: 1 };
+  var DEFAULTS = { textSize: "100", theme: "standard", readAloud: true, rate: "1", bargeIn: false, announce: true, voiceName: "", endSilence: "2000", screenReader: false, speedRev: 1 };
   var RATES = ["0.7", "0.85", "1", "1.2", "1.4"];
   var SILENCES = ["1200", "2000", "3200"];
 
