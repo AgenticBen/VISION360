@@ -261,3 +261,15 @@ test("an age range or decade is enough", () => {
   assert.equal(age("early 50s").value, "22_to_54");
   assert.deepEqual(age("in my fifties").options, ["22_to_54", "55_plus"]);
 });
+
+test("changing an answer never loops: after three misses the old answer is kept", async () => {
+  const { say } = await toRecap();
+  let r = await say("the county is wrong");
+  assert.match(r.turn.text, /Where do you live/);
+  for (const l of ["purple elephant", "purple elephant", "purple elephant"]) r = await say(l);
+  assert.match(r.turn.text, /keep it as it was: you live in Charlotte/);
+  assert.equal(answer(r, "county").value, "mecklenburg");
+  assert.equal(r.state.phase, "recap");
+  r = await say("yes");
+  assert.equal(r.state.phase, "results");
+});
