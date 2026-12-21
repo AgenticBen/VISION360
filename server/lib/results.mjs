@@ -126,7 +126,7 @@ export function buildResults(corpus, engineState, answers, w = null) {
   return {
     generatedAt: new Date().toISOString(),
     totalRanked: ranked.length,
-    shownBecause: `Showing the ${matches.length} best-matched services (score at least ${floor}). Every other service is still in the full directory.`,
+    shownBecause: `Showing the ${matches.length} ${matches.length === 1 ? "service that fits" : "services that fit"} best. Every other service is still in the full directory.`,
     matches,
     handoffs,
     settingsGuides,
