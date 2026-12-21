@@ -42,6 +42,7 @@
   function testCard(t, live) {
     var actions = [
       el("a", { class: "btn primary", href: live ? t.url : t.url + "?preview=1", target: "_blank", rel: "noopener", text: live ? "Open it" : "Try it" }),
+      el("a", { class: "btn", href: "/admin/workflows/test/", "data-tour": "test-steps", text: "See the steps" }),
       el("a", { class: "btn", href: t.results, text: "See results" })
     ];
     if (!live) {
@@ -61,6 +62,7 @@
       el("p", { class: "hint", style: "margin:0", text: live ? "People get this from Vision Assessment in the site menu." : "Try it opens it just for you; the public doesn't see it until you make it live." }),
       el("dl", { class: "kv", style: "font-size:14px" }, [
         el("dt", { text: "Link" }), el("dd", null, [el("a", { href: t.url, target: "_blank", rel: "noopener", text: location.host + t.url })]),
+        el("dt", { text: "Steps" }), el("dd", null, [el("a", { href: "/admin/workflows/test/", text: "Every screen, line and rule, in order" })]),
         el("dt", { text: "Wording" }), el("dd", { text: "site/data/screen-check.json" }),
         el("dt", { text: "Still to come" }), el("dd", { text: "Hearing and about-you questions, technology inventory, white → blue → black colors, reports" })
       ]),
