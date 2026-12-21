@@ -6,6 +6,8 @@
  * and returns what is left: the person's own words. Two or more words must
  * match before anything is taken off, so a one-word answer that happens to
  * be in the question ("left") is never lost.
+ *
+ * V360Mic.restarts: see below (iPhone and iPad).
  */
 (function (root) {
   "use strict";
@@ -27,4 +29,15 @@
     return raw.slice(i).join(" ");
   }
   root.V360Echo = { strip: strip };
+
+  // Whether the microphone must close while the app talks and open fresh
+  // after: true on iPhone and iPad (every browser there runs on Safari's
+  // engine; iPadOS reports itself as a Mac with a touch screen). There,
+  // playing audio while recognition is open silently stops the microphone.
+  // ?mic=always or ?mic=restart in the address forces one way, for testing.
+  var nav = root.navigator || {};
+  var ua = String(nav.userAgent || "");
+  var ios = /iPad|iPhone|iPod/.test(ua) || (nav.platform === "MacIntel" && nav.maxTouchPoints > 1);
+  var force = root.location ? (/[?&]mic=(always|restart)\b/.exec(root.location.search) || [])[1] : null;
+  root.V360Mic = { ios: ios, restarts: force ? force === "restart" : ios };
 })(typeof window !== "undefined" ? window : globalThis);

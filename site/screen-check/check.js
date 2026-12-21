@@ -142,6 +142,7 @@
     }
     if (st.sr || !text) return Promise.resolve(false);
     stopListening();
+    if (MIC_RESTARTS) micOff();
     stopSpeaking();
     var my = speakToken;
     var r = String(rate || st.rate);
@@ -238,13 +239,28 @@
   // Turn the microphone off (listening switched off, screen reader, leaving).
   function micOff() {
     armed = false;
+    pendingLive = null; clearTimeout(liveTimer);
     if (rec) { var old = rec; rec = null; try { old.onend = null; old.abort(); } catch (e) {} }
+  }
+  // iPhone and iPad (echo-filter.js): the microphone closes while the voice
+  // talks and opens fresh for each answer, one phrase at a time, because iOS
+  // silently stops hearing when audio plays with the microphone open. iOS
+  // also often never marks words final, so words that stop changing for a
+  // moment, or are left when a capture ends, count as the answer.
+  var MIC_RESTARTS = window.V360Mic ? window.V360Mic.restarts : false;
+  var pendingLive = null, liveTimer = null;
+  function takeLive() {
+    clearTimeout(liveTimer); liveTimer = null;
+    var p = pendingLive; pendingLive = null;
+    if (!p || !armed || !seen[p.i] || seen[p.i].used) return;
+    seen[p.i].used = true;
+    heard(p.text, []);
   }
   function micOn() {
     if (rec || !micWanted()) return;
     var r = new SR();
-    r.lang = "en-US"; r.interimResults = true; r.continuous = true; r.maxAlternatives = 5;
-    seen = {};
+    r.lang = "en-US"; r.interimResults = true; r.continuous = !MIC_RESTARTS; r.maxAlternatives = 5;
+    seen = {}; pendingLive = null; clearTimeout(liveTimer);
     r.onresult = function (ev) {
       if (rec !== r) return;
       netErrors = 0;
@@ -257,7 +273,13 @@
         if (!(i in seen)) seen[i] = { mixed: talkingNow, used: now && !talkingNow };
         if (seen[i].used || now) continue;
         var res = ev.results[i];
-        if (!res.isFinal) { live += " " + own(i, res[0].transcript); continue; }
+        if (!res.isFinal) {
+          var lt = own(i, res[0].transcript);
+          live += " " + lt;
+          if (MIC_RESTARTS && lt && armed) { pendingLive = { i: i, text: lt }; clearTimeout(liveTimer); liveTimer = setTimeout(takeLive, 1500); }
+          continue;
+        }
+        if (pendingLive && pendingLive.i === i) { pendingLive = null; clearTimeout(liveTimer); }
         var t = own(i, res[0].transcript);
         seen[i].used = true;
         if (!t) continue;
@@ -277,7 +299,8 @@
     r.onend = function () {
       if (rec !== r) return;
       rec = null;
-      if (micWanted()) setTimeout(function () { if (!rec && micWanted()) micOn(); }, 150);
+      if (pendingLive) takeLive();
+      if (micWanted() && (!MIC_RESTARTS || armed)) setTimeout(function () { if (!rec && micWanted() && (!MIC_RESTARTS || armed)) micOn(); }, MIC_RESTARTS ? 300 : 150);
     };
     try { r.start(); rec = r; } catch (e) { rec = null; }
   }
