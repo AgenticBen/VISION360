@@ -206,16 +206,17 @@
   // after every line the voice says (each restart took a moment, and the
   // first words were lost). listen(onText) only says which screen the next
   // words are for; stopListening() stops taking answers but keeps the
-  // microphone on. Words are ignored while the voice is talking, for a moment
-  // after, and while an answer is being saved, so the check can't answer its
-  // own voice. Also:
+  // microphone on. Nothing counts while the voice is talking or an answer is
+  // being saved. Speech that began while the voice was talking is kept once
+  // it stops, minus the voice's own words at the front (echo-filter.js), so
+  // someone who answers the moment it stops, through speakers, is still
+  // heard. Speech that begins after it stops counts in full. Also:
   //   - up to 5 guesses of what was said; the reading and picture tests send
   //     them all, and the answer counts if any guess matches;
   //   - words show on screen as they're heard ("Hearing: ...");
   //   - after 3 "network" errors in a row (the browser's speech service can't
   //     be reached) it stops and says to use the buttons.
-  var rec = null, waiting = null, armed = false, seen = {}, gatedLive = false, netErrors = 0, lastTalk = 0;
-  var ECHO_TAIL_MS = 500;
+  var rec = null, waiting = null, armed = false, seen = {}, netErrors = 0, lastTalk = 0;
   function setListen(state, text) {
     $("listen-status").setAttribute("data-state", state || "");
     // The Stop talking button shows only while the voice is talking.
@@ -229,8 +230,8 @@
     if (on) lastTalk = Date.now();
     return on;
   }
-  // Words that start now don't count.
-  function gated() { return !armed || st.busy || talking() || Date.now() - lastTalk < ECHO_TAIL_MS; }
+  // Words don't count now.
+  function gated() { return !armed || st.busy || talking(); }
   function micWanted() { return canListen && !st.sr && st.listenOn && !barge; }
   // Stop taking answers; the microphone stays on.
   function stopListening() { armed = false; }
@@ -243,25 +244,27 @@
     if (rec || !micWanted()) return;
     var r = new SR();
     r.lang = "en-US"; r.interimResults = true; r.continuous = true; r.maxAlternatives = 5;
-    seen = {}; gatedLive = false;
+    seen = {};
     r.onresult = function (ev) {
       if (rec !== r) return;
       netErrors = 0;
-      var live = "";
+      var live = "", talkingNow = talking(), now = gated();
+      // Began while the voice was talking: keep only the person's own words.
+      var own = function (i, x) { x = String(x || "").trim(); return seen[i].mixed && window.V360Echo ? window.V360Echo.strip(x, st.lastSay) : x; };
       for (var i = ev.resultIndex; i < ev.results.length; i++) {
-        if (!(i in seen)) seen[i] = gated();
-        if (seen[i]) continue;
+        // Began during the voice: kept later, minus the echo. Began while not
+        // taking answers for another reason (saving, between screens): dropped.
+        if (!(i in seen)) seen[i] = { mixed: talkingNow, used: now && !talkingNow };
+        if (seen[i].used || now) continue;
         var res = ev.results[i];
-        if (!res.isFinal) { live += " " + res[0].transcript; continue; }
-        seen[i] = true;  // used once
-        var t = String(res[0].transcript || "").trim();
-        if (!t || !armed) continue;
+        if (!res.isFinal) { live += " " + own(i, res[0].transcript); continue; }
+        var t = own(i, res[0].transcript);
+        seen[i].used = true;
+        if (!t) continue;
         var alts = [];
-        for (var j = 1; j < res.length; j++) if (res[j] && res[j].transcript && res[j].transcript.trim().toLowerCase() !== t.toLowerCase()) alts.push(res[j].transcript.trim());
+        for (var j = 1; j < res.length; j++) { var a = res[j] && own(i, res[j].transcript); if (a && a.toLowerCase() !== t.toLowerCase()) alts.push(a); }
         heard(t, alts.slice(0, 4));
       }
-      gatedLive = false;
-      for (var k = 0; k < ev.results.length; k++) if (seen[k] && !ev.results[k].isFinal) gatedLive = true;
       live = live.trim();
       if (live && armed) setListen("listening", "Hearing: " + live);
     };
@@ -303,10 +306,6 @@
     talking();
     armed = true;
     if (!rec) micOn();
-    // Still inside speech that began while the voice was talking (the
-    // browser can run the person's first words on from it): start a fresh
-    // capture so the answer isn't swallowed.
-    else if (gatedLive) { gatedLive = false; var old = rec; rec = null; try { old.onend = null; old.abort(); } catch (e) {} micOn(); }
     if (rec) setListen("listening", "Listening…"); else setListen("", "");
   }
   function syncListenBtn() {

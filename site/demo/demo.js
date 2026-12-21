@@ -391,9 +391,19 @@
     if (settings.readAloud && (canSpeak || natural.available)) speak(text, "local-" + (++localN));
     else afterAssistant();
   }
+  // The screen reader offer (spoken, and its button on the welcome card) shows
+  // on the first conversation on this device only (Dec 21: Ben found it on
+  // every visit). "Screen reader" still works by voice at any time, and the
+  // start page and More settings keep their buttons.
+  var SR_OFFERED_KEY = "v360-sr-offered";
+  var srOfferedBefore = false;
+  try { srOfferedBefore = localStorage.getItem(SR_OFFERED_KEY) === "1"; } catch (e) {}
+  function markSrOffered() { try { localStorage.setItem(SR_OFFERED_KEY, "1"); } catch (e) {} }
   function welcomeTurn() {
     // Heard it on the start screen already: don't repeat it all.
     var text = pre.heard ? PH.listening : welcomeText();
+    if (srOfferedBefore) text = text.replace(" " + PH.srOffer, "");
+    markSrOffered();
     // Screen reader mode: say so first, and drop the offer it answers.
     if (settings.screenReader) text = PH.voice.srOn + " " + welcomeText().replace(" " + PH.srOffer, "");
     localTurn(text, true);
@@ -403,7 +413,7 @@
     card.appendChild(el("h3", { id: "wh", text: ASK.q }));
     var row = el("div", { class: "action-row" });
     row.appendChild(el("button", { type: "button", class: "btn btn-primary", text: "Let's begin", onclick: function () { addMessage("you", "Let's begin"); proceed(); } }));
-    if (!settings.screenReader) row.appendChild(el("button", { type: "button", class: "btn btn-secondary", text: "I use a screen reader", onclick: function () { addMessage("you", "I use a screen reader"); screenReaderOn(); } }));
+    if (!settings.screenReader && !srOfferedBefore) row.appendChild(el("button", { type: "button", class: "btn btn-secondary", text: "I use a screen reader", onclick: function () { addMessage("you", "I use a screen reader"); screenReaderOn(); } }));
     row.appendChild(el("button", { type: "button", class: "btn btn-secondary", text: "Bigger text", onclick: function () { handleLocal("bigger text", { text: "Bigger text" }); } }));
     row.appendChild(el("button", { type: "button", class: "btn btn-secondary", text: "Smaller text", onclick: function () { handleLocal("smaller text", { text: "Smaller text" }); } }));
     row.appendChild(el("button", { type: "button", class: "btn btn-secondary", text: settings.theme === "high" ? "Less contrast" : "High contrast", onclick: function () { var t = settings.theme === "high" ? "less contrast" : "high contrast"; handleLocal(t, { text: t.charAt(0).toUpperCase() + t.slice(1) }); } }));
@@ -628,16 +638,18 @@
     voice.finalText = ""; voice.interimText = "";
     clearSilenceTimer(); clearPending();
     // Words still being recognized belong to what came before: drop them too.
-    if (voice.seen) for (var k in voice.seen) voice.seen[k] = true;
+    if (voice.seen) for (var k in voice.seen) voice.seen[k].drop = true;
   }
   // The microphone stays on for the whole voice session (Dec 21: restarting it
-  // after each reply lost the first words). Words are ignored while the
-  // assistant talks (unless "Let me interrupt by talking" is on), while it's
-  // thinking, and for a moment after it stops talking, so it doesn't answer
-  // its own voice. Each piece of speech is judged once, when it starts.
-  var ECHO_TAIL_MS = 500;
+  // after each reply lost the first words, and someone who answers the moment
+  // the assistant stops must still be heard). Nothing counts while the
+  // assistant talks (unless "Let me interrupt by talking" is on) or thinks.
+  // Speech that began while it was talking is kept once it stops, minus the
+  // assistant's own words at the front (echo-filter.js), so an answer that
+  // runs straight on from its voice through speakers isn't lost. Speech that
+  // begins after it stops counts in full, with no waiting time.
   function micGated() {
-    return (voice.speaking && !settings.bargeIn) || app.busy || Date.now() < (voice.quietUntil || 0);
+    return (voice.speaking && !settings.bargeIn) || app.busy;
   }
   // Keep the microphone on but forget anything half-heard.
   function hushListening() {
@@ -685,11 +697,6 @@
 
   function afterAssistant() {
     if (app.ended) return;
-    voice.quietUntil = Date.now() + ECHO_TAIL_MS;
-    // If the microphone is still inside a piece of speech that began while
-    // the assistant was talking, start a fresh capture so the person's answer
-    // isn't swallowed into it (onend restarts listening).
-    if (voice.listening && voice.gatedLive && voice.rec) { voice.gatedLive = false; try { voice.rec.abort(); } catch (e) {} }
     if (app.endAfterSpeech) { app.endAfterSpeech = false; finishSession(false); return; }
     if (app.mode === "voice" && voice.on && !voice.muted) startListening();
     else if (app.mode === "voice" && voice.muted) setStatus("paused");
@@ -1121,19 +1128,22 @@
     r.onresult = function (ev) {
       var interim = "", fin = "";
       var seen = voice.seen || (voice.seen = {});
+      var gatedNow = micGated();
       for (var i = ev.resultIndex; i < ev.results.length; i++) {
-        if (!(i in seen)) seen[i] = micGated();
-        if (seen[i]) continue;  // started while the assistant was talking or thinking
+        // Began while it was talking: kept later, minus the echo. Began while
+        // it was thinking: dropped (those words answered the last question).
+        if (!(i in seen)) seen[i] = { mixed: gatedNow && voice.speaking, drop: gatedNow && !voice.speaking };
+        if (seen[i].drop || gatedNow) continue;  // left over, or the assistant is talking or thinking
         var t = ev.results[i][0].transcript;
-        if (ev.results[i].isFinal) fin += t; else interim += t;
+        // Began while the assistant was talking: keep only the person's words.
+        if (seen[i].mixed && window.V360Echo) t = window.V360Echo.strip(t, voice.lastSpoken || "");
+        if (!t.trim()) continue;
+        if (ev.results[i].isFinal) fin += " " + t; else interim += " " + t;
       }
+      fin = fin.trim(); interim = interim.trim();
       if (voice.speaking && settings.bargeIn && (interim + fin).trim().split(/\s+/).length >= 2) {
         stopSpeaking("barge-in");
       }
-      // Is an ignored piece still open (the browser may run the person's
-      // first words straight on from the assistant's voice)?
-      voice.gatedLive = false;
-      for (var j = 0; j < ev.results.length; j++) if (seen[j] && !ev.results[j].isFinal) voice.gatedLive = true;
       if (fin || interim) voice.heardAnything = true;
       if (!fin && !interim) return;
       if (fin) voice.finalText = (voice.finalText + " " + fin).trim();
@@ -1266,6 +1276,7 @@
   // back to the device voice if anything goes wrong.
   function speakNatural(text, turnId, getAudio) {
     stopSpeaking("new-turn", true);
+    voice.lastSpoken = text;
     voice.speaking = true;
     voice.speakingTurn = turnId;
     speakingUi(true);
@@ -1298,6 +1309,7 @@
     if (!canSpeak) { afterAssistant(); return; }
     stopSpeaking("new-turn", true);
     var chunks = String(text).match(/[^.!?]+[.!?]+["')]*|[^.!?]+$/g) || [text];
+    voice.lastSpoken = text;
     voice.speaking = true;
     voice.speakingTurn = turnId;
     voice.spokenChars = 0;
@@ -1672,7 +1684,8 @@
   function speakOnStart() {
     if (pre.heard || !pre.due || !onStartScreen() || !settings.readAloud) return;
     pre.blocked = false;
-    sayStart(welcomeText(), function (ok) { if (ok) startPreListen(); });
+    sayStart(srOfferedBefore ? welcomeText().replace(" " + PH.srOffer, "") : welcomeText(), function (ok) { if (ok) startPreListen(); });
+    markSrOffered();
   }
   setTimeout(function () { pre.due = true; speakOnStart(); }, 5000);
   function firstPress(e) {
@@ -1729,6 +1742,9 @@
 
   $("start-voice").addEventListener("click", function () { startSession(canListen ? "voice" : "text").then(function () { if (!canListen) fallbackToText("Talking isn't available in this browser, so we'll type instead."); }); });
   $("start-text").addEventListener("click", function () { startSession("text"); });
+  // After the first visit, the start page's screen reader button steps aside
+  // too (More settings and saying "screen reader" still turn it on).
+  if (srOfferedBefore && !settings.screenReader && $("start-sr").parentNode) $("start-sr").parentNode.hidden = true;
   $("start-sr").addEventListener("click", function () { screenReaderOn(); startSession("text"); });
 
   // Space bar on the start screen starts the conversation (talking where the
