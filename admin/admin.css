@@ -251,6 +251,58 @@ tr.selected td { background: var(--bad-wash); }
 .ai-switch label { display: flex; align-items: center; min-height: 44px; font-weight: 600; }
 .ai-switch input { width: 20px; height: 20px; margin-right: 10px; flex: none; }
 
+/* ---------------- requests (screen checks): review status ---------------- */
+@media (min-width: 821px) {
+  body.nav-collapsed .sb-link .sb-badge:not([hidden]) { display: inline-block; position: absolute; top: 1px; right: 3px; font-size: 10px; padding: 0 5px; line-height: 15px; }
+}
+.review-banner, .review-notice, .review-state { display: flex; align-items: center; gap: 12px; border-radius: 12px; padding: 12px 16px; margin: 0 0 14px; border: 2px solid transparent; }
+.review-banner .rb-text, .review-state .rb-text { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.review-banner .rb-text strong, .review-state .rb-text strong { font-size: 17px; }
+.rb-icon { flex: none; width: 30px; height: 30px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-weight: 900; font-size: 17px; }
+.review-banner.needs, .review-notice, .review-state.needs { background: var(--amber-wash); border-color: var(--amber); color: #3d1d00; }
+.review-banner.needs .rb-icon, .review-notice .rb-icon, .review-state.needs .rb-icon { background: var(--amber); color: #2a1600; }
+.review-banner.done, .review-state.reviewed, .review-state.closed { background: var(--ok-wash); border-color: #9fcfa6; color: #0b3d13; }
+.review-banner.done .rb-icon, .review-state.reviewed .rb-icon, .review-state.closed .rb-icon { background: var(--ok); color: #fff; }
+.review-state.waiting { background: var(--panel-2); border-color: var(--line-2); color: var(--ink); }
+.review-state.waiting .rb-icon { background: var(--line-2); color: var(--ink); }
+.review-notice { padding: 9px 12px; }
+.review-notice strong { flex: 1; }
+.rn-close { background: none; border: 0; font-size: 22px; line-height: 1; color: inherit; cursor: pointer; width: 36px; height: 36px; border-radius: 8px; }
+.rn-close:hover { background: rgba(0,0,0,.06); }
+.chip.chip-strong { background: var(--amber); color: #2a1600; font-size: 13px; padding: 2px 10px; }
+table.t tr.row-needs td { background: #fffbeb; }
+table.t tr.row-needs td:first-child { box-shadow: inset 4px 0 0 var(--amber); }
+.who-cell { font-weight: 700; }
+table.t tr.row-needs .who-cell { font-size: 15.5px; }
+.tag-row { display: flex; flex-wrap: wrap; gap: 4px; }
+.tag-row .chip { white-space: normal; }
+
+/* one request */
+.detail-sub { color: var(--muted); margin: -4px 0 12px; }
+.attention-box { background: var(--bad-wash); color: #7a1a0e; border-radius: 10px; padding: 10px 14px; margin: 0 0 14px; }
+.fact-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin: 0 0 18px; }
+.fact-card { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; background: var(--panel-2); }
+.fact-card h3 { margin: 0 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.fact-card dl.kv { grid-template-columns: max-content 1fr; gap: 4px 12px; }
+.fact-card dl.kv dt { color: var(--muted); font-weight: 600; }
+.fact-card dl.kv ul { margin: 0; padding-left: 18px; }
+.section-h { font-size: 19px; margin: 22px 0 4px; }
+#review-form .review-set { background: var(--panel); padding: 12px 16px 10px; margin-top: 10px; }
+#review-form .review-set legend { display: inline-flex; align-items: center; gap: 8px; font-size: 16px; }
+.step-no { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 13px; }
+.rec-summary { font-size: 16px; margin: 4px 0 4px; }
+.noticed { background: var(--amber-wash); color: var(--amber-ink); border-radius: 8px; padding: 6px 10px; margin: 6px 0; font-size: 14px; }
+#review-form .choice { border: 1px solid var(--line-2); border-radius: 999px; padding: 0 14px 0 10px; background: #fff; cursor: pointer; }
+#review-form .choice:has(input:checked) { border-width: 2px; }
+#review-form .choice-accept:has(input:checked) { border-color: var(--ok); background: var(--ok-wash); color: var(--ok); }
+#review-form .choice-edit:has(input:checked) { border-color: var(--sky-ink); background: var(--sky-wash); color: var(--sky-ink); }
+#review-form .choice-reject:has(input:checked) { border-color: var(--bad); background: var(--bad-wash); color: #a3200f; }
+#review-form .choice:focus-within { outline: 3px solid var(--sky); outline-offset: 2px; }
+.choice-icon { font-weight: 900; }
+.save-box { border: 2px solid var(--line-2); border-radius: 12px; padding: 4px 16px 14px; margin-top: 16px; background: var(--panel-2); }
+#detail-h { font-size: 24px; margin: 10px 0 2px; }
+#detail-h:focus { outline: none; }
+
 /* Dashboard: live count and the API spend box (a link to the API page). */
 .stat.live.on { border-color: var(--ok, #1b7a3a); border-width: 2px; }
 a.stat-link { color: inherit; text-decoration: none; display: block; }

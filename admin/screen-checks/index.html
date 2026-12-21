@@ -18,16 +18,17 @@
   <div>
     <p class="eyebrow">People</p>
     <h1>Vision test results</h1>
-    <p class="sub">Results of the full-screen vision test (screen settings check): text size, colors, speaking speed and pointer. Review each recommendation, then copy the case note. Kept until you delete them.</p>
+    <p class="sub">Results of the full-screen vision test (screen settings check): text size, colors, speaking speed and pointer. Anything marked <strong>Needs review</strong> is waiting for you: open it, check each recommendation, then save the review and copy the case note. Kept until you delete them.</p>
   </div>
   <div class="page-actions"></div>
 </header>
 <p id="off-note" class="card hint" hidden>The screen settings check is switched off, so the public can't take it. Turn it on in <a href="/admin/settings/">Settings</a>.</p>
+<div id="review-banner" class="review-banner" role="status" hidden></div>
 <section id="list" class="card">
   <form class="filters" id="filters" aria-label="Filter screen checks">
     <div><label class="fl" for="f-show">Show</label><select class="inp" id="f-show">
       <option value="all">All checks</option>
-      <option value="needs_review">Needs review</option>
+      <option value="needs_review">Needs review only</option>
       <option value="low">Needs attention (very large text, struggled)</option>
       <option value="unfinished">Not finished</option>
       <option value="ended">Ended early</option>
@@ -44,8 +45,8 @@
   </div>
   <div class="table-wrap"><table class="t">
     <caption class="sr-only">Screen settings checks, newest first</caption>
-    <thead><tr><th class="ck"><input type="checkbox" id="sel-all" aria-label="Select all shown checks"></th><th scope="col">Started</th><th scope="col">Name</th><th scope="col">Device</th><th scope="col">Status</th><th scope="col">Text size</th><th scope="col">Colors</th><th scope="col">Attention</th><th scope="col"><span class="sr-only">Open</span></th></tr></thead>
-    <tbody id="rows"><tr class="loading-row"><td colspan="9"><p class="hint" role="status"><span class="v360-loading v360-loading-lg"><span class="v360-eye" aria-hidden="true"></span><span>Loading requests…</span></span></p></td></tr></tbody>
+    <thead><tr><th class="ck"><input type="checkbox" id="sel-all" aria-label="Select all shown requests"></th><th scope="col">Person</th><th scope="col">Review</th><th scope="col">Progress</th><th scope="col">Text size</th><th scope="col">Colors</th><th scope="col">Flags</th><th scope="col"><span class="sr-only">Open</span></th></tr></thead>
+    <tbody id="rows"><tr class="loading-row"><td colspan="8"><p class="hint" role="status"><span class="v360-loading v360-loading-lg"><span class="v360-eye" aria-hidden="true"></span><span>Loading results…</span></span></p></td></tr></tbody>
   </table></div>
 </section>
 <section id="detail" hidden class="card">
