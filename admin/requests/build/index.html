@@ -18,12 +18,9 @@
   <div>
     <p class="eyebrow">Settings · Change requests · admins only</p>
     <h1>Build dashboard</h1>
-    <p class="sub">The Vision 360 CONNECT build tracker: what's done, what's in progress, and what needs you. Its data is private and only shown to signed-in admins.</p>
+    <p class="sub">A live build log that fills itself: what's waiting for your go, what went live and when, and the change log. It updates every minute.</p>
   </div>
-  <div class="page-actions">
-    <input type="file" id="upload" class="bd-file" accept=".json,.js,application/json,text/javascript">
-    <label class="btn" for="upload">Load a status file</label>
-  </div>
+  <div class="page-actions"><button type="button" class="btn" id="refresh">Refresh now</button></div>
 </header>
 <nav class="bd-tabs" aria-label="Change requests">
   <a href="/admin/requests/">Requests</a>
