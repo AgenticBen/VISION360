@@ -173,3 +173,12 @@ test("routes: admin only; answers validated through the API; no key means a clea
   const cross = await call(app, "POST", "/api/admin/ai-beta/answer", { answers: [], call: {} }, { origin: "https://evil.example" });
   assert.equal(cross.status, 403, "writes check the Origin");
 });
+
+test("an ElevenLabs refusal says what failed and how to fix a key without Agents access", async () => {
+  const fetchImpl = async () => new Response(JSON.stringify({ detail: { status: "missing_permissions", message: "The API key you used is missing the permission convai_read to execute this operation." } }), { status: 401 });
+  const m = B.createAgentManager({ corpus, env: { ELEVENLABS_API_KEY: "sk_test" }, fetchImpl });
+  const orig = console.error; console.error = () => {};
+  try {
+    await assert.rejects(m.session(), (e) => e.status === 502 && /missing the permission convai_read/.test(e.message) && /ElevenAgents/.test(e.message) && !e.message.includes("sk_test"));
+  } finally { console.error = orig; }
+});
