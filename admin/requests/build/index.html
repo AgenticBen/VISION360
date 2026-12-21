@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow, noarchive">
+<meta name="referrer" content="no-referrer">
+<title>Build dashboard — VISION360 admin</title>
+<link rel="icon" type="image/png" href="/brand/favicon.png">
+<link rel="stylesheet" href="/brand/brand.css">
+<link rel="stylesheet" href="/admin/admin.css">
+<link rel="stylesheet" href="/admin/requests/build/build.css">
+</head>
+<body class="admin">
+<div class="admin-layout">
+<main class="admin-main" id="main">
+<header class="page-head">
+  <div>
+    <p class="eyebrow">Settings · Change requests · admins only</p>
+    <h1>Build dashboard</h1>
+    <p class="sub">The Vision 360 CONNECT build tracker: what's done, what's in progress, and what needs you. Its data is private and only shown to signed-in admins.</p>
+  </div>
+  <div class="page-actions">
+    <input type="file" id="upload" class="bd-file" accept=".json,.js,application/json,text/javascript">
+    <label class="btn" for="upload">Load a status file</label>
+  </div>
+</header>
+<nav class="bd-tabs" aria-label="Change requests">
+  <a href="/admin/requests/">Requests</a>
+  <a href="/admin/requests/build/" aria-current="page">Build dashboard</a>
+</nav>
+<p class="bd-live" id="live" role="status"></p>
+<div id="dash"><p class="hint" role="status"><span class="v360-loading v360-loading-lg"><span class="v360-eye" aria-hidden="true"></span><span>Loading…</span></span></p></div>
+</main>
+</div>
+<script src="/admin/shell.js"></script>
+<script src="/admin/requests/build/build.js"></script>
+<script src="/request-button.js"></script>
+</body>
+</html>
