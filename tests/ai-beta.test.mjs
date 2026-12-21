@@ -199,3 +199,27 @@ test("every tool input, and every array item, has a description (ElevenLabs refu
   for (const t of B.TOOL_DEFS) walk(t.parameters, t.name);
   assert.deepEqual(missing, []);
 });
+
+// Shape rules taken from ElevenLabs' own API schema (@elevenlabs/elevenlabs-js
+// 2.85.0, BodyCreateAgentV1ConvaiAgentsCreatePost). The full payload was also
+// checked against that schema with unknown keys refused.
+test("agent setup matches ElevenLabs' create-agent schema", () => {
+  const body = B.agentConfig(corpus, {}, { llm: "claude-haiku-5-5", toolIds: ["tool_1"] });
+  const allowed = (obj, keys, where) => {
+    for (const k of Object.keys(obj)) assert.ok(keys.includes(k), `${where}.${k} isn't an ElevenLabs field`);
+  };
+  allowed(body, ["name", "conversation_config", "platform_settings", "tags", "workflow"], "body");
+  const cc = body.conversation_config;
+  allowed(cc, ["asr", "turn", "tts", "conversation", "language_presets", "vad", "agent"], "conversation_config");
+  const prompt = cc.agent.prompt;
+  for (const [key, tool] of Object.entries(prompt.built_in_tools || {})) {
+    assert.ok(["transfer_to_agent", "update_state", "end_call", "language_detection", "transfer_to_number", "skip_turn", "play_keypad_touch_tone", "voicemail_detection"].includes(key), key);
+    assert.equal(typeof tool.name, "string", `built_in_tools.${key} needs a name`);
+    assert.equal(tool.params && tool.params.system_tool_type, key, `built_in_tools.${key} needs params.system_tool_type`);
+  }
+  assert.deepEqual(prompt.tool_ids, ["tool_1"]);
+  assert.ok(!("tools" in prompt), "inline tools are deprecated; use tool_ids");
+  for (const llm of B.DEFAULT_LLMS) assert.match(llm, /^claude-haiku-(5-5|4-5)$/);
+  assert.ok(["eleven_turbo_v2", "eleven_turbo_v2_5", "eleven_flash_v2", "eleven_flash_v2_5", "eleven_multilingual_v2", "eleven_v3_conversational"].includes(cc.tts.model_id));
+  assert.ok(["patient", "normal", "eager"].includes(cc.turn.turn_eagerness));
+});

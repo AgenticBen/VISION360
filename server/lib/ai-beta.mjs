@@ -236,6 +236,15 @@ export const TOOL_DEFS = Object.freeze([
 
 export function sizeFromWord(w) { return SIZE_WORDS[w] || null; }
 
+// ElevenLabs' built-in "end call" tool. Their API needs the full system tool
+// config (name and params with system_tool_type), not an empty object.
+export const END_CALL_TOOL = {
+  type: "system",
+  name: "end_call",
+  description: "End the call after the person says goodbye or asks to stop.",
+  params: { system_tool_type: "end_call" },
+};
+
 export function agentConfig(corpus, env, { llm, toolIds }) {
   return {
     name: AGENT_NAME,
@@ -245,7 +254,7 @@ export function agentConfig(corpus, env, { llm, toolIds }) {
         first_message: "Hi, I'm the Vision 360 assistant from Lions Services. I'm here to help find services for people with vision loss. Before we start, would you like the text on the screen bigger, or different colors?",
         language: "en",
         disable_first_message_interruptions: false,
-        prompt: { prompt: agentPrompt(corpus), llm, temperature: 0.3, max_tokens: 400, tool_ids: toolIds, built_in_tools: { end_call: {} }, timezone: "America/New_York" },
+        prompt: { prompt: agentPrompt(corpus), llm, temperature: 0.3, max_tokens: 400, tool_ids: toolIds, built_in_tools: { end_call: END_CALL_TOOL }, timezone: "America/New_York" },
       },
       tts: { voice_id: env.ELEVENLABS_VOICE_ID || "21m00Tcm4TlvDq8ikWAM", model_id: env.V360_AI_BETA_TTS_MODEL || "eleven_flash_v2_5" },
       turn: { turn_eagerness: "patient", turn_timeout: 10, silence_end_call_timeout: -1 },
@@ -300,7 +309,7 @@ export function createAgentManager({ corpus, env, fetchImpl }) {
 
   async function ensureTools() {
     let existing = [];
-    try { existing = (await el.call("GET", "/v1/convai/tools")).tools || []; } catch { existing = []; }
+    try { existing = (await el.call("GET", "/v1/convai/tools?page_size=100")).tools || []; } catch { existing = []; }
     const ids = [];
     for (const def of TOOL_DEFS) {
       const tag = `[${TOOL_VERSION}]`;
