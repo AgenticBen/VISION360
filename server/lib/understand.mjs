@@ -95,12 +95,13 @@ export function detectGlobal(text) {
 
 // ---------------------------------------------------------------- yes / no
 const YES = ["yes", "yeah", "yep", "yup", "yes please", "correct", "that's right", "that is right", "right", "sure", "affirmative", "i do", "i have", "they do", "she does", "he does", "they have", "he did", "she did", "they did", "uh huh", "of course", "definitely", "absolutely", "ok", "okay", "please do", "go ahead", "do it", "sounds good", "looks good", "that's correct", "that is correct", "confirm", "confirmed", "all correct", "all good", "spot on", "exactly"];
-const NO = ["no", "nope", "nah", "not really", "never", "i don't", "i do not", "they don't", "he doesn't", "she doesn't", "not at all", "negative", "don't", "do not", "wrong", "that's wrong", "not right", "incorrect", "cancel", "no thanks", "no thank you"];
+const NO = ["no", "nope", "nah", "naw", "not really", "never", "i don't", "i do not", "they don't", "he doesn't", "she doesn't", "not at all", "negative", "don't", "do not", "wrong", "that's wrong", "not right", "incorrect", "cancel", "no thanks", "no thank you", "not now", "not yet", "not at the moment", "not currently"];
 
 export function yesNo(text) {
   // "not sure" contains "sure" and "no idea" contains "no", but neither is a
   // yes or a no: take every "don't know" phrase out before looking.
-  let stripped = normalize(text);
+  // The "right" in "not right now" isn't a yes either.
+  let stripped = normalize(text).replace(/ right now /g, " now ");
   for (const p of GLOBAL.unknown.map((x) => normalize(x))) while (stripped.includes(p)) stripped = stripped.replace(p, " ");
   const y = anyOf(stripped, YES);
   const no = anyOf(stripped, NO);
@@ -135,8 +136,8 @@ export function strictConfirm(text) {
 // phrase wins, so "not a lot" means sometimes even though it contains "a lot".
 const OFTEN_SCALE = {
   often: ["a lot", "lots", "all the time", "constantly", "always", "every day", "most of the time", "frequently", "very often", "many times", "regularly", "a great deal", "quite a lot", "quite often"],
-  sometimes: ["once in a while", "now and then", "now and again", "occasionally", "a little", "here and there", "from time to time", "every so often", "a few times", "once or twice", "a bit", "not a lot", "not much", "not very often", "not often"],
-  never: ["not really", "nope", "not at all", "not ever", "never happened", "no never"],
+  sometimes: ["once in a while", "now and then", "now and again", "occasionally", "a little", "here and there", "from time to time", "every so often", "a few times", "once or twice", "a bit", "not a lot", "not much", "not very often", "not often", "rarely", "very rarely", "seldom", "hardly ever", "almost never", "every now and then", "barely", "a little bit", "maybe once"],
+  never: ["not really", "nope", "not at all", "not ever", "never happened", "no never", "nah", "naw", "not once"],
 };
 function scalePhrases(opt, q) {
   const vals = (q.options || []).map((o) => o.value);
@@ -232,6 +233,16 @@ const INSURERS = [
   { name: "TRICARE", re: / tri ?care /, kind: "private" }, // cover through a military job
 ];
 
+const NEEDS_INTERNET = / (need|needs|want|wants|without|lost|can't afford|cannot afford) (the |some |home |any |to get |getting )?(internet|wifi|wi fi) /;
+
+// After a yes to the legal question: which kind they then describe. Anything
+// that isn't one of the two kinds the directory covers is another legal matter.
+function legalKind(n) {
+  if (/ (military|discharge|army|navy|marines) /.test(n)) return "discharge_upgrade";
+  if (/ (disability|accommodations?|services?|refused|denied|turned down) /.test(n)) return "service_refused";
+  return "other_legal";
+}
+
 // Keep the company with the answer, so the summary says what the person said.
 function withInsurer(it, n, q) {
   const co = INSURERS.find((c) => c.re.test(n));
@@ -287,7 +298,20 @@ const bandOf = (age) => (BAND_EDGES.find(([lo, hi]) => age >= lo && age <= hi) |
 //   { bands: [...] } when the words allow more than one age band (ask), or
 //   { band } when an open range still lands in exactly one band ("over 60").
 // null means the plain number can be used as said.
+// "in my seventies", "my late 50s": a decade is a fine answer. It is asked
+// about only when the decade crosses two of our age bands.
+const DECADES = { twenties: 20, thirties: 30, forties: 40, fifties: 50, sixties: 60, seventies: 70, eighties: 80, nineties: 90 };
+function decadeBands(n) {
+  const m = n.match(/ (?:(early|mid|middle|late) )?(?:to (?:early|mid|late) )?([2-9]0)'?s /) || n.match(new RegExp(` (?:(early|mid|middle|late) )?(${Object.keys(DECADES).join("|")}) `));
+  if (!m) return null;
+  const from = DECADES[m[2]] || Number(m[2]);
+  const [lo, hi] = m[1] === "early" ? [0, 3] : m[1] === "late" ? [7, 9] : m[1] ? [4, 6] : [0, 9];
+  return [...new Set([bandOf(from + lo), bandOf(from + hi)])];
+}
+
 export function ageAmbiguity(n) {
+  const decade = decadeBands(n);
+  if (decade) return decade.length > 1 ? { bands: decade, decade: true } : { band: decade[0] };
   if (/\b(month|months|week|weeks)\b/.test(n)) return null;
   const nums = allNumbers(n);
   if (!nums.length) return null;
@@ -333,6 +357,10 @@ function examRecency(n, today, clarify) {
   if (/ less than (two|2|a couple of|three|3|\d+) years /.test(n)) return { ambiguous: true, reason: "that could be more or less than a year ago" };
   // Clear relative phrases first: "within the last year" contains "last year".
   if (/ (within|in) the (last|past) (year|twelve months|12 months) | less than a year | (earlier )?this year | under a year /.test(n)) return { value: "within_year" };
+  // "Almost a year" hasn't reached one yet; "a year and a half" is past it.
+  if (/ (a|one|1) year and (a half|a bit|some) /.test(n)) return { value: "more_than_year" };
+  if (/ (within|almost|nearly|not quite|just under) (a|one|1) year /.test(n)) return { value: "within_year" };
+  if (/ been (at least |about |like |over |more than )?(several|a few|a couple of|a couple|two|three|four|five|six|seven|eight|nine|ten|[2-9]|\d\d) years /.test(n)) return { value: "more_than_year" };
   if (/ (more than|over) a year | (more than|over) (one|1) year | (several|a few|two|three|\d+) years (ago|back) /.test(n)) return { value: "more_than_year" };
   // A month or a season: work out how many months ago that was from today's
   // date, so nobody has to do the "was that within a year?" sum themselves.
@@ -356,6 +384,11 @@ function examRecency(n, today, clarify) {
     return { ambiguous: true, reason: "about a year ago could be either side of a year" };
   }
   if (num !== null && / (year|years) (ago|back) /.test(n) && num >= 2) return { value: "more_than_year" };
+  // "It's been a year", "a year", "a year now, I think".
+  if (/ (been|about|around|roughly|maybe|probably|like) (a|one|1) year /.test(n) || / been (about|around|roughly|maybe|probably|like) (a|one|1) year /.test(n) || /^ (uh |um |oh )*(a|one|1) year (now |or so |i think |maybe )*$/.test(n)) {
+    return { ambiguous: true, reason: "about a year ago could be either side of a year" };
+  }
+  if (/ been (a|quite a|a good) (while|long time) /.test(n)) return { ambiguous: true, reason: "it's been a while" };
   if (has(n, "a year ago") || has(n, "about a year") || has(n, "last year") || has(n, "year or so")) {
     return { ambiguous: true, reason: "about a year ago could be either side of a year" };
   }
@@ -448,7 +481,7 @@ function interpretChoice(text, q, ctx) {
   // Question-specific parsers first.
   if (q.id === "age_band") {
     const amb = ageAmbiguity(n);
-    if (amb && amb.bands) return { kind: "ambiguous", options: amb.bands, reason: "I heard more than one possible age" };
+    if (amb && amb.bands) return { kind: "ambiguous", options: amb.bands, reason: amb.decade ? "I want to get the right age group" : "I heard more than one possible age" };
     if (amb && amb.band) return { kind: "answer", value: amb.band, phrase: "age", detail: null };
     const band = ageBand(n);
     const num = findNumber(n);
@@ -486,6 +519,27 @@ function interpretChoice(text, q, ctx) {
   }
 
   let matches = matchOptions(n, q);
+
+  // "Do you have internet at home?" "I need internet": they don't have it.
+  if (q.id === "broadband" && NEEDS_INTERNET.test(n) && !/ help /.test(n)) return { kind: "answer", value: "no", phrase: "needs internet" };
+
+  // Questions whose choices are simply "yes" and "no" under other names (an
+  // eye doctor: has / none), and pick-any questions with a "none", take
+  // everyday yes and no words too ("yeah", "nah", "not really").
+  if (!matches.length && !values.includes("yes")) {
+    const yn = yesNo(text);
+    const opt = (word) => (q.options || []).find((o) => String(o.label_voice || "").toLowerCase() === word);
+    if (yn && yn !== "mixed" && opt("yes") && opt("no")) return { kind: "answer", value: opt(yn).value, phrase: yn };
+    const none = values.find((v) => v === "none" || v === "neither");
+    if (yn === "no" && q.type === "multi" && none) return { kind: "answer", value: [none], phrase: "no" };
+    // "What kind of insurance do you have, if any?" "No."
+    if ((yn === "no" || has(n, "none")) && q.id === "insurance" && !INSURERS.some((c) => c.re.test(n))) return { kind: "answer", value: "uninsured", phrase: "no" };
+    // "Do you need help with anything like that?" "Yes": ask which kind, once.
+    if (q.id === "legal_matter") {
+      if (ctx.clarify) return { kind: "answer", value: [legalKind(n)], phrase: "legal" };
+      if (yn === "yes") return { kind: "ambiguous", options: values.filter((v) => v !== "none"), reason: "you said yes", legal: true };
+    }
+  }
 
   // Yes/no questions also accept plain yes/no words.
   if (q.type === "yes_no" || values.includes("yes")) {
@@ -582,9 +636,16 @@ export function findCorrectionTarget(text, assessment, askableIds, ctx = {}) {
   for (const qid of askableIds) {
     const q = assessment.questions.find((x) => x.id === qid);
     if (!q) continue;
-    const topicHit = (q.topic_words || []).some((t) => has(n, t));
-    let interp = interpretAnswer(text, q, ctx);
-    const distinct = matchOptions(n, q, { distinctiveOnly: true }).length > 0;
+    // "I need help with my computer" is about the help they want, not about
+    // which devices or internet they have.
+    if (["devices", "broadband"].includes(qid) && / (help|learn|learning|using|use) /.test(n) && !/ (have|has|got|own) /.test(n)) continue;
+    const topicHit = (q.topic_words || []).some((t) => has(n, t))
+      || (qid === "age_band" && statesAge(n))
+      || (qid === "insurance" && INSURERS.some((c) => c.re.test(n) && c.name !== "Oscar"));
+    // "My eye doctor is wrong" names the answer to fix; "wrong" isn't a no to it.
+    let interp = interpretAnswer(text.replace(/\b(?:is |are |that's |was )?(?:wrong|incorrect|not right|not correct|a mistake)\b/gi, " "), q, ctx);
+    // "I need help with reading": everyday words count when they say it's help.
+    const distinct = matchOptions(n, q, { distinctiveOnly: true }).length > 0 || (qid === "goals" && / help (with|for) /.test(n));
     if (topicHit && (interp.kind === "answer" || interp.kind === "unknown" || interp.kind === "ambiguous")) candidates.push({ questionId: qid, interpretation: interp, strength: 3 });
     else if (distinct && interp.kind === "answer") candidates.push({ questionId: qid, interpretation: interp, strength: 2 });
     else if (topicHit) candidates.push({ questionId: qid, interpretation: { kind: "unclear" }, strength: 1 });
@@ -593,6 +654,22 @@ export function findCorrectionTarget(text, assessment, askableIds, ctx = {}) {
   if (!candidates.length) return null;
   if (candidates.length > 1 && candidates[0].strength === candidates[1].strength && candidates[0].strength < 3) return { ambiguousTargets: candidates.map((c) => c.questionId) };
   return candidates[0];
+}
+
+// "I'm 76", "she is seventy six", or just "76": an age, without the word.
+function statesAge(n) {
+  if ((!ageBand(n) && !decadeBands(n)) || / percent /.test(n)) return false;
+  if (/ (i'm|i am|she's|he's|they're|she is|he is|they are|in my|in her|in his|in their) (about |around |actually |only |early |mid |late )*(\d{1,3}|[a-z]+t(y|ies)|\d0s) /.test(n)) return true;
+  return n.trim().split(" ").every((w) => /^\d{1,3}$/.test(w) || NUMBER_WORDS[w] !== undefined || ["it's", "its", "actually", "should", "be", "say"].includes(w));
+}
+
+// "No, I live in Gaston": the leading "no" turns down the summary; what
+// follows is the change. "No internet at home" is itself the change, so a "no"
+// is dropped only before a comma or the start of a new statement.
+export function withoutLeadingNo(text) {
+  const t = String(text || "").trim();
+  const rest = t.replace(/^(?:(?:no|nope|nah|naw)\s*[,.;!]+\s*|(?:no|nope|nah|naw)\s+(?=(?:i|i'm|i’m|i've|i’ve|it's|it’s|that's|that’s|my|we|she|he|they|her|his|their|the|actually|change)\b))+/i, "");
+  return rest || t;
 }
 
 export function looksLikeCorrection(text) {

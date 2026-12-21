@@ -75,6 +75,13 @@ export function sayFor(text, w) {
 }
 
 export function askOpen(question, w) {
+  const asked = askWords(question, w);
+  // Nobody should feel pressed for an exact age. Left out if the workflow's
+  // own wording already says so.
+  return question.id === "age_band" && question.skippable !== false && !/rough|skip/i.test(asked) ? `${asked} A rough age is fine, or say skip.` : asked;
+}
+
+function askWords(question, w) {
   if (question.voice_template) return fill(question.voice_template, w);
   const t = ASK[question.id];
   if (!t) return question.prompt_voice;
