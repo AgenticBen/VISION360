@@ -38,6 +38,7 @@ import { serveAdmin } from "./admin-pages.mjs";
 import { qrSvg } from "./qr.mjs";
 import * as check from "./screen-check.mjs";
 import { createCheckStore } from "./screen-check-store.mjs";
+import { testFlow } from "./test-flow.mjs";
 import { readFileSync as readFileSyncCheck } from "node:fs";
 import pathCheck from "node:path";
 import { ROOT_DIR as ROOT_DIR_CHECK } from "./corpus.mjs";
@@ -1300,6 +1301,11 @@ export async function createApp(opts = {}) {
         const out = rows.filter(keep);
         const finished = rows.filter((r) => r.minutes != null);
         return send(res, 200, { checks: out, total: rows.length, counts: { needs_review: rows.filter((r) => (r.state === "finished" || r.state === "ended") && r.staff_status === "needs_review").length, ended: rows.filter((r) => r.state === "ended").length, left: rows.filter((r) => r.state === "left").length, unfinished: rows.filter((r) => r.status !== "finished").length, call: rows.filter((r) => r.wants_call).length }, avgMinutes: finished.length ? Math.round(finished.reduce((n, r) => n + r.minutes, 0) / finished.length) : null });
+      }
+      // The full-screen test laid out step by step (Workflows > See the steps). Read-only.
+      if (p === "/api/admin/test-flow" && method === "GET") {
+        await requireStaff(req);
+        return send(res, 200, testFlow(CHECK_CONTENT));
       }
       // Just the numbers for the sidebar badge, polled from every admin page.
       if (p === "/api/admin/checks/counts" && method === "GET") {
