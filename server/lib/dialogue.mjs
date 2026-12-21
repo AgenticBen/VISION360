@@ -857,6 +857,17 @@ export function createDialogue(ctx) {
       let interp = input.choice && input.choice.questionId === question.id ? choiceInterp(question, input.choice.value) : settlePlan(interpretAnswer(text, question, { geography: corpus.geography, aiEmail: turnAi.email, attempts: (st.unclearCount[question.id] || 0), clarify: offered }), st.pending.company);
       if (offered) interp = settleRepeat(question, interp);
       if (interp.kind === "ambiguous") return clarify(session, question, interp, st.pending);
+      // Don't ask for the new answer for ever: after three misses, keep what
+      // was there and go back to where they were.
+      if (["unclear", "invalid"].includes(interp.kind)) {
+        st.pending.misses = (st.pending.misses || 0) + 1;
+        const kept = answersOf(session).find((a) => a.questionId === question.id);
+        if (st.pending.misses >= GIVE_UP_AFTER && kept) {
+          st.phase = st.pending.resumePhase;
+          st.pending = null;
+          return resumeAfterAside(session, [`I'm still not sure I understood, so I'll keep it as it was: ${lineFor(session, kept)}.`]);
+        }
+      }
       if (interp.kind === "invalid") return reply(session, [interp.reason, askOpen(question, whoFor(session))], { expect: "answer", question: questionPayload(question, whoFor(session)) });
       if (question.required === true && ["skipped", "declined", "unknown"].includes(interp.kind)) return reply(session, ["I need this one for the form.", askOpen(question, whoFor(session))], { expect: "answer", question: questionPayload(question, whoFor(session)) });
       if (interp.kind === "answer" && READ_BACK.has(question.type)) return readBack(session, question, interp, { correction: true, resumePhase: st.pending.resumePhase });
