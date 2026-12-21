@@ -26,9 +26,12 @@
 .pair-side:hover { border-color: var(--accent); }
 .pair-side:focus-visible, .pair-side:focus { outline: 8px solid #ffd24a; outline-offset: 3px; box-shadow: 0 0 0 14px #000; }
 .pair-side[disabled] { cursor: default; opacity: 0.8; }
-.pair-tag { display: block; font-family: var(--font-heading, inherit); font-weight: 800; font-size: 1rem; letter-spacing: 0.08em; text-transform: uppercase; margin: 0 0 0.3rem; }
+/* "LEFT: Just text" on one line, so the label doesn't crowd the sample. */
+.pair-label { display: block; font-size: 1rem; line-height: 1.25; margin: 0 0 0.6em; }
+.pair-tag { font-family: var(--font-heading, inherit); font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; }
 .tag-narrow { display: none; }
-.pair-desc { display: block; font-weight: 700; font-size: 1.1rem; margin: 0 0 0.6rem; }
+.pair-desc { font-weight: 700; }
+.pair-desc::before { content: ": "; }
 .pair-text { margin: 0; font-size: 1.15rem; line-height: 1.45; }
 .theme-high { background: #000; color: #fff; } .theme-high .pair-tag { color: #ffd24a; }
 .theme-dark { background: #11151b; color: #f1f4f8; } .theme-dark .pair-tag { color: #9cc1ff; }
@@ -188,3 +191,21 @@ body.assess:has(.a-side:not([hidden])) .check-main { padding-right: 104px; }
   body.assess:has(.a-side:not([hidden])) .check-main { padding-right: 76px; }
 }
 @media print { .a-side, .a-script { display: none !important; } .reading { outline: none; } }
+
+/* Choice screens fit the window (fitTest in check.js sets the height and the
+   size of the words): nothing below the bar, nothing to scroll. */
+.fit-test .stage-h { font-size: min(1.6rem, 5.5vh); margin-bottom: 0.2rem; }
+.fit-test .stage-sub { font-size: min(1.1rem, 3.6vh); margin-bottom: 0.5rem; }
+.fit-test .stage-actions { margin-bottom: 0; }
+.fit-test .stage-actions .btn { font-size: min(1.1rem, 3.6vh); min-height: 48px; padding: 0.3em 1em; }
+.fit-test .stage-body { margin-bottom: 0; }
+.fit-test .pair, .fit-test .pick-grid { min-height: 0; margin-bottom: 10px; }
+.fit-test .pair-side { min-height: 0; overflow: hidden; justify-content: flex-start; padding: 0.6rem 0.9rem; }
+.fit-test .pair-text { line-height: 1.3; overflow-wrap: normal; word-break: normal; hyphens: manual; }
+.fit-test .pick-grid { grid-template-rows: 1fr 1fr; }
+/* "1 Normal" on one line, the pointer below it with the rest of the room. */
+.fit-test .pick-tile { min-height: 0; overflow: hidden; grid-template-columns: auto auto; grid-template-rows: auto minmax(0, 1fr); justify-content: center; column-gap: 0.5em; padding: 0.4rem; }
+.fit-test .pick-tile .pointer-art { grid-column: 1 / -1; min-height: 0; align-self: stretch; overflow: hidden; }
+/* The bar under a choice screen keeps to what is being said now. */
+.fit-test .a-history { display: none; }
+.fit-test .pair-side .pointer-art { min-height: 0; flex: 1 1 auto; }
