@@ -92,7 +92,7 @@ table.t th { text-align: left; font-size: 12px; text-transform: uppercase; lette
 table.t td { padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
 table.t tr:hover td { background: #fafcff; }
 .n { text-align: right; font-variant-numeric: tabular-nums; }
-.table-wrap { overflow-x: auto; }
+.table-wrap { overflow-x: auto; position: relative; }
 
 .chip { display: inline-flex; align-items: center; gap: 4px; border-radius: 999px; padding: 1px 9px; font-size: 12px; font-weight: 700; background: var(--panel-2); color: var(--muted); white-space: nowrap; }
 .chip.sky { background: var(--sky-wash); color: var(--sky-ink); }
@@ -258,6 +258,50 @@ a.stat-link:hover .lbl, a.stat-link:focus-visible .lbl { text-decoration: underl
 a.stat-link:focus-visible { outline: 3px solid var(--focus, #1a56db); outline-offset: 2px; }
 .loading-row td { border-bottom: 0; }
 
+/* Call backs page */
+.cb-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
+.cb-head h2 { margin: 0; display: flex; align-items: center; gap: 8px; }
+.cb-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.cb-item { border: 1px solid var(--line); border-left: 6px solid var(--amber); border-radius: 10px; padding: 14px 16px; background: var(--panel); }
+.cb-item.done { border-left-color: var(--ok); opacity: .85; }
+.cb-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.cb-name { margin: 0; font-size: 18px; }
+.cb-item .hint { margin: 4px 0 0; }
+.cb-why, .cb-note { margin: 8px 0 0; font-size: 15px; }
+.cb-note { color: var(--muted); }
+.cb-note-row { margin-top: 10px; }
+.cb-note-row .inp { width: 100%; max-width: 32rem; }
+.cb-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.cb-actions .btn { min-height: 44px; font-size: 15px; }
+.cb-contact { font-size: 16px; }
+.cb-contact-text { align-self: center; font-weight: 700; }
+.needs-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.needs-list a { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 8px 14px; border-radius: 10px; border: 1px solid var(--line); border-left: 6px solid var(--line-2); text-decoration: none; color: var(--ink); font-weight: 600; font-size: 15px; }
+.needs-list a:hover { background: var(--panel-2); }
+.needs-list a.warn { border-left-color: var(--amber); }
+.needs-list a.err { border-left-color: var(--bad); }
+.needs-list .why { font-weight: 400; color: var(--muted); font-size: 14px; }
+.needs-list .tag { margin-left: auto; font-size: 13px; font-weight: 700; color: var(--accent); white-space: nowrap; }
+.email-fix { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.email-fix .inp { min-width: 14rem; }
+.reason { font-size: 14px; color: var(--ink); margin-top: 4px; max-width: 28rem; }
+.needs-list { flex: 1 1 100%; }
+.funnel { margin: 6px 0 12px; font-size: 16px; display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: baseline; }
+.funnel-steps { font-weight: 700; }
+.timeline li.muted { padding-left: 0; }
+.timeline li.muted::before, .timeline li.muted::after { display: none; }
+@media (max-width: 600px) {
+  .seg { flex-wrap: wrap; }
+  .grid.stats { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+  .page-head { flex-wrap: wrap; }
+}
+/* Phones: wide tables scroll inside their card instead of widening the page. */
+.card, .two-col > *, .admin-main > * { min-width: 0; }
+.admin-main { overflow-wrap: break-word; }
+@media (max-width: 600px) { .bar { max-width: 4rem; } }
+.skip-link { position: absolute; left: 8px; top: -60px; z-index: 1000; background: var(--accent); color: #fff; padding: 10px 14px; border-radius: 8px; font-weight: 700; text-decoration: none; }
+.skip-link:focus { top: 8px; outline: 3px solid var(--sky); }
+.admin-main:focus { outline: none; }
 /* Sub-pages of one sidebar item (Change requests: Requests | Build dashboard). */
 .bd-tabs { display: flex; gap: 4px; border-bottom: 2px solid var(--line); margin: 6px 0 16px; flex-wrap: wrap; }
 .bd-tabs a { padding: 9px 14px; min-height: 44px; display: inline-flex; align-items: center; font-weight: 700; text-decoration: none; color: var(--muted); border-bottom: 3px solid transparent; margin-bottom: -2px; }

@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow, noarchive">
+<meta name="referrer" content="no-referrer">
+<title>Call backs — VISION360 admin</title>
+<link rel="icon" type="image/png" href="/brand/favicon.png">
+<link rel="stylesheet" href="/brand/brand.css">
+<link rel="stylesheet" href="/admin/admin.css">
+<link rel="stylesheet" href="/whats-new.css">
+</head>
+<body class="admin">
+<div class="admin-layout">
+<main class="admin-main" id="main">
+<header class="page-head">
+  <div>
+    <p class="eyebrow">People</p>
+    <h1>Call backs</h1>
+    <p class="sub">People who asked Lions Services to contact them, oldest first. Mark each one when you've called.</p>
+  </div>
+  <div class="page-actions">
+    <label class="fl" for="by">Your name</label>
+    <input id="by" class="inp" autocomplete="name" maxlength="60" placeholder="So others see who called">
+  </div>
+</header>
+<p class="note" id="open-note" hidden>Admin sign-in is off on this computer, so email addresses are partly hidden.</p>
+<section class="card" aria-labelledby="cb-h">
+  <div class="cb-head">
+    <h2 id="cb-h">People waiting <span class="chip amber" id="cb-count" hidden></span></h2>
+    <div class="seg" id="show" role="group" aria-label="Show">
+      <button type="button" data-s="open" aria-pressed="true">Waiting</button>
+      <button type="button" data-s="closed" aria-pressed="false">Done</button>
+      <button type="button" data-s="all" aria-pressed="false">All</button>
+    </div>
+  </div>
+  <p class="hint" id="cb-status" role="status" aria-live="polite"></p>
+  <ul class="cb-list" id="callbacks"><li><p class="hint" role="status"><span class="v360-loading v360-loading-lg"><span class="v360-eye" aria-hidden="true"></span><span>Loading call backs…</span></span></p></li></ul>
+</section>
+<section class="card" aria-labelledby="tk-h" id="tasks-card" hidden>
+  <h2 id="tk-h">Other jobs the tool flagged</h2>
+  <p class="hint">Things the tool couldn't finish by itself, such as an organization's online form it couldn't fill in.</p>
+  <ul class="cb-list" id="tasks"></ul>
+</section>
+<section class="card" aria-labelledby="nt-h" id="notes-card" hidden>
+  <h2 id="nt-h">Notes passed on, no contact wanted</h2>
+  <p class="hint">These people asked not to be contacted. Nothing to do; they're here so the notes aren't lost.</p>
+  <ul class="cb-list" id="notes"></ul>
+</section>
+</main>
+</div>
+<script src="/admin/shell.js"></script>
+<script src="/admin/callbacks/callbacks.js"></script>
+<script src="/request-button.js"></script>
+<script src="/whats-new.js" data-page="admin-callbacks" defer></script>
+</body>
+</html>

@@ -110,12 +110,18 @@ export function createDurableSessions({ store, sqliteRepo, remote, log = console
     return true;
   }
 
+  // Changed conversations are fetched six at a time (was one by one, which
+  // made the admin slow after a busy day).
   async function pullMany(list) {
     const local = store.localSessionVersions();
+    const todo = [];
     for (const { id, version } of list) {
-      if (local.get(id) !== version) await pull(id);
+      if (local.get(id) !== version) todo.push(id);
       else remoteVersion.set(id, version);
     }
+    let i = 0;
+    const worker = async () => { while (i < todo.length) await pull(todo[i++]); };
+    await Promise.all(Array.from({ length: Math.min(6, todo.length) }, worker));
   }
 
   // Copies one conversation to the database. guarded=true refuses to

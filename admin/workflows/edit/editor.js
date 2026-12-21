@@ -38,7 +38,7 @@
 
   var S = {
     meta: null, published: null, flow: null, versions: [], version: 1, draftRevision: 0, hasDraft: false,
-    selected: null, expanded: {}, zoom: 0.8, panX: 20, panY: 10, nodes: {}, frames: [], issues: {},
+    selected: null, expanded: {}, zoom: 1, panX: 20, panY: 10, nodes: {}, frames: [], issues: {},
     undo: [], saveTimer: null, saving: false, dirty: false, stale: false, editsOn: true, orgs: null, viewing: null
   };
   var name = ""; try { name = localStorage.getItem("v360-editor-name") || ""; } catch (e) {}
@@ -660,7 +660,7 @@
     }
     insp.appendChild(condBox);
 
-    if (CHOICE.indexOf(q.type) !== -1) inspectOptions(q);
+    if (CHOICE.indexOf(q.type) !== -1) { inspectOptions(q); inspectTry(q); }
 
     var moveTo = el("select", { class: "inp" }, S.flow.blocks.map(function (b) { var o = el("option", { value: b.id, text: b.title }); if (b === blockOf(q.id)) o.selected = true; return o; }));
     moveTo.addEventListener("change", function () { moveQuestion(q.id, moveTo.value, Infinity); });
@@ -678,6 +678,32 @@
       S.selected = null; renderInspector();
     });
     insp.appendChild(el("p", { style: "margin-top:14px" }, [del, deps.length || hand.length ? el("span", { class: "hint", style: "margin-left:8px", text: (deps.length ? deps.length + " follow-up(s) become always-asked. " : "") + (hand.length ? hand.length + " handoff(s) are removed." : "") }) : null]));
+  }
+
+  // Try an answer: type what someone might say and see which answer it
+  // becomes, using the same rules as the live assistant (with this draft's
+  // wording and phrasings). Catches "it understood what I said wrong".
+  function inspectTry(q) {
+    var id = "try-" + q.id;
+    var input = el("input", { id: id, class: "inp", placeholder: "For example: a little bit", autocomplete: "off" });
+    var out = el("p", { class: "hint", role: "status", "aria-live": "polite" });
+    function run() {
+      var said = input.value.trim(); if (!said) return;
+      out.textContent = "Checking…";
+      A.api("POST", "/api/flows/" + flowId + "/try", { question: q, text: said }).then(function (r) {
+        out.textContent = r.understood ? "Understood as: " + r.labels.join(", ") + (r.note ? " (" + r.note + ")" : "")
+          : r.kind === "ambiguous" ? "Could be " + r.labels.join(" or ") + ". The assistant would ask which one."
+          : r.kind === "unknown" ? "Understood as not sure."
+          : "Not understood. The assistant would ask again. Add these words under an answer's “Other ways people say it”.";
+      }).catch(function (e) { out.textContent = "Couldn't check: " + e.message; });
+    }
+    input.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); run(); } });
+    insp.appendChild(el("div", { class: "opt" }, [
+      el("label", { for: id }, [el("strong", { text: "Try an answer" })]),
+      el("p", { class: "hint", text: "Type what someone might say to see which answer the assistant would pick." }),
+      el("div", { class: "row" }, [input, el("button", { type: "button", class: "btn sm", text: "Try", onclick: run })]),
+      out
+    ]));
   }
 
   function inspectOptions(q) {
@@ -900,7 +926,9 @@
     document.getElementById("discard").hidden = !S.hasDraft || !S.version; // a never-published workflow is removed with Delete instead
     renderRail(); render(); renderInspector();
     // Start readable at the first section; Fit shows the whole tree.
-    S.zoom = 0.8; S.panX = 10; S.panY = 40; applyView();
+    S.zoom = 1; S.panX = 10; S.panY = 40; applyView();
+    // The canvas needs a wide screen; say so instead of showing a blank page.
+    if (window.matchMedia && window.matchMedia("(max-width: 820px)").matches) banner("The workflow editor needs a bigger screen. Open it on a computer or a tablet held sideways. You can still read each question by tapping it.");
     A.api("POST", "/api/flows/" + flowId + "/check", { flow: S.flow }).then(function (c) { setIssues(c.checks); }).catch(function () {});
   }).catch(function (e) { root.textContent = "Couldn't load this workflow: " + e.message; });
 

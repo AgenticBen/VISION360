@@ -34,7 +34,7 @@
   <div class="wrap" style="max-width: 46rem; padding-top: 1rem;">
     <p><a href="/">← Back to the home page</a></p>
     <h1>How to use VISION360</h1>
-    <p class="lede">A step-by-step guide to the vision loss services directory, the voice and chat assistant, the staff queue and the admin pages. Every part works with a keyboard and a screen reader, and nothing here needs an account.</p>
+    <p class="lede">A step-by-step guide to the vision loss services directory and the voice and chat assistant. Every part works with a keyboard and a screen reader, and nothing here needs an account.</p>
   </div>
 </header>
 
@@ -47,8 +47,7 @@
       <li><a href="#find-services">Find services (a few questions)</a></li>
       <li><a href="#pathways">Pathways</a></li>
       <li><a href="#assistant">The voice and chat assistant</a></li>
-      <li><a href="#staff">The staff queue (Lions Services staff)</a></li>
-      <li><a href="#admin">The admin pages</a></li>
+      <li><a href="#staff">For Lions Services staff</a></li>
       <li><a href="#whats-new">The What's new tour</a></li>
       <li><a href="#privacy">Privacy and what is saved</a></li>
     </ol>
@@ -60,7 +59,7 @@
       <li><strong>The site menu.</strong> The dark bar at the top of every page has two tabs, <strong>Vision Assessment</strong> and <strong>Resource Assistant</strong> (the voice and chat assistant), and a <strong>☰ More</strong> menu in three groups: <strong>Find help</strong> (the Org Directory, Find services and Pathways), <strong>About</strong> (Home, this guide and privacy) and, at the bottom, <strong>Staff sign-in</strong>. Press <kbd>Escape</kbd> to close the menu.</li>
       <li><strong>Skip links.</strong> Press <kbd>Tab</kbd> once when a page opens to reveal links that jump straight to search, the three views, the list, the filters, or the What's new tour.</li>
       <li><strong>Moving around.</strong> <kbd>Tab</kbd> moves forward, <kbd>Shift</kbd> + <kbd>Tab</kbd> moves back, <kbd>Enter</kbd> or <kbd>Space</kbd> presses a button, and <kbd>Escape</kbd> closes any pop-up window.</li>
-      <li><strong>Make it easier to read.</strong> At the top of the directory, choose a text size of 100%, 125% or 150%, or turn on High contrast. Your browser's own zoom also works. In the assistant, Display settings at the top of the page offers text up to 200%, dark or high-contrast colors and read aloud.</li>
+      <li><strong>Make it easier to read.</strong> At the top of the directory, choose a text size of 100%, 125% or 150%, or turn on High contrast. Your browser's own zoom also works. In the assistant, Display settings at the top of the page offers text up to 400%, blue, dark or high-contrast colors, a bigger pointer and read aloud.</li>
       <li><strong>Screen readers.</strong> Pages use real headings, lists and buttons. New messages from the assistant are announced once, when they are complete.</li>
     </ul>
   </section>
@@ -113,7 +112,7 @@
     <h3>Start</h3>
     <ol>
       <li>Open <a href="/demo">the assistant</a>. Read the short notes, then choose <strong>Talk</strong> (uses your microphone) or <strong>Type</strong> (works everywhere).</li>
-      <li>The assistant and the Vision Assessment open in large print (150%) with high contrast and read aloud on, and the assistant first checks the display is comfortable. Say or type "bigger text", "smaller text" or "less contrast" at any time, or use <strong>Display settings</strong> at the top; <strong>More settings</strong> has the voice and speaking speed. Press <strong>Hide</strong> to fold the settings away. On a computer, press the <kbd>Space</kbd> bar to start talking.</li>
+      <li>The assistant and the Vision Assessment open at standard size (100%) and colors with read aloud on, and the assistant first checks the display is comfortable. Say or type "bigger text", "smaller text" or "less contrast" at any time, or use <strong>Display settings</strong> at the top; <strong>More settings</strong> has the voice and speaking speed. Press <strong>Hide</strong> to fold the settings away. On a computer, press the <kbd>Space</kbd> bar to start talking.</li>
       <li><strong>Go back</strong> at any point: say or type "go back" (or press ← Go back). The assistant asks which step; say its name ("where I live"), its number, "the last one", or "list" to hear every step so far. It asks that question again, then carries on from where you were.</li>
       <li>When the conversation ends, a feedback box asks how it went and what would make it better. Talk into it or type, change the words if you like, then press Send (or say "send"), and give a rating from 1 to 5. Say "skip" or press Skip for either.</li>
       <li>You can switch between talking and typing without losing anything.</li>
@@ -140,41 +139,12 @@
   </section>
 
   <section aria-labelledby="staff">
-    <h2 id="staff">6. The staff queue (Lions Services staff)</h2>
-    <ol>
-      <li>Open <a href="/admin/conversations/">Conversations</a> in the admin (Admin → Conversations). You'll be asked for the admin password.</li>
-      <li>The list shows the newest conversations first: their stage, staff status, anything needing attention, and email status.</li>
-      <li>Open a conversation to see confirmed and unconfirmed answers, every suggestion with its reasons and the data version behind it, emails, and follow-up requests.</li>
-      <li>Mark it reviewed or needing follow-up, or retry an email that failed. A status change never changes the person's answers.</li>
-    </ol>
-  </section>
-
-  <section aria-labelledby="admin">
-    <h2 id="admin">7. The admin pages</h2>
-    <p class="note">No password is needed for now: anyone with the link can open these pages. Email addresses are partly hidden while that's the case. Everything shown comes from test conversations.</p>
-    <p>Open <a href="/admin/">the admin</a> from <strong>Admin</strong> in the site menu. Every area has its own page in the sidebar on the left:</p>
-    <ol>
-      <li><strong>Dashboard.</strong> The last 30 days: conversations by voice or typing, summaries confirmed, suggestions reached, emails sent and staff follow-up requests, plus a “Needs you” list. On the demo server these numbers reset when it restarts or a new version is published.</li>
-      <li><strong>Conversations.</strong> The staff queue: answers, suggestions with reasons, emails and follow-up requests for each conversation.</li>
-      <li><strong>Email log.</strong> Every email the tool sends (plans to people, staff alerts, referrals to organizations) with its status; filter by kind or by sent, failed or waiting, retry failed ones, and open each in Resend to check delivery.</li>
-      <li><strong>Workflows.</strong> The question flows. <em>Referral finder</em> is what the assistant and Find services ask; <em>V360 TECH interest form</em> follows the website's form and isn't used live yet. Open one to edit it visually:
-        <ul>
-          <li>Sections are columns and questions are cards. Drag a card to move it; it snaps into order.</li>
-          <li>Drag from an answer's dot onto another card to make that card a follow-up, asked only after that answer. Click a blue line to remove the link. <strong>Follow-ups (n)</strong> on a card opens or tucks away its follow-ups.</li>
-          <li><strong>+</strong> and <strong>−</strong> zoom, <strong>Fit</strong> shows everything, and dragging the background moves around.</li>
-          <li>Click a card to change its wording (on screen and spoken), type, answers and what each answer does to the suggestions. Changes save to a draft automatically.</li>
-          <li><strong>Check</strong> lists anything to fix and shows how suggestions would change. <strong>Publish</strong> makes a new version, live in about a minute. The <strong>Versions</strong> list lets you view, compare or revert to any earlier version.</li>
-        </ul></li>
-      <li><strong>Raw data.</strong> Every data file and feed, with a preview.</li>
-      <li><strong>API.</strong> What the paid services (Claude Haiku and ElevenLabs) have cost, all time and for the last 30 days.</li>
-      <li><strong>Requests.</strong> Use the round button in the bottom-right corner of any admin page to ask for a change: <em>Change content</em> (questions, wording, organizations) or <em>Change the app</em> (layout, features). Claude works through them and replies here.</li>
-      <li><strong>Change log.</strong> Every published version and finished request, newest first.</li>
-      <li><strong>Connect Claude &amp; ChatGPT.</strong> The connector link and setup steps, so Claude or ChatGPT can edit workflows and work through requests.</li>
-    </ol>
+    <h2 id="staff">6. For Lions Services staff</h2>
+    <p>Staff sign in to the admin with the admin password. Inside, <strong>Call backs</strong> lists everyone who asked Lions Services to contact them, with a button to call or email each one and to mark it done.</p>
   </section>
 
   <section aria-labelledby="whats-new">
-    <h2 id="whats-new">8. The What's new tour</h2>
+    <h2 id="whats-new">7. The What's new tour</h2>
     <ul>
       <li>On the directory, the <strong>What's new</strong> button is in the bottom-left corner (it reads <strong>New</strong> on small screens). On the assistant it's in the top-right corner; in the admin it's the dark button in the bottom-right corner.</li>
       <li>New sections get a small blue <strong>New</strong> label until you've seen them, and the tour starts with what's new.</li>
@@ -185,7 +155,7 @@
   </section>
 
   <section aria-labelledby="privacy">
-    <h2 id="privacy">9. Privacy and what is saved</h2>
+    <h2 id="privacy">8. Privacy and what is saved</h2>
     <ul>
       <li>The directory doesn't save your searches or answers. Display settings are remembered on this device only.</li>
       <li>The assistant keeps structured answers, not full transcripts, until Lions Services staff delete them, so staff can follow up if you ask.</li>

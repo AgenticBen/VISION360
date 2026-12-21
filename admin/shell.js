@@ -19,14 +19,14 @@
     logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>',
     collapse: '<path d="M4 6h16M4 12h10M4 18h16"/>',
     spark: '<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6"/>',
-    send: '<path d="m22 2-7 20-4-9-9-4z"/><path d="M22 2 11 13"/>'
+    send: '<path d="m22 2-7 20-4-9-9-4z"/><path d="M22 2 11 13"/>',
+    phone: '<path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/>'
   };
   var NAV = [
     { title: "Overview", items: [["/admin/", "Dashboard", "dashboard"], ["/admin/ai-beta/", "All AI beta", "spark"]] },
-    { title: "People", items: [["/admin/conversations/", "Responses", "chat"], ["/admin/screen-checks/", "Requests", "eye"], ["/admin/emails/", "Email log", "mail"], ["/admin/outreach/", "Outreach", "send"], ["/admin/feedback/", "Feedback", "star"]] },
-    { title: "Build", items: [["/admin/workflows/", "Workflows", "flow"], ["/admin/data/", "Raw data", "data"]] },
-    { title: "Usage", items: [["/admin/costs/", "API", "money"]] },
-    { title: "Settings", items: [["/admin/requests/", "Change requests", "target"], ["/admin/changelog/", "Change log", "log"], ["/admin/settings/", "Settings & connectors", "plug"]] }
+    { title: "People", items: [["/admin/callbacks/", "Call backs", "phone"], ["/admin/conversations/", "Conversations", "chat"], ["/admin/screen-checks/", "Vision test results", "eye"], ["/admin/emails/", "Email log", "mail"], ["/admin/outreach/", "Outreach", "send"], ["/admin/feedback/", "Feedback", "star"]] },
+    { title: "Build", items: [["/admin/workflows/", "Workflows", "flow"], ["/admin/requests/", "Change requests", "target"], ["/admin/changelog/", "Change log", "log"]] },
+    { title: "Settings", items: [["/admin/costs/", "Costs", "money"], ["/admin/settings/", "Settings & connectors", "plug"], ["/admin/data/", "Raw data", "data"]] }
   ];
 
   function svg(name) { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (ICONS[name] || "") + "</svg>"; }
@@ -157,39 +157,42 @@
     ]);
     var scrim = el("div", { class: "nav-scrim", hidden: true, onclick: function () { document.body.classList.remove("nav-open"); scrim.hidden = true; } });
     document.body.insertBefore(bar, layout);
+    // Keyboard users skip the menu (about 16 links) straight to the page.
+    var mainEl = document.querySelector(".admin-main");
+    if (mainEl) {
+      if (!mainEl.id) mainEl.id = "main";
+      mainEl.setAttribute("tabindex", "-1");
+      document.body.insertBefore(el("a", { class: "skip-link", href: "#" + mainEl.id, text: "Skip to main content" }), document.body.firstChild);
+    }
     document.body.appendChild(scrim);
     document.addEventListener("keydown", function (e) { if (e.key === "Escape" && document.body.classList.contains("nav-open")) scrim.click(); });
 
-    // Badges: open requests and unread change-log entries.
-    api("GET", "/api/requests").then(function (j) {
-      var open = j.requests.filter(function (r) { return r.status === "open" || r.status === "in_progress" || r.status === "needs_ben"; }).length;
-      setBadge("/admin/requests/", open);
-    }).catch(function () {});
-    api("GET", "/api/admin/feedback?limit=200").then(function (j) {
-      var seen = ""; try { seen = localStorage.getItem("v360-feedback-seen") || ""; } catch (e) {}
-      setBadge("/admin/feedback/", j.items.filter(function (f) { return f.created_at > seen; }).length, "sky");
-    }).catch(function () {});
-    // Screen checks waiting for review: shown on every admin page, refreshed
-    // every minute and whenever the browser tab comes back, and counted in the
-    // tab's title so it shows even while the tab is in the background.
+    // Badges, all from one call: call backs waiting, open change requests,
+    // unseen feedback, vision tests to review, unread change-log entries.
+    // Refreshed every minute and when the tab comes back; the review count
+    // also goes in the tab's title so it shows while the tab is in the background.
     var baseTitle = document.title.replace(/^\(\d+\+?\) /, "");
-    function checkBadge() {
-      api("GET", "/api/admin/checks/counts").then(function (j) {
-        var n = j.needs_review || 0;
+    var navBusy = false;
+    function refreshNav() {
+      if (navBusy) return;
+      navBusy = true;
+      api("GET", "/api/admin/nav").then(function (j) {
+        setBadge("/admin/callbacks/", j.followups);
+        setBadge("/admin/requests/", j.requestsOpen);
+        var fseen = "", cseen = "";
+        try { fseen = localStorage.getItem("v360-feedback-seen") || ""; cseen = localStorage.getItem("v360-changelog-seen") || ""; } catch (e) {}
+        setBadge("/admin/feedback/", j.feedbackAt.filter(function (t) { return t > fseen; }).length, "sky");
+        setBadge("/admin/changelog/", j.changelogAt.filter(function (t) { return t > cseen; }).length, "sky");
+        var n = j.checksNeedsReview || 0;
         setBadge("/admin/screen-checks/", n);
         document.title = (n ? "(" + (n > 99 ? "99+" : n) + ") " : "") + baseTitle;
-      }).catch(function () {});
+      }).catch(function () {}).then(function () { navBusy = false; });
     }
-    checkBadge();
-    setInterval(checkBadge, 60000);
-    document.addEventListener("visibilitychange", function () { if (!document.hidden) checkBadge(); });
-    window.addEventListener("focus", checkBadge);
-    window.V360Admin.refreshCheckBadge = checkBadge;
-    api("GET", "/api/changelog").then(function (j) {
-      var seen = ""; try { seen = localStorage.getItem("v360-changelog-seen") || ""; } catch (e) {}
-      var unread = j.entries.filter(function (e) { return e.at > seen; }).length;
-      setBadge("/admin/changelog/", unread, "sky");
-    }).catch(function () {});
+    refreshNav();
+    setInterval(function () { if (!document.hidden) refreshNav(); }, 60000);
+    document.addEventListener("visibilitychange", function () { if (!document.hidden) refreshNav(); });
+    window.V360Admin.refreshCheckBadge = refreshNav;
+    window.V360Admin.refreshFollowupBadge = refreshNav;
   }
 
   /* The loading eye with visible text, announced politely. lg = a whole

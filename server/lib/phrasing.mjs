@@ -154,6 +154,13 @@ export function ack(question, kind, value, detail, w, n = 0) {
     case "insurance":
       return `${optLabel(question, value).replace(/^V A/, "VA")}, got it.`.replace(/^./, (c) => c.toUpperCase());
     default:
+      // Say back the choice that was understood ("A little — got it."), so a
+      // mishearing is caught on the spot (Dec 21 page review: the Vision
+      // Assessment only said "Okay.").
+      if (question && (question.type === "single" || question.type === "multi") && (question.options || []).length && value != null) {
+        const said = joinList(v.map((x) => optLabel(question, x)).filter(Boolean));
+        if (said) return `${said} — got it.`.replace(/^./, (c) => c.toUpperCase());
+      }
       return filler;
   }
 }

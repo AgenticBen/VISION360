@@ -19,14 +19,19 @@
       if (shownO) drawTool(shownO, tool);
     });
   });
-  Promise.all([A.api("GET", "/api/admin/overview"), A.api("GET", "/api/requests").catch(function () { return { requests: [] }; }), A.api("GET", "/api/changelog").catch(function () { return { entries: [] }; })])
-    .then(function (r) { last = r; render(r[0], r[1].requests, r[2].entries); })
-    .catch(function (e) { $("updated").textContent = "Couldn't load: " + e.message; $("needs").textContent = "Couldn't load: " + e.message; $("stats").textContent = ""; });
+  // Each panel draws as soon as its own data arrives; the slow GitHub reads
+  // (change requests, change log) no longer hold up the numbers.
+  last = [null, { requests: [] }, { entries: null }];
+  A.api("GET", "/api/admin/overview").then(function (o) { last[0] = o; redraw(); })
+    .catch(function (e) { $("updated").textContent = "Couldn't load: " + e.message; $("needs").textContent = "Couldn't load: " + e.message + ". Try reloading the page."; $("stats").textContent = ""; });
+  A.api("GET", "/api/requests").then(function (j) { last[1] = j; redraw(); }).catch(function () {});
+  A.api("GET", "/api/changelog").then(function (j) { last[2] = j; drawRecent(j.entries); }).catch(function () { drawRecent([]); });
+  function redraw() { if (last[0]) render(last[0], last[1].requests, last[2].entries); }
   // The "taking an assessment now" number goes stale fast: refresh it every
   // minute while the tab is visible.
   setInterval(function () {
-    if (document.hidden || !last) return;
-    A.api("GET", "/api/admin/overview").then(function (o) { last[0] = o; render(o, last[1].requests, last[2].entries); }).catch(function () {});
+    if (document.hidden || !last[0]) return;
+    A.api("GET", "/api/admin/overview").then(function (o) { last[0] = o; redraw(); }).catch(function () {});
   }, 60000);
 
   function money(x) { return x == null ? "Needs a price" : x === 0 ? "$0.00" : x < 0.01 ? "$" + x.toFixed(4) : "$" + x.toFixed(2); }
@@ -42,22 +47,27 @@
   function render(o, reqs, log) {
     $("updated").textContent = "Updated " + A.when(o.generatedAt);
     $("open-note").hidden = o.signInRequired;
-    var u = o.usage;
-    var failed = o.emails.filter(function (e) { return e.status === "failed"; }).length;
+    var n = o.needs || { callbacks: 0, tasks: 0, failedEmails: 0 };
     var needsBen = reqs.filter(function (r) { return r.status === "needs_ben"; }).length;
-    var open = reqs.filter(function (r) { return r.status === "open" || r.status === "in_progress"; }).length;
-
-    var needs = $("needs"); needs.textContent = "";
-    var chips = [];
-    if (needsBen) chips.push(["/admin/requests/", needsBen + (needsBen === 1 ? " request needs you" : " requests need you"), "warn"]);
-    if (failed) chips.push(["/admin/emails/#failed", failed + (failed === 1 ? " email failed" : " emails failed"), "err"]);
-    if (u.staffRequests) chips.push(["/admin/conversations/", u.staffRequests + (u.staffRequests === 1 ? " person asked for staff follow-up" : " people asked for staff follow-up"), "warn"]);
-    if (open) chips.push(["/admin/requests/", open + (open === 1 ? " request waiting for Claude" : " requests waiting for Claude"), ""]);
     var sc = o.screenChecks;
-    if (sc && sc.needsReview) chips.push(["/admin/screen-checks/?show=needs_review", sc.needsReview + (sc.needsReview === 1 ? " request (screen check) to review" : " requests (screen checks) to review"), "warn"]);
-    if (sc && sc.wantsCall) chips.push(["/admin/screen-checks/?show=call", sc.wantsCall + (sc.wantsCall === 1 ? " person asked for a call (screen check)" : " people asked for a call (screen check)"), "warn"]);
-    if (!chips.length) needs.appendChild(el("span", { class: "hint", text: "Nothing needs you right now." }));
-    chips.forEach(function (c) { needs.appendChild(el("a", { href: c[0], class: c[2], text: c[1] })); });
+    // Only things a person has to act on. Each one clears when someone acts
+    // (marks the call done, fixes or handles the email), not when it's viewed.
+    var items = [];
+    if (n.callbacks) items.push(["/admin/callbacks/", plural(n.callbacks, "person is", "people are") + " waiting for a call back", n.oldestCallback ? "Oldest asked " + A.ago(n.oldestCallback).replace(" ago", "") + " ago" : "", "warn", "Call"]);
+    if (n.failedEmails) items.push(["/admin/emails/#needs", plural(n.failedEmails, "email", "emails") + " didn't send", "Fix the address and resend, or mark it handled", "err", "Fix"]);
+    if (n.tasks) items.push(["/admin/callbacks/", plural(n.tasks, "job", "jobs") + " the tool couldn't finish", "For example an online form it couldn't fill in", "warn", "Open"]);
+    if (sc && sc.needsReview) items.push(["/admin/screen-checks/?show=needs_review", plural(sc.needsReview, "vision test result", "vision test results") + " to review", "", "warn", "Review"]);
+    if (sc && sc.wantsCall) items.push(["/admin/screen-checks/?show=call", plural(sc.wantsCall, "person", "people") + " asked for a call after the vision test", "", "warn", "Call"]);
+    if (needsBen) items.push(["/admin/requests/", plural(needsBen, "change request needs", "change requests need") + " your answer", "", "", "Answer"]);
+    var needs = $("needs"); needs.textContent = "";
+    if (!items.length) needs.appendChild(el("p", { class: "hint", text: "Nothing needs you right now." }));
+    else {
+      var ul = el("ul", { class: "needs-list" });
+      items.forEach(function (c) {
+        ul.appendChild(el("li", null, [el("a", { href: c[0], class: c[3] }, [el("span", null, [el("span", { text: c[1] }), c[2] ? el("span", { class: "why", text: " · " + c[2] }) : null]), el("span", { class: "tag", "aria-hidden": "true", text: c[4] + " →" })])]));
+      });
+      needs.appendChild(ul);
+    }
 
     shownO = o;
     drawTool(o, tool);
@@ -73,6 +83,10 @@
 
     $("storage-note").textContent = o.storage === "ephemeral" ? "The demo server keeps conversations in temporary storage, so these counts reset whenever it restarts or a new version is published." : (o.retentionDays ? "Conversations are kept for " + o.retentionDays + " days." : "Conversations are kept until an admin deletes them.");
 
+    if (log) drawRecent(log);
+  }
+
+  function drawRecent(log) {
     var recent = $("recent"); recent.textContent = "";
     if (!log.length) recent.appendChild(el("li", { class: "muted", text: "No changes logged yet." }));
     log.slice(0, 4).forEach(function (e) {
@@ -98,18 +112,32 @@
     var split = $("tool-split");
     split.textContent = bt ? "Last 30 days: Resource Assistant " + plural(ra.conversations, "conversation", "conversations") + "; Vision Assessment " + plural(va.conversations, "question-version conversation", "question-version conversations") + " and " + plural(fst.started, "full-screen test", "full-screen tests") + "." : "";
 
-    var stats;
+    // Four headline tiles, then one line that follows people through the
+    // steps (started, confirmed, got suggestions, emailed). Voice/typed and
+    // cost are small print under it.
+    var failedN = emails.filter(function (e) { return e.status === "failed" || e.status === "bounced"; }).length;
+    var tiles, steps, small = [];
     if (tool === "assessment") {
-      stats = [[va.conversations + fst.started, "Vision Assessments started"], [va.conversations, "question version (conversations)"], [fst.started, "full-screen tests started"], [fst.finished, "full-screen tests finished"], [va.completed, "question version finished"], [sent, "plan emails sent"], [va.staffRequests, "asked for staff follow-up"]];
+      tiles = [[va.conversations + fst.started, "Vision Assessments started"], [va.completed + fst.finished, "finished"], [va.staffRequests, "asked to be contacted"]];
+      steps = ["Question version: " + plural(va.conversations, "started", "started") + ", " + va.completed + " finished", "Full-screen test: " + fst.started + " started, " + fst.finished + " finished"];
     } else {
-      stats = [[u.conversations, tool === "assistant" ? "Resource Assistant conversations" : "conversations started"], [u.byMode.voice, "by voice"], [u.byMode.text, "by typing"], [u.summariesConfirmed, "confirmed their summary"], [u.completed, "reached suggestions"], [sent, "plan emails sent"], [u.staffRequests, "asked for staff follow-up"]];
-      if (tool === "all" && bt) stats.splice(1, 0, [fst.started, "full-screen tests started"]);
+      var started = u.conversations + (tool === "all" && bt ? fst.started : 0);
+      tiles = [[started, tool === "assistant" ? "Resource Assistant conversations" : "started (all tools)"], [u.completed, "got suggestions"], [u.staffRequests, "asked to be contacted"]];
+      steps = [u.conversations + " started", u.summariesConfirmed + " confirmed their answers", u.completed + " got suggestions", sent + " emailed their plan" + (failedN ? " (" + failedN + " didn't send)" : "")];
+      small.push(u.byMode.voice + " by voice, " + u.byMode.text + " by typing");
+      if (tool === "all" && bt) small.push(plural(fst.started, "full-screen test", "full-screen tests") + " started");
     }
+    if (o.spend && tool === "all") small.push("costs so far " + money(o.spend.allTime.totalUsd));
     var box = $("stats"); box.textContent = "";
-    // Live now and API spend are site-wide; the live tile names each tool.
     if (o.live) box.appendChild(el("div", { class: "stat live" + (o.live.count ? " on" : "") }, [el("div", { class: "num", text: String(o.live.count) }), el("div", { class: "lbl", text: liveLabel(o.live) })]));
-    if (o.spend && tool === "all") box.appendChild(el("a", { class: "stat stat-link", href: "/admin/costs/" }, [el("div", { class: "num", text: money(o.spend.allTime.totalUsd) }), el("div", { class: "lbl", text: "API spend, all time (Haiku and ElevenLabs) →" })]));
-    stats.forEach(function (s) { box.appendChild(el("div", { class: "stat" }, [el("div", { class: "num", text: String(s[0]) }), el("div", { class: "lbl", text: s[1] })])); });
+    tiles.forEach(function (s) { box.appendChild(el("div", { class: "stat" }, [el("div", { class: "num", text: String(s[0]) }), el("div", { class: "lbl", text: s[1] })])); });
+    var fun = $("funnel");
+    fun.textContent = "";
+    fun.appendChild(el("span", { class: "funnel-steps", text: steps.join(tool === "assessment" ? " · " : " → ") }));
+    if (small.length) {
+      fun.appendChild(el("span", { class: "hint", text: " " + small.join(" · ") + (o.spend && tool === "all" ? " " : "") }));
+      if (o.spend && tool === "all") fun.appendChild(el("a", { href: "/admin/costs/", text: "See costs" }));
+    }
 
     // Per day: one column per tool when showing all, else just that tool.
     var cols;

@@ -180,7 +180,7 @@ export function createActions(ctx) {
 
   function retry(actionId) {
     const a = store.getAction(actionId);
-    if (!a || a.status !== "failed") return false;
+    if (!a || (a.status !== "failed" && a.status !== "bounced")) return false;
     store.updateAction(actionId, { status: "queued", next_attempt_at: new Date().toISOString(), attempts: 0, error: null });
     return true;
   }

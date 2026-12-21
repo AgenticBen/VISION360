@@ -11,6 +11,7 @@ import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { ROOT_DIR } from "./corpus.mjs";
+import { CALLBACK_SQL } from "./followups.mjs";
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS sessions (
@@ -157,6 +158,12 @@ export function openStore(file) {
   // Migration: what a staff task needs to finish a job by hand (e.g. the
   // answers prepared for an organization's online form).
   try { db.exec("ALTER TABLE staff_reviews ADD COLUMN detail_json TEXT"); } catch (e) { /* already there */ }
+  // Migration: staff record what they did about a follow-up (Call backs page)
+  // and mark a failed email as handled (Email log), so it leaves "Needs you".
+  try { db.exec("ALTER TABLE staff_reviews ADD COLUMN note TEXT"); } catch (e) { /* already there */ }
+  try { db.exec("ALTER TABLE staff_reviews ADD COLUMN attempts INTEGER NOT NULL DEFAULT 0"); } catch (e) { /* already there */ }
+  try { db.exec("ALTER TABLE actions ADD COLUMN handled_at TEXT"); } catch (e) { /* already there */ }
+  try { db.exec("ALTER TABLE actions ADD COLUMN handled_by TEXT"); } catch (e) { /* already there */ }
   const q = (sql) => db.prepare(sql);
   const bumpSessionOf = (actionId) =>
     q(`UPDATE sessions SET version=version+1 WHERE id=(SELECT session_id FROM actions WHERE id=?)`).run(actionId);
@@ -362,6 +369,41 @@ export function openStore(file) {
       return q(`SELECT * FROM staff_reviews WHERE session_id=? ORDER BY created_at`).all(sessionId)
         .map((r) => ({ ...r, contact: r.contact_json ? JSON.parse(r.contact_json) : null, contact_json: undefined, detail: r.detail_json ? JSON.parse(r.detail_json) : null, detail_json: undefined }));
     },
+    // Every follow-up with the conversation it came from, newest first.
+    followUps(limit = 2000) {
+      return q(`SELECT r.*, s.flow_id, s.flow_title, s.state_json, s.created_at AS session_created_at FROM staff_reviews r JOIN sessions s ON s.id = r.session_id ORDER BY r.created_at DESC LIMIT ?`).all(limit)
+        .map((r) => {
+          const st = JSON.parse(r.state_json || "{}");
+          return { ...r, state_json: undefined, contact: r.contact_json ? JSON.parse(r.contact_json) : null, contact_json: undefined, detail: r.detail_json ? JSON.parse(r.detail_json) : null, detail_json: undefined, names: st.names || {} };
+        });
+    },
+    getStaffReview(id) {
+      return q(`SELECT * FROM staff_reviews WHERE id=?`).get(id) || null;
+    },
+    // status: pending (waiting), tried (couldn't reach yet), closed (done).
+    setReviewStatus(id, { status, owner, note }) {
+      const r = q(`SELECT session_id, attempts FROM staff_reviews WHERE id=?`).get(id);
+      if (!r) return false;
+      q(`UPDATE staff_reviews SET status=?, owner=?, note=COALESCE(?, note), attempts=?, updated_at=? WHERE id=?`)
+        .run(status, owner || null, note == null ? null : String(note).slice(0, 500), status === "tried" ? (r.attempts || 0) + 1 : r.attempts || 0, nowIso(), id);
+      q(`UPDATE sessions SET version=version+1 WHERE id=?`).run(r.session_id);
+      return r.session_id;
+    },
+    // A failed email that staff dealt with another way (or fixed and resent).
+    setActionHandled(id, by) {
+      q(`UPDATE actions SET handled_at=?, handled_by=?, updated_at=? WHERE id=?`).run(nowIso(), by || null, nowIso(), id);
+      bumpSessionOf(id);
+    },
+    // Fix a misheard address on an email to the person, then send it again.
+    setActionRecipient(id, to) {
+      const a = q(`SELECT payload_json FROM actions WHERE id=?`).get(id);
+      if (!a) return false;
+      const p = JSON.parse(a.payload_json || "{}");
+      p.to = to;
+      q(`UPDATE actions SET payload_json=?, updated_at=? WHERE id=?`).run(JSON.stringify(p), nowIso(), id);
+      bumpSessionOf(id);
+      return true;
+    },
     allOpenReviews() {
       return q(`SELECT session_id, COUNT(*) n FROM staff_reviews WHERE status != 'closed' GROUP BY session_id`).all();
     },
@@ -426,7 +468,8 @@ export function openStore(file) {
         byDay,
         completed: one(`SELECT COUNT(DISTINCT session_id) n FROM audit_events WHERE event='session_completed' AND at >= ?${onlyK}`, sinceIso, ...(ids || [])),
         summariesConfirmed: one(`SELECT COUNT(DISTINCT session_id) n FROM audit_events WHERE event='recap_confirmed' AND at >= ?${onlyK}`, sinceIso, ...(ids || [])),
-        staffRequests: one(`SELECT COUNT(*) n FROM staff_reviews WHERE created_at >= ?${onlyK}`, sinceIso, ...(ids || [])),
+        // People who asked to be contacted (not automatic flags or notes).
+        staffRequests: one(`SELECT COUNT(*) n FROM staff_reviews WHERE ${CALLBACK_SQL} AND created_at >= ?${onlyK}`, sinceIso, ...(ids || [])),
         aiCalls: one(`SELECT COUNT(*) n FROM audit_events WHERE event IN ('ai_interpret','ai_extract','ai_email') AND at >= ?`, sinceIso),
         ...store.aiUsage(sinceIso),
         ttsChars: one(`SELECT COALESCE(SUM(json_extract(detail_json, '$.chars')), 0) n FROM audit_events WHERE event='tts' AND at >= ?`, sinceIso),
@@ -435,7 +478,7 @@ export function openStore(file) {
     // Every email the tool has queued (plans, staff alerts, organization
     // referrals): who, what and how it went. Bodies stay out of this list.
     adminEmails(sinceIso, limit = 500) {
-      return q(`SELECT id, session_id, type, status, attempts, provider, provider_receipt, error, payload_json, created_at, updated_at FROM actions WHERE type IN ('email_plan','email_staff','org_referral_email') AND created_at >= ? ORDER BY created_at DESC LIMIT ?`).all(sinceIso, limit)
+      return q(`SELECT id, session_id, type, status, attempts, provider, provider_receipt, error, payload_json, handled_at, handled_by, created_at, updated_at FROM actions WHERE type IN ('email_plan','email_staff','org_referral_email') AND created_at >= ? ORDER BY created_at DESC LIMIT ?`).all(sinceIso, limit)
         .map((r) => {
           const p = JSON.parse(r.payload_json || "{}");
           const receipt = String(r.provider_receipt || "");

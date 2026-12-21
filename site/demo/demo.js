@@ -95,7 +95,10 @@
   (function () {
     var saved = null;
     try { saved = localStorage.getItem(BAR_KEY); } catch (e) {}
-    setBarOpen(saved !== "closed", false);
+    // On a phone the open panel filled half the first screen, so it starts
+    // folded to one line there (still one tap, or say "bigger text").
+    var narrow = window.matchMedia && window.matchMedia("(max-width: 640px)").matches;
+    setBarOpen(saved ? saved !== "closed" : !narrow, false);
   })();
   $("dbar-toggle").addEventListener("click", function () { setBarOpen($("dbar-toggle").getAttribute("aria-expanded") !== "true", true); });
   $("display-bar").addEventListener("click", function (e) {
@@ -412,8 +415,9 @@
     var card = el("section", { class: "card", "aria-labelledby": "wh" });
     card.appendChild(el("h3", { id: "wh", text: ASK.q }));
     var row = el("div", { class: "action-row" });
-    row.appendChild(el("button", { type: "button", class: "btn btn-primary", text: "Let's begin", onclick: function () { addMessage("you", "Let's begin"); proceed(); } }));
+    // Screen reader first, so it is the first thing a screen reader reaches.
     if (!settings.screenReader && !srOfferedBefore) row.appendChild(el("button", { type: "button", class: "btn btn-secondary", text: "I use a screen reader", onclick: function () { addMessage("you", "I use a screen reader"); screenReaderOn(); } }));
+    row.appendChild(el("button", { type: "button", class: "btn btn-primary", text: "Let's begin", onclick: function () { addMessage("you", "Let's begin"); proceed(); } }));
     row.appendChild(el("button", { type: "button", class: "btn btn-secondary", text: "Bigger text", onclick: function () { handleLocal("bigger text", { text: "Bigger text" }); } }));
     row.appendChild(el("button", { type: "button", class: "btn btn-secondary", text: "Smaller text", onclick: function () { handleLocal("smaller text", { text: "Smaller text" }); } }));
     row.appendChild(el("button", { type: "button", class: "btn btn-secondary", text: settings.theme === "high" ? "Less contrast" : "High contrast", onclick: function () { var t = settings.theme === "high" ? "less contrast" : "high contrast"; handleLocal(t, { text: t.charAt(0).toUpperCase() + t.slice(1) }); } }));
@@ -1716,6 +1720,9 @@
   function firstPress(e) {
     var t = e.target;
     if (e.type === "keydown" && (e.key === " " || e.code === "Space" || e.key === "Enter")) return;
+    // Moving around the page (Tab, arrows) or a screen reader's own keys
+    // must not start the spoken welcome on top of the screen reader.
+    if (e.type === "keydown" && (/^(Tab|Shift|Control|Alt|Meta|CapsLock|Insert|Escape|Arrow\w+|Home|End|PageUp|PageDown|F\d+)$/.test(e.key) || e.ctrlKey || e.altKey || e.metaKey)) return;
     if (t && t.closest && t.closest("#start-voice, #start-text")) return;
     if (pre.heard) { document.removeEventListener("pointerdown", firstPress, true); document.removeEventListener("keydown", firstPress, true); return; }
     if (pre.blocked) setTimeout(speakOnStart, 50);
