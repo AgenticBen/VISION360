@@ -304,7 +304,7 @@ export async function createApp(opts = {}) {
 
   // ---------------------------------------------------- screen settings check
   const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-  const checkCtx = (c) => ({ words: CHECK_CONTENT.words, phrases: CHECK_CONTENT.phrases || null, soundsLike: CHECK_CONTENT.sounds_like || {}, seed: c.id, device: c.device || {} });
+  const checkCtx = (c) => ({ words: CHECK_CONTENT.words, phrases: CHECK_CONTENT.phrases || null, soundsLike: CHECK_CONTENT.sounds_like || {}, seed: c.id, device: c.device || {}, start: check.startSettings(c) });
   function cleanDevice(d) {
     d = d || {};
     const type = ["phone", "tablet", "computer"].includes(d.type) ? d.type : "computer";
@@ -508,6 +508,13 @@ export async function createApp(opts = {}) {
       const patch = {};
       if (body.goal !== undefined) patch.goal = String(body.goal || "").trim().slice(0, 500) || null;
       if (body.device !== undefined) patch.device = cleanDevice(body.device);
+      if (body.start !== undefined) {
+        // The display screen before the first test. All in one request, so no
+        // choice is lost; asking again replaces the earlier answer.
+        const rest = (Array.isArray(c.setting_changes) ? c.setting_changes : []).filter((x) => x.via !== "start");
+        const at = new Date().toISOString();
+        patch.setting_changes = [...rest, ...Object.entries(check.cleanStart(body.start)).map(([setting, value]) => ({ setting, value, via: "start", step: null, at }))];
+      }
       if (!Object.keys(patch).length) throw httpError(400, "Nothing to change.");
       await checks.updateCheck(c.id, patch);
       return send(res, 200, { check: await checkSummary(await checks.getCheck(c.id)) });
