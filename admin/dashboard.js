@@ -112,18 +112,32 @@
     var split = $("tool-split");
     split.textContent = bt ? "Last 30 days: Resource Assistant " + plural(ra.conversations, "conversation", "conversations") + "; Vision Assessment " + plural(va.conversations, "question-version conversation", "question-version conversations") + " and " + plural(fst.started, "full-screen test", "full-screen tests") + "." : "";
 
-    var stats;
+    // Four headline tiles, then one line that follows people through the
+    // steps (started, confirmed, got suggestions, emailed). Voice/typed and
+    // cost are small print under it.
+    var failedN = emails.filter(function (e) { return e.status === "failed" || e.status === "bounced"; }).length;
+    var tiles, steps, small = [];
     if (tool === "assessment") {
-      stats = [[va.conversations + fst.started, "Vision Assessments started"], [va.conversations, "question version (conversations)"], [fst.started, "full-screen tests started"], [fst.finished, "full-screen tests finished"], [va.completed, "question version finished"], [sent, "plan emails sent"], [va.staffRequests, "asked for staff follow-up"]];
+      tiles = [[va.conversations + fst.started, "Vision Assessments started"], [va.completed + fst.finished, "finished"], [va.staffRequests, "asked to be contacted"]];
+      steps = ["Question version: " + plural(va.conversations, "started", "started") + ", " + va.completed + " finished", "Full-screen test: " + fst.started + " started, " + fst.finished + " finished"];
     } else {
-      stats = [[u.conversations, tool === "assistant" ? "Resource Assistant conversations" : "conversations started"], [u.byMode.voice, "by voice"], [u.byMode.text, "by typing"], [u.summariesConfirmed, "confirmed their summary"], [u.completed, "reached suggestions"], [sent, "plan emails sent"], [u.staffRequests, "asked for staff follow-up"]];
-      if (tool === "all" && bt) stats.splice(1, 0, [fst.started, "full-screen tests started"]);
+      var started = u.conversations + (tool === "all" && bt ? fst.started : 0);
+      tiles = [[started, tool === "assistant" ? "Resource Assistant conversations" : "started (all tools)"], [u.completed, "got suggestions"], [u.staffRequests, "asked to be contacted"]];
+      steps = [u.conversations + " started", u.summariesConfirmed + " confirmed their answers", u.completed + " got suggestions", sent + " emailed their plan" + (failedN ? " (" + failedN + " didn't send)" : "")];
+      small.push(u.byMode.voice + " by voice, " + u.byMode.text + " by typing");
+      if (tool === "all" && bt) small.push(plural(fst.started, "full-screen test", "full-screen tests") + " started");
     }
+    if (o.spend && tool === "all") small.push("costs so far " + money(o.spend.allTime.totalUsd));
     var box = $("stats"); box.textContent = "";
-    // Live now and API spend are site-wide; the live tile names each tool.
     if (o.live) box.appendChild(el("div", { class: "stat live" + (o.live.count ? " on" : "") }, [el("div", { class: "num", text: String(o.live.count) }), el("div", { class: "lbl", text: liveLabel(o.live) })]));
-    if (o.spend && tool === "all") box.appendChild(el("a", { class: "stat stat-link", href: "/admin/costs/" }, [el("div", { class: "num", text: money(o.spend.allTime.totalUsd) }), el("div", { class: "lbl", text: "API spend, all time (Haiku and ElevenLabs) →" })]));
-    stats.forEach(function (s) { box.appendChild(el("div", { class: "stat" }, [el("div", { class: "num", text: String(s[0]) }), el("div", { class: "lbl", text: s[1] })])); });
+    tiles.forEach(function (s) { box.appendChild(el("div", { class: "stat" }, [el("div", { class: "num", text: String(s[0]) }), el("div", { class: "lbl", text: s[1] })])); });
+    var fun = $("funnel");
+    fun.textContent = "";
+    fun.appendChild(el("span", { class: "funnel-steps", text: steps.join(tool === "assessment" ? " · " : " → ") }));
+    if (small.length) {
+      fun.appendChild(el("span", { class: "hint", text: " " + small.join(" · ") + (o.spend && tool === "all" ? " " : "") }));
+      if (o.spend && tool === "all") fun.appendChild(el("a", { href: "/admin/costs/", text: "See costs" }));
+    }
 
     // Per day: one column per tool when showing all, else just that tool.
     var cols;

@@ -286,3 +286,19 @@ a.stat-link:focus-visible { outline: 3px solid var(--focus, #1a56db); outline-of
 .email-fix .inp { min-width: 14rem; }
 .reason { font-size: 14px; color: var(--ink); margin-top: 4px; max-width: 28rem; }
 .needs-list { flex: 1 1 100%; }
+.funnel { margin: 6px 0 12px; font-size: 16px; display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: baseline; }
+.funnel-steps { font-weight: 700; }
+.timeline li.muted { padding-left: 0; }
+.timeline li.muted::before, .timeline li.muted::after { display: none; }
+@media (max-width: 600px) {
+  .seg { flex-wrap: wrap; }
+  .grid.stats { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+  .page-head { flex-wrap: wrap; }
+}
+/* Phones: wide tables scroll inside their card instead of widening the page. */
+.card, .two-col > *, .admin-main > * { min-width: 0; }
+.admin-main { overflow-wrap: break-word; }
+@media (max-width: 600px) { .bar { max-width: 4rem; } }
+.skip-link { position: absolute; left: 8px; top: -60px; z-index: 1000; background: var(--accent); color: #fff; padding: 10px 14px; border-radius: 8px; font-weight: 700; text-decoration: none; }
+.skip-link:focus { top: 8px; outline: 3px solid var(--sky); }
+.admin-main:focus { outline: none; }

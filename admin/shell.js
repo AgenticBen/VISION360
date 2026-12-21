@@ -24,10 +24,9 @@
   };
   var NAV = [
     { title: "Overview", items: [["/admin/", "Dashboard", "dashboard"], ["/admin/ai-beta/", "All AI beta", "spark"]] },
-    { title: "People", items: [["/admin/callbacks/", "Call backs", "phone"], ["/admin/conversations/", "Responses", "chat"], ["/admin/screen-checks/", "Requests", "eye"], ["/admin/emails/", "Email log", "mail"], ["/admin/outreach/", "Outreach", "send"], ["/admin/feedback/", "Feedback", "star"]] },
-    { title: "Build", items: [["/admin/workflows/", "Workflows", "flow"], ["/admin/data/", "Raw data", "data"]] },
-    { title: "Usage", items: [["/admin/costs/", "API", "money"]] },
-    { title: "Settings", items: [["/admin/requests/", "Change requests", "target"], ["/admin/changelog/", "Change log", "log"], ["/admin/settings/", "Settings & connectors", "plug"]] }
+    { title: "People", items: [["/admin/callbacks/", "Call backs", "phone"], ["/admin/conversations/", "Conversations", "chat"], ["/admin/screen-checks/", "Vision test results", "eye"], ["/admin/emails/", "Email log", "mail"], ["/admin/outreach/", "Outreach", "send"], ["/admin/feedback/", "Feedback", "star"]] },
+    { title: "Build", items: [["/admin/workflows/", "Workflows", "flow"], ["/admin/requests/", "Change requests", "target"], ["/admin/changelog/", "Change log", "log"]] },
+    { title: "Settings", items: [["/admin/costs/", "Costs", "money"], ["/admin/settings/", "Settings & connectors", "plug"], ["/admin/data/", "Raw data", "data"]] }
   ];
 
   function svg(name) { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (ICONS[name] || "") + "</svg>"; }
@@ -158,6 +157,13 @@
     ]);
     var scrim = el("div", { class: "nav-scrim", hidden: true, onclick: function () { document.body.classList.remove("nav-open"); scrim.hidden = true; } });
     document.body.insertBefore(bar, layout);
+    // Keyboard users skip the menu (about 16 links) straight to the page.
+    var mainEl = document.querySelector(".admin-main");
+    if (mainEl) {
+      if (!mainEl.id) mainEl.id = "main";
+      mainEl.setAttribute("tabindex", "-1");
+      document.body.insertBefore(el("a", { class: "skip-link", href: "#" + mainEl.id, text: "Skip to main content" }), document.body.firstChild);
+    }
     document.body.appendChild(scrim);
     document.addEventListener("keydown", function (e) { if (e.key === "Escape" && document.body.classList.contains("nav-open")) scrim.click(); });
 
