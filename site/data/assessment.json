@@ -1817,8 +1817,8 @@
       "domain": "eye_care",
       "type": "single",
       "prompt_screen": "When was the last eye exam?",
-      "prompt_voice": "When was the last eye exam, roughly?",
-      "voice_template": "When was {pos} last eye exam, roughly?",
+      "prompt_voice": "When was the last eye exam? The month and year is fine, if you know it.",
+      "voice_template": "When was {pos} last eye exam? The month and year is fine, if you know it.",
       "recap_label": "Last eye exam",
       "topic_words": [
         "eye exam",
@@ -3072,8 +3072,8 @@
       "domain": "social_needs",
       "type": "single",
       "prompt_screen": "In the last year, has food run out before there was money to buy more?",
-      "prompt_voice": "In the last year, has food run out before there was money to buy more? Would you say often, sometimes, or never?",
-      "voice_template": "In the past year, has food ever run out before there was money to buy more? Would you say often, sometimes, or never?",
+      "prompt_voice": "In the last year, how often has food run out before there was money to buy more?",
+      "voice_template": "Since {year_ago}, how often has food run out before there was money to buy more?",
       "recap_label": "Food running out",
       "topic_words": [
         "food"
@@ -3102,7 +3102,12 @@
           "aliases": [
             "now and then",
             "occasionally",
-            "some months"
+            "some months",
+            "once",
+            "just once",
+            "a couple of times",
+            "a couple times",
+            "twice"
           ],
           "effects": []
         },
@@ -3124,8 +3129,8 @@
       "domain": "social_needs",
       "type": "single",
       "prompt_screen": "In the last year, has a utility company threatened to shut off service?",
-      "prompt_voice": "In the last year, has a utility company threatened to cut off the power, water or gas? Would you say often, sometimes, or never?",
-      "voice_template": "In the past year, has a utility company threatened to shut off the power, water or gas? Would you say often, sometimes, or never?",
+      "prompt_voice": "In the last year, how often has a utility company threatened to cut off the power, water or gas?",
+      "voice_template": "Since {year_ago}, how often has a utility company threatened to shut off the power, water or gas?",
       "recap_label": "Utility shut-off threats",
       "topic_words": [
         "utility",
@@ -3155,7 +3160,12 @@
           "label_voice": "sometimes",
           "aliases": [
             "once or twice",
-            "occasionally"
+            "occasionally",
+            "once",
+            "just once",
+            "a couple of times",
+            "a couple times",
+            "twice"
           ],
           "effects": []
         },
@@ -3189,8 +3199,8 @@
       "domain": "social_needs",
       "type": "single",
       "prompt_screen": "In the last year, has a lack of transport meant missing an appointment, work, or getting the things needed for daily life?",
-      "prompt_voice": "In the last year, has a lack of transport stopped the person getting to appointments or getting what they need? Would you say often, sometimes, or never?",
-      "voice_template": "In the past year, has getting a ride or transportation kept {obj} from appointments or things {S} need{s}? Would you say often, sometimes, or never?",
+      "prompt_voice": "In the last year, how often has not having a ride stopped the person getting to appointments or getting what they need?",
+      "voice_template": "Since {year_ago}, how often has not having a ride kept {obj} from appointments or things {S} need{s}?",
       "recap_label": "Transportation problems",
       "topic_words": [
         "transport",
@@ -3271,7 +3281,12 @@
           "aliases": [
             "now and then",
             "occasionally",
-            "depends"
+            "depends",
+            "once",
+            "just once",
+            "a couple of times",
+            "a couple times",
+            "twice"
           ],
           "effects": [
             {
@@ -3328,9 +3343,9 @@
       "id": "legal_matter",
       "domain": "social_needs",
       "type": "multi",
-      "prompt_screen": "Is there a legal matter in the way? Choose any that apply.",
-      "prompt_voice": "Is there a legal matter in the way? You can name more than one.",
-      "voice_template": "Is there any legal issue getting in the way right now?",
+      "prompt_screen": "Is legal help needed with anything? Choose any that apply.",
+      "prompt_voice": "Some people need legal help, for example when a disability service or accommodation was turned down, or when a military discharge needs reviewing. Is help needed with anything like that?",
+      "voice_template": "Some people need legal help, for example when a disability service or accommodation was turned down, or when a military discharge needs reviewing. {Do} {S} need help with anything like that?",
       "recap_label": "Legal matters",
       "topic_words": [
         "legal",
@@ -3424,8 +3439,8 @@
       "domain": "social_needs",
       "type": "single",
       "prompt_screen": "How often does the person feel lonely or isolated?",
-      "prompt_voice": "How often does the person feel lonely or cut off from other people? Often, sometimes, or never?",
-      "voice_template": "How often {do} {S} feel lonely or cut off from people? Often, sometimes, or never?",
+      "prompt_voice": "How often does the person feel lonely or cut off from other people?",
+      "voice_template": "How often {do} {S} feel lonely or cut off from people?",
       "recap_label": "Feeling lonely or cut off",
       "topic_words": [
         "lonely",

@@ -1,25 +1,38 @@
-// How-often questions name their choices when they're asked, and a plain
-// yes or no to "has this happened?" is understood, so nobody is told to say
-// "often, sometimes or never" before hearing those words.
+// How-often questions are asked as "how often...", a plain yes or no is
+// understood, and the choices are named if an answer isn't clear.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { interpretAnswer } from "../server/lib/understand.mjs";
-import { askOpen } from "../server/lib/phrasing.mjs";
+import { askOpen, askWithChoices } from "../server/lib/phrasing.mjs";
 
 const flow = JSON.parse(readFileSync(new URL("../site/data/assessment.json", import.meta.url), "utf8"));
 const Q = (id) => flow.questions.find((q) => q.id === id);
 const SCALE = flow.questions.filter((q) => ["often", "sometimes", "never"].every((v) => (q.options || []).some((o) => o.value === v)));
 const w = { S: "you", pos: "your", obj: "you", self: true };
 
-test("every often/sometimes/never question names its choices when it's first asked", () => {
+test("every often/sometimes/never question asks how often, without a tacked-on list of choices", () => {
+  // Testers found "Would you say often, sometimes, or never?" clunky (Dec 21).
+  // A "how often" question invites those answers; the choices are offered
+  // only if an answer isn't clear (askWithChoices).
   assert.ok(SCALE.length >= 4);
   for (const q of SCALE) {
     for (const said of [q.prompt_voice, q.voice_template, askOpen(q, w)]) {
       if (!said) continue;
       const t = said.toLowerCase();
-      assert.ok(t.includes("often") && t.includes("sometimes") && t.includes("never"), `${q.id}: ${said}`);
+      assert.ok(t.includes("how often"), `${q.id}: ${said}`);
+      assert.ok(!/would you say|often, sometimes,? or never/.test(t), `${q.id}: ${said}`);
     }
+    const again = askWithChoices(q, w).toLowerCase();
+    assert.ok(again.includes("often") && again.includes("sometimes") && again.includes("never"), `${q.id} re-ask: ${again}`);
+  }
+});
+
+test("past-year questions say which month the year starts from", () => {
+  for (const id of ["food_worry", "utilities", "transport_barrier"]) {
+    const said = askOpen(Q(id), w);
+    assert.match(said, /^Since (January|February|March|April|May|June|July|August|September|October|November|December) of last year, how often/, said);
+    assert.ok(!said.includes("{"), said);
   }
 });
 

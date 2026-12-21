@@ -9,6 +9,8 @@
 //   { self: false, name: "Maria" }          -> "Maria", "Maria's", "does"
 //   { self: false, name: null }             -> "they", "their", "do"
 
+import { yearAgoSpoken } from "./local-time.mjs";
+
 export function who(answers, names) {
   const actor = (answers.find((a) => a.questionId === "actor") || {}).value;
   const self = !actor || actor === "self";
@@ -22,7 +24,9 @@ function forms(w) {
 }
 
 function fill(t, w) {
-  const f = forms(w);
+  // {year_ago}: "December of last year", from today's date, so a question can
+  // say when "the past year" starts instead of leaving people to work it out.
+  const f = { ...forms(w), year_ago: yearAgoSpoken() };
   return t.replace(/\{(\w+)\}/g, (m, k) => (f[k] !== undefined ? f[k] : m));
 }
 
@@ -34,17 +38,17 @@ const ASK = {
   age_band: "And how old {be} {S}?",
   hearing_loss: "{Do} {S} have any trouble with hearing as well?",
   eye_doctor: "{Do} {S} have an eye doctor right now?",
-  eye_exam_recency: "When was {pos} last eye exam, roughly?",
+  eye_exam_recency: "When was {pos} last eye exam? The month and year is fine, if you know it.",
   insurance: "What kind of health insurance {do} {S} have, if any?",
   veteran: "{Have} {S} ever served in the military?",
   va_enrolled: "{Be} {S} signed up for VA health care?",
   discharge: "What type of discharge did {S} receive?",
   housing_stable: "Is {pos} housing steady right now?",
-  food_worry: "In the past year, has food ever run out before there was money to buy more? Would you say often, sometimes, or never?",
-  utilities: "In the past year, has a utility company threatened to shut off the power, water or gas? Would you say often, sometimes, or never?",
-  transport_barrier: "In the past year, has getting a ride or transportation kept {obj} from appointments or things {S} need{s}? Would you say often, sometimes, or never?",
-  legal_matter: "Is there any legal issue getting in the way right now?",
-  loneliness: "How often {do} {S} feel lonely or cut off from people? Often, sometimes, or never?",
+  food_worry: "Since {year_ago}, how often has food run out before there was money to buy more?",
+  utilities: "Since {year_ago}, how often has a utility company threatened to shut off the power, water or gas?",
+  transport_barrier: "Since {year_ago}, how often has not having a ride kept {obj} from appointments or things {S} need{s}?",
+  legal_matter: "Some people need legal help, for example when a disability service or accommodation was turned down, or when a military discharge needs reviewing. {Do} {S} need help with anything like that?",
+  loneliness: "How often {do} {S} feel lonely or cut off from people?",
   broadband: "{Do} {S} have internet at home?",
   devices: "{Do} {S} have a smartphone, a computer or tablet, or neither?",
 };
@@ -87,7 +91,7 @@ export function askWithChoices(question, w, numbered = false) {
   if (question.type === "yes_no") return `Was that a yes or a no? ${askOpen(question, w)}`;
   if (question.type === "multi") return `For example: ${joinList(vals.map((v) => optLabel(question, v)), "or")}. What would help most?`;
   const qx = askOpen(question, w).replace(/\?.*$/, "");
-  return `${qx} — would you say ${joinList(vals.map((v) => optLabel(question, v)), "or")}?`;
+  return `${qx}? You can say ${joinList(vals.map((v) => optLabel(question, v)), "or")}.`;
 }
 
 // ------------------------------------------------------------- sections
@@ -98,7 +102,8 @@ export function sectionIntro(block, w) {
 }
 
 // ------------------------------------------------------------- acknowledgements
-const FILLERS = ["Got it.", "Okay.", "Thanks.", "Okay, got it.", "Great."];
+// No "Great." here: testers heard it far too often.
+const FILLERS = ["Got it.", "Okay.", "Thanks.", "Okay, got it.", "All right."];
 
 const TYPED_TYPES = new Set(["text", "long_text", "email", "phone", "address", "date", "consent"]);
 
@@ -196,7 +201,7 @@ export function screenLabel(question, w, fallback) {
 export function greetingText(live = false) {
   return [
     // The page's welcome already said who this is, so don't say hello twice.
-    "Great. I'm an automated helper from Lions Services, here to help find services for people with vision loss.",
+    "I'm an automated helper from Lions Services, here to help find services for people with vision loss.",
     live ? "Lions Services staff can see your answers so they can help you." : "This is a demo, so feel free to use made-up details.",
     "First, what's your first name?",
   ];

@@ -116,16 +116,19 @@ export function buildResults(corpus, engineState, answers) {
   };
 }
 
-// What the assistant says aloud: one or two starting points, not the whole list.
+// What the assistant says aloud: every suggestion, best match first, each
+// with its name and the main reason it fits. Details stay on the screen.
 export function resultsSpeech(results, opts = {}) {
   const m = results.matches;
   const parts = [opts.name ? `Thanks, ${opts.name}.` : "Thanks for confirming."];
   if (!m.length) {
     parts.push("I couldn't find a strong match in the directory for those answers, and I don't want to guess. A staff member at Lions Services can help with that.");
+  } else if (m.length === 1) {
+    parts.push(`Based on what you've told me, the best place to start is ${m[0].name}. ${m[0].reasons[0] || m[0].oneLine}`);
   } else {
-    parts.push(`Based on what you've told me, a good place to start is ${m[0].name}. ${m[0].reasons[0] || m[0].oneLine}`);
-    if (m[1]) parts.push(`Another good option is ${m[1].name}. ${m[1].reasons[0] || m[1].oneLine}`);
-    if (m.length > 2) parts.push(`I've put ${m.length} suggestions on the screen, with what each one does, how to get started, and how to reach them. You can ask me about any of them, like "tell me about number three."`);
+    parts.push(`Based on what you've told me, I have ${m.length} suggestions. Here they are, best match first.`);
+    m.forEach((x, i) => parts.push(`Number ${i + 1}: ${x.name}. ${x.reasons[0] || x.oneLine}`));
+    parts.push(`They're all on the screen too, with how to get started and how to reach them. You can ask me about any of them, like "tell me about number ${Math.min(2, m.length)}."`);
   }
   if (results.handoffs.length) parts.push("You also mentioned something this directory doesn't cover, so I've added where to turn for that and flagged it for the staff.");
   if (results.unresolved.length) parts.push("A few answers weren't certain, so some suggestions might change once those are clearer.");
