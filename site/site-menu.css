@@ -2,9 +2,10 @@
    defines, so it follows dark mode and high contrast. Its size is fixed: the
    page's text size setting enlarges the content below, never the menu, so
    the menu always stays on one line. Sizes inside are in em of that fixed
-   size. */
+   size. The row spans the full window width: logo at the left edge, the
+   tool links and More at the right edge, on every screen size. */
 .sm { background: var(--accent, #051362); color: var(--accent-ink, #fff); font-size: 16px; line-height: 1.4; position: relative; z-index: 40; }
-.sm-inner { max-width: 72em; margin: 0 auto; padding: 0.35em 1em; display: flex; flex-wrap: wrap; align-items: center; gap: 0.25em 0.5em; }
+.sm-inner { padding: 0.35em 1em; display: flex; flex-wrap: wrap; align-items: center; gap: 0.25em 0.5em; }
 .sm-home { display: inline-flex; align-items: center; gap: .5em; font-family: var(--font-heading, inherit); color: inherit; font-weight: 700; text-decoration: none; padding: 0.45em 0.4em; margin-right: auto; letter-spacing: 0.02em; }
 .sm-home:hover { text-decoration: underline; }
 .sm-group { position: relative; }
