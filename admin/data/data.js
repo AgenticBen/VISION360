@@ -28,7 +28,7 @@
   function preview(f) {
     document.getElementById("preview-card").hidden = false;
     document.getElementById("preview-h").textContent = f[1] + " — first part";
-    var pre = document.getElementById("preview"); pre.textContent = "Loading…";
+    var pre = document.getElementById("preview"); pre.textContent = ""; pre.appendChild(el("span", { class: "v360-loading", role: "status" }, [el("span", { class: "v360-eye", "aria-hidden": "true" }), el("span", { text: "Loading the file…" })]));
     fetch(f[0], { cache: "no-store" }).then(function (r) { return r.text(); }).then(function (t) {
       var out = t; try { out = JSON.stringify(JSON.parse(t), null, 2); } catch (e) {}
       pre.textContent = out.slice(0, 6000) + (out.length > 6000 ? "\n…" : "");

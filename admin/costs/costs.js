@@ -1,4 +1,4 @@
-/* Estimated costs, from /api/admin/overview. */
+/* API: spend summary and per-service costs, from /api/admin/overview. */
 (function () {
   "use strict";
   var A = window.V360Admin, el = A.el;
@@ -15,10 +15,35 @@
     var tb = document.querySelector("#cost-table tbody"); tb.textContent = "";
     rows.forEach(function (r) { tb.appendChild(el("tr", null, [el("td", null, [el("strong", { text: r[0] })]), el("td", { text: r[1] }), el("td", { text: r[2] }), el("td", { class: "n", text: usd(r[3]) })])); });
     tb.appendChild(el("tr", null, [el("td", null, [el("strong", { text: "Total" })]), el("td"), el("td"), el("td", { class: "n" }, [el("strong", { text: total == null ? "Needs a price" : usd(total) })])]));
+    spend(o);
     voice(c.tts);
     ai(c.ai, o.days);
     plan(c.tts.plan, o.days);
-  }).catch(function (e) { document.querySelector("#cost-table tbody").textContent = "Couldn't load: " + e.message; });
+  }).catch(function (e) {
+    document.querySelector("#cost-table tbody").textContent = "";
+    document.querySelector("#cost-table tbody").appendChild(el("tr", null, [el("td", { colspan: "4", text: "Couldn't load: " + e.message })]));
+    document.getElementById("spend").textContent = "Couldn't load: " + e.message;
+  });
+
+  // ---- Summary boxes: all time, last 30 days, and each paid service (all time).
+  function spend(o) {
+    var s = o.spend, box = document.getElementById("spend");
+    box.textContent = "";
+    document.getElementById("updated").textContent = "Updated " + A.when(o.generatedAt);
+    if (!s) { box.appendChild(el("p", { class: "hint", text: "Spend isn't available from this server yet." })); return; }
+    var a = s.allTime, m = s.last30;
+    function plural(n, one, many) { return Number(n).toLocaleString() + " " + (n === 1 ? one : many); }
+    var since = s.since ? " since " + new Date(s.since).toLocaleDateString(undefined, { timeZone: "America/New_York", month: "short", day: "numeric", year: "numeric" }) : "";
+    [
+      [money(a.totalUsd), "All time" + since, "Haiku and ElevenLabs together"],
+      [money(m.totalUsd), "Last " + o.days + " days", "Haiku and ElevenLabs together"],
+      [money(a.aiUsd), "Claude Haiku, all time", plural(a.aiCalls, "AI call", "AI calls") + " · last " + o.days + " days " + money(m.aiUsd)],
+      [money(a.ttsUsd), "ElevenLabs, all time", plural(a.ttsChars, "character", "characters") + " spoken · last " + o.days + " days " + money(m.ttsUsd)]
+    ].forEach(function (b) {
+      box.appendChild(el("div", { class: "stat" }, [el("div", { class: "num", text: b[0] }), el("div", { class: "lbl", style: "font-weight:700;color:inherit", text: b[1] }), el("div", { class: "lbl", text: b[2] })]));
+    });
+    document.getElementById("spend-note").textContent = "Haiku is measured from each reply's own token count. ElevenLabs is the value of the credits used; the " + (s.voicePlanName || "") + " plan itself costs $" + s.voicePlanUsd + " a month whether or not they're used. Email (Resend) and hosting (Vercel) are billed on their plans and aren't counted here. The Anthropic Console and the ElevenLabs dashboard are the bills of record.";
+  }
 
   // ---- AI answer help: measured tokens and dollars.
   function money(x) { return x == null ? "Needs a price" : x === 0 ? "$0.00" : x < 0.01 ? "$" + x.toFixed(5) : "$" + x.toFixed(2); }
