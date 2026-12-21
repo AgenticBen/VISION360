@@ -110,3 +110,11 @@ test("the screen's look reaches the emailed plan and the consent says so", async
   assert.match(eml, /bgcolor="#000000"/);
   assert.match(eml, /#1 · Best match/);
 });
+
+test("settings guides for the person's devices go in the email plan, text and HTML", () => {
+  const r = { ...fakeResults(withContacts.slice(0, 1), [50]), settingsGuides: [{ device: "an iPhone", title: "iPhone: accessibility features for vision (Apple)", url: "https://support.apple.com/guide/iphone/overview-of-accessibility-features-for-vision-iph732dc028d/ios" }] };
+  const plan = buildPlan(corpus, r, {});
+  assert.match(plan.text, /Settings guides for your phone or computer:\n   iPhone: accessibility features for vision \(Apple\): https:\/\/support\.apple\.com/);
+  assert.match(plan.html, /href="https:\/\/support\.apple\.com\/guide\/iphone\/[^"]+"[^>]*>iPhone: accessibility features for vision \(Apple\)</);
+  assert.ok(!/Settings guides/.test(buildPlan(corpus, fakeResults(withContacts.slice(0, 1), [50]), {}).text));
+});
