@@ -1324,7 +1324,7 @@ export function createDialogue(ctx) {
     const yn = yesNo(text);
     if (normalize(text).includes(" cancel ") || detectGlobal(text).noEmail) return leaveEmail(session, ["Okay, I won't send anything."]);
     if (st.phase === "email_address") {
-      const addr = parseEmail(text) || (turnAi.email || null);
+      const addr = turnAi.email || parseEmail(text);
       if (!addr) {
         if (yn === "no") return leaveEmail(session, ["Okay, no email."]);
         return reply(session, ["Sorry, I didn't catch the email address. Could you say it again, slowly — like \"sam at example dot com\"? Or type it in the box below."], { expect: "email" });
@@ -1334,7 +1334,7 @@ export function createDialogue(ctx) {
       return reply(session, [`I have ${addr}.`, `That's ${spellEmail(addr)}. Is that right?`], { expect: "yes_no", speech: `I have ${spellEmail(addr)}. Is that right?` });
     }
     if (st.phase === "email_confirm_address") {
-      const newAddr = parseEmail(text);
+      const newAddr = turnAi.email || parseEmail(text);
       if (newAddr && newAddr !== st.email.address) {
         st.email.address = newAddr;
         return reply(session, [`Okay, ${newAddr}. That's ${spellEmail(newAddr)}. Is that right?`], { expect: "yes_no", speech: `Okay. ${spellEmail(newAddr)}. Is that right?` });
@@ -1407,7 +1407,7 @@ export function createDialogue(ctx) {
     const g = detectGlobal(text);
     if (st.phase === "staff_contact") {
       const known = st.email && st.email.address;
-      const email = parseEmail(text) || turnAi.email || null;
+      const email = turnAi.email || parseEmail(text);
       const digits = text.replace(/[^0-9]/g, "");
       let contact = null;
       if (email) contact = { method: "email", value: email };
@@ -1473,6 +1473,7 @@ export function createDialogue(ctx) {
     return {
       phase: st.phase,
       pending: st.pending ? st.pending.type : null,
+      pendingType: st.pending && st.pending.questionId ? ((q(corpus, st.pending.questionId) || {}).type || null) : null,
       currentQuestion: st.phase === "intake" && st.currentQuestion ? q(corpus, st.currentQuestion) : null,
       openQuestions: open,
     };

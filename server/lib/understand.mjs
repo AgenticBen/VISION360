@@ -573,7 +573,7 @@ export function interpretTyped(text, q, ctx = {}) {
       return invalid("I need a yes or a no for this one.");
     }
     case "email": {
-      const e = parseEmail(raw) || ctx.aiEmail || null;
+      const e = ctx.aiEmail || parseEmail(raw);  // AI reading first when on
       return e ? { kind: "answer", value: e, detail: e } : invalid("I didn't catch a full email address. You could say it like “sam at example dot com”, or type it.");
     }
     case "phone": {
