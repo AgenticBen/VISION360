@@ -33,7 +33,7 @@ test("magnification: starts big and gets smaller; a size missed twice is too sma
   assert.deepEqual(tiny.trials.map((t) => t.px), [80, 52, 34, 22, 15, 12, 12], "good eyesight: seven phrases");
   assert.deepEqual(tiny.out.result.flags.filter((f) => f !== "slow_step"), []);
   const big = playMag(100);
-  assert.deepEqual(big.trials.map((t) => t.px), [80, 80, 100, 100], "too small at the start: goes up");
+  assert.deepEqual(big.trials.map((t) => t.px), [80, 80, 200, 128, 100, 100], "too small at the start: goes to the largest, then back down");
   assert.equal(big.out.result.recommended_value, "400");
   assert.ok(big.out.result.flags.includes("needs_magnifier_or_zoom"), "200px is more than 400% text");
 });
@@ -41,7 +41,7 @@ test("magnification: starts big and gets smaller; a size missed twice is too sma
 test("magnification: 'I can't tell' counts as a miss; can't read the largest is flagged", () => {
   const { out } = playMag(1000, { cantTell: true });
   assert.equal(out.result.measured_limit, null);
-  assert.equal(out.result.tries, 10, "two tries at 80, 100, 128, 160 and 200px");
+  assert.equal(out.result.tries, 4, "two tries at 80px, then two at 200px (Dec 21: it was ten)");
   assert.ok(out.result.flags.includes("could_not_read_largest"));
   assert.ok(out.result.flags.includes("needs_magnifier_or_zoom"));
   assert.equal(out.result.recommended_value, "400");

@@ -133,6 +133,14 @@
     return found ? out : null;
   };
 
+  // "I can't read print" on the reading test: reading at all, not this one
+  // phrase ("I can't read it" is just a miss).
+  C.cantReadPrint = function (text) {
+    var t = C.norm(text);
+    return /\b(cant|cannot|can not|dont|do not|never could|unable to|never learned to|never learned how to) read( any| the| regular| normal)?( printed)? ?(print|letters|words|writing|text|anything)\b/.test(t) ||
+      /\b(cant|cannot|can not) read at all\b|\b(dont|do not|never learned to|never learned how to) read( at all)?$|\b(i use|i read|i only read) braille\b|\b(im|i am)( totally| completely)? blind\b/.test(t);
+  };
+
   // Commands that work at any step (the rest are answers).
   C.GLOBAL = ["end", "help", "menu", "stop_listening", "repeat", "back", "skip", "pointer", "voice", "bigger", "smaller", "too_bright", "theme", "bold", "highlight", "scroll", "read"];
   C.isGlobal = function (c) { return !!c && C.GLOBAL.indexOf(c.cmd) !== -1; };

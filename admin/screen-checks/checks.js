@@ -71,7 +71,7 @@
           el("td", null, [el("div", { class: "who-cell", text: who }), el("div", { class: "hint", text: A.when(r.created_at) + " · " + r.device })]),
           el("td", null, reviewCell),
           el("td", { text: progressWords(r) }),
-          el("td", { text: r.settings.magnification ? r.settings.magnification + "%" : "—" }),
+          el("td", { text: /^\d+$/.test(r.settings.magnification || "") ? r.settings.magnification + "%" : r.settings.magnification === "cant_read_print" ? "Can't read print" : "—" }),
           el("td", { text: r.settings.contrast ? THEMES[r.settings.contrast] || r.settings.contrast : "—" }),
           el("td", null, tags.length ? [el("div", { class: "tag-row" }, tags)] : [el("span", { class: "hint", text: "—" })]),
           el("td", null, [el("button", { type: "button", class: "btn" + (st.key === "needs" ? " primary" : ""), text: st.key === "needs" ? "Review" : "Open", "aria-label": (st.key === "needs" ? "Review" : "Open") + " the result from " + who + ", started " + A.when(r.created_at), onclick: function () { openCheck(r.id); } })]),

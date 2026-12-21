@@ -20,8 +20,10 @@
     "magIntro": "Now the text size. I'll show a word. Say the word, type it, or say I can't tell. There are no wrong answers.",
     "magWord": "What word do you see?",
     "magDone": "Thank you. I've set the text to a size that should be comfortable.",
-    "readIntro": "Now some reading. Please sit with your face about two feet from the screen. I'll show a short phrase, starting big, and then smaller. Read it out loud, or type it. If you can't read it, say I can't tell. There are no wrong answers.",
+    "readIntro": "Now some reading. Please sit with your face about two feet from the screen. I'll show a short phrase, starting big, and then smaller. Read it out loud, or type it. If you can't read it, say I can't tell. If you don't read print at all, say I can't read print, and we'll use pictures instead. There are no wrong answers.",
     "readNext": "Read this out loud.",
+    "readStuck": "Here's another one. Read it out loud, or say I can't tell. If you can't read print, say I can't read print, and we'll use pictures instead.",
+    "noPrint": "That's fine. We'll use pictures instead.",
     "picIntro": "Now some pictures. Stay about two feet from the screen. I'll show a house, an apple, a circle or a square, starting big, and then smaller. Say which one you see, or press its number. If you can't tell, say I can't tell.",
     "picNext": "What picture do you see?",
     "picDone": "Thank you. That tells us how big pictures and icons need to be for you.",
@@ -394,7 +396,7 @@
   },
   "suggest": {
     "_comment": "Why each kind of service is suggested on the results page. The organizations themselves come from site/data/organizations.json.",
-    "low_vision_clinic": "A low vision clinic can check how you see now and find magnifiers and other aids, because you needed very large text.",
+    "low_vision_clinic": "A low vision clinic can check how you see now and find magnifiers and other aids.",
     "assistive_technology": "For help setting these up on your own phone, tablet or computer, and learning to use them."
   },
   "commands": [
@@ -405,6 +407,10 @@
     [
       "I can't tell",
       "When you're not sure. It's never a wrong answer."
+    ],
+    [
+      "I can't read print",
+      "On the reading test: skip the reading and go to the pictures."
     ],
     [
       "Bigger, smaller",
