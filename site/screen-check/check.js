@@ -414,8 +414,12 @@
     // top of the page with the menu (Dec 21: on the picture test the screen
     // sat on the menu bar).
     var shown = body.querySelector(".word-box");
-    if (o.focus !== false) { try { (o.focusEl || $("stage")).focus({ preventScroll: !!shown }); } catch (e) {} }
+    var fits = !!body.querySelector(":scope > .pair, :scope > .pick-grid");
+    if (o.focus !== false) { try { (o.focusEl || $("stage")).focus({ preventScroll: !!shown || fits }); } catch (e) {} }
     if (shown) { try { shown.scrollIntoView({ block: "center" }); } catch (e) { shown.scrollIntoView(); } }
+    fitTest(true);
+    setTimeout(function () { fitTest(true); }, 80);
+    setTimeout(function () { fitTest(true); }, 400);
     setTimeout(keepTestInView, 80);
     st.trialStart = Date.now();
     st.repeats = 0;
@@ -427,6 +431,7 @@
   // under the "What I'm saying" bar, which stays at the bottom of the window:
   // on a 1024x768 screen it covered the picture. Scroll just enough to show it.
   function keepTestInView() {
+    if (document.body.classList.contains("fit-test")) return;
     var item = $("stage-body").querySelector(".word-box, .pair, .pick-grid");
     var bar = $("voice-row");
     if (!item || !bar || bar.hidden || getComputedStyle(bar).position !== "sticky") return;
@@ -438,7 +443,54 @@
   }
   // The bar grows when it fills with what is being said (and when Stop talking
   // shows), after the screen is drawn, so check again whenever it changes size.
-  if (window.ResizeObserver) new ResizeObserver(function () { keepTestInView(); }).observe($("voice-row"));
+  if (window.ResizeObserver) new ResizeObserver(function () { fitTest(false); keepTestInView(); }).observe($("voice-row"));
+  window.addEventListener("resize", function () { fitTest(false); });
+
+  // Choice screens (left or right, the four pointers) fit in one window, with
+  // nothing to scroll (Dec 21: the sample text was too small to read, the
+  // labels crowded it, and the bottom two pointer boxes were cut off). The
+  // heading goes to the top, the choices fill the space down to the
+  // "What I'm saying" bar with their buttons below, and the words in the
+  // boxes grow as big as both boxes allow, the same size on both sides.
+  function fitTest(first) {
+    var item = $("stage-body").querySelector(":scope > .pair, :scope > .pick-grid");
+    document.body.classList.toggle("fit-test", !!item);
+    if (!item) return;
+    var bar = $("voice-row");
+    var barH = bar && !bar.hidden && getComputedStyle(bar).position === "sticky" ? bar.offsetHeight : 0;
+    var head = $("stage-h");
+    var y = window.scrollY || 0;
+    var top = head.getBoundingClientRect().top + y - 8;
+    var acts = $("stage-actions");
+    var ir = item.getBoundingClientRect();
+    var actsH = acts.children.length ? acts.getBoundingClientRect().bottom - ir.bottom : 0;
+    var itemTop = ir.top + y;
+    var h = Math.max(200, Math.floor(window.innerHeight - barH - (itemTop - top) - actsH - 12));
+    item.style.height = h + "px";
+    fitWords(item, h);
+    if (first) window.scrollTo(0, Math.max(0, top));
+  }
+  function fitWords(item, h) {
+    var boxes = [].slice.call(item.children);
+    var pick = item.classList.contains("pick-grid");
+    var set = function (px) {
+      boxes.forEach(function (b) {
+        [].forEach.call(b.querySelectorAll(".pair-text, .pick-num"), function (n) { n.style.fontSize = px + "px"; });
+        [].forEach.call(b.querySelectorAll(".pair-label, .pick-name"), function (n) { n.style.fontSize = Math.max(16, Math.round(px * (pick ? 0.7 : 0.45))) + "px"; });
+      });
+    };
+    // A pointer must show whole, at its real size.
+    var artFits = function (b) {
+      var art = b.querySelector(".pointer-art"), svg = art && art.querySelector("svg");
+      if (!svg) return true;
+      var need = Number(svg.getAttribute("height")) || svg.getBoundingClientRect().height;
+      return art.clientHeight + 1 >= need;
+    };
+    var fits = function () { return boxes.every(function (b) { return b.scrollHeight <= b.clientHeight + 1 && b.scrollWidth <= b.clientWidth + 1 && artFits(b); }); };
+    var lo = 14, hi = Math.max(lo, Math.min(pick ? 64 : 120, Math.floor(h * (pick ? 0.18 : 0.3))));
+    while (hi - lo > 1) { var mid = Math.floor((lo + hi) / 2); set(mid); if (fits()) lo = mid; else hi = mid; }
+    set(lo);
+  }
 
   // Space presses the main button (unless typing or on another control).
   document.addEventListener("keydown", function (e) {
@@ -742,7 +794,8 @@
       } });
   }
 
-  var SAMPLE = "Lions Services helps people in the Charlotte area live well with vision loss.";
+  // Short, so it can be shown big in both boxes at once (Dec 21).
+  var SAMPLE = "Lions Services helps people live well.";
   // What each side of a left-or-right choice is, shown under "Left" and
   // "Right" so the person (and a screen reader) knows what they're comparing.
   var PAIR_LABELS = {
@@ -1102,8 +1155,8 @@
     return el("div", { class: "pair" }, ["left", "right"].map(function (which) {
       var o = make(which) || {};
       return el("button", { type: "button", class: "pair-side " + (o.cls || ""), "data-side": which, onclick: function () { onPick(which); } },
-        [el("span", { class: "pair-tag" }, [el("span", { class: "tag-wide", text: which === "left" ? "Left" : "Right" }), el("span", { class: "tag-narrow", text: which === "left" ? "Top" : "Bottom" })])]
-          .concat(o.desc ? [el("span", { class: "pair-desc", text: o.desc })] : []).concat(o.kids || []));
+        [el("span", { class: "pair-label" }, [el("span", { class: "pair-tag" }, [el("span", { class: "tag-wide", text: which === "left" ? "Left" : "Right" }), el("span", { class: "tag-narrow", text: which === "left" ? "Top" : "Bottom" })])]
+          .concat(o.desc ? [el("span", { class: "pair-desc", text: o.desc })] : []))].concat(o.kids || []));
     }));
   }
 
@@ -1277,9 +1330,11 @@
   }
   function syncSide() {
     var side = $("a-side"); if (!side) return;
-    var root = document.scrollingElement || document.documentElement;
-    var long = root.scrollHeight > window.innerHeight + 40;
-    side.hidden = !(long || st.reader);
+    // Dec 21: the Up and Down buttons at the side weren't clear (Ben), and
+    // the choice screens now fit the window, so only Read/Pause is left,
+    // on the results. "Scroll down" and "scroll up" still work by voice.
+    side.hidden = !st.reader;
+    $("side-up").style.display = $("side-down").style.display = "none";
     var rd = $("side-read");
     rd.hidden = !st.reader;
     if (st.reader) {
@@ -1307,9 +1362,22 @@
       var k = n.querySelector && n.querySelector(":scope > .k");
       if (k) { var name = k.textContent.trim(); t = name + ". " + t.slice(name.length).trim(); }
       if (!t) return;
-      t.split(/(?<=[.!?])\s+(?=[A-Z0-9])/).forEach(function (x) { if (x.trim()) out.push(x.trim()); });
+      t.split(/(?<=[.!?])\s+(?=[A-Z0-9])/).forEach(function (x) { if (x.trim()) out.push({ t: x.trim(), el: n }); });
     });
     return out;
+  }
+  function showPart(node) {
+    try {
+      var r = node.getBoundingClientRect();
+      var bottom = window.innerHeight;
+      var bar = $("voice-row");
+      if (bar && !bar.hidden && getComputedStyle(bar).position === "sticky") bottom = Math.min(bottom, bar.getBoundingClientRect().top);
+      if (r.top >= 8 && r.bottom <= bottom - 8) return;
+      var still = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      // Taller than the window: its top at the top. Otherwise: in the middle.
+      var by = r.height > bottom - 16 ? r.top - 12 : r.top - (bottom - r.height) / 2;
+      window.scrollBy({ top: by, behavior: still ? "auto" : "smooth" });
+    } catch (e) {}
   }
   function setReading(node) {
     [].forEach.call(document.querySelectorAll(".reading"), function (n) { n.classList.remove("reading"); });
@@ -1339,9 +1407,13 @@
       var sec = R.sections[R.si];
       if (!sec.lines) sec.lines = linesOf(sec.el);
       if (R.li >= sec.lines.length) { R.si++; R.li = 0; R.manual = false; return next(); }
-      if (R.li === 0 && !R.manual) { try { sec.el.scrollIntoView({ block: "start", behavior: "smooth" }); } catch (e) {} }
-      setReading(sec.el);
-      say(sec.lines[R.li], null, { device: true, results: true }).then(function () {
+      // Dec 21: the box around a whole section was mostly off the screen, so
+      // the part being read is lit and brought into view, line by line.
+      var line = sec.lines[R.li];
+      var part = (line && line.el) || sec.el;
+      setReading(part);
+      if (!R.manual) showPart(part);
+      say(line && line.t != null ? line.t : line, null, { device: true, results: true }).then(function () {
         if (st.reader !== R || R.paused || my !== R.token) return;
         R.li++;
         next();
