@@ -277,3 +277,7 @@ html:is([data-textsize="300"], [data-textsize="400"]) .a-caption-row > * { grid-
 .read-test .stage > .stage-actions { grid-column: 2; grid-row: 1; margin: 0 0 0.4rem; justify-content: flex-end; }
 html:is([data-textsize="200"], [data-textsize="300"], [data-textsize="400"]) .read-test .stage > .stage-actions { grid-column: 1 / -1; grid-row: 2; justify-content: flex-start; }
 @media (max-width: 640px) { .read-test .stage > .stage-actions { grid-column: 1 / -1; grid-row: 2; } }
+
+/* The heading takes focus on each screen for a screen reader; it isn't a control. */
+.stage-h:focus { outline: none; }
+.a-menu-group[hidden] { display: none; }

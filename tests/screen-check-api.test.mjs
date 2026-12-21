@@ -103,7 +103,7 @@ test("linked to the Vision Assessment only with that conversation's own token; r
 test("screen-reader users skip the pointer test", async () => {
   const app = await appOn();
   const s = (await call(app, "POST", "/api/check/start", { device: { type: "computer", os: "windows", skipPointer: true } })).json;
-  assert.deepEqual(s.plan, ["speech_rate", "magnification", "pictures", "contrast", "bold"]);
+  assert.deepEqual(s.plan, ["magnification", "pictures", "contrast", "bold"]);
 });
 
 test("bad input is refused or cleaned", async () => {

@@ -5,7 +5,7 @@
   "say": {
     "intro": "Hi, I'm the Vision 360 screen check. In about ten minutes, we'll find the text size, colors, speaking speed and pointer that are easiest for you, and set them up as we go. Press the Space bar, or say ready, to begin.",
     "assessIntro": "Hi, I'm the Vision 360 vision assessment. In about ten minutes, I'll ask you to read some short phrases, name some pictures, and pick the colors and pointer that are easiest for you to see. I'll set them up on this page as we go. You can answer by talking. Say left or right to pick a side, say I can't tell if you're not sure, and say show menu for more choices. Press the Space bar, or say ready, to begin.",
-    "screenReader": "Okay. I'll stay quiet so your screen reader can lead. Everything on this page works with the keyboard.",
+    "screenReader": "Okay. This page will stay quiet so your screen reader can lead. Everything here has a button or a box to type in. To turn the voice back on, open the Menu.",
     "practice": "First, a quick practice. There are two boxes on the screen. Say left or right, press an arrow key, or tap a box.",
     "displayAsk": "Before we start, let's make this screen easier for you to see. What helps you? You can say big text, dark background, or high contrast. You can say more than one. Or say it's fine the way it is.",
     "displayDone": "Done. If you want the text even bigger, say bigger. You can also change the colors. When it looks right, say ready.",

@@ -34,7 +34,7 @@
 <section class="a-menu" id="a-menu" aria-labelledby="a-menu-h" tabindex="-1" hidden>
   <div class="a-menu-inner">
     <h2 id="a-menu-h">Menu</h2>
-    <p class="hint">Changes happen right away. I keep listening while this is open.</p>
+    <p class="hint">Changes happen right away.<span id="m-listening"> I keep listening while this is open.</span></p>
     <div class="a-menu-group" role="group" aria-labelledby="m-size-l">
       <h3 id="m-size-l">Text size</h3>
       <div class="seg">
@@ -54,7 +54,7 @@
         <button type="button" class="seg-btn swatch theme-high" data-set="theme" data-value="high" aria-pressed="false">Yellow on black</button>
       </div>
     </div>
-    <div class="a-menu-group" role="group" aria-labelledby="m-hl-l">
+    <div class="a-menu-group" role="group" aria-labelledby="m-hl-l" id="m-hl">
       <h3 id="m-hl-l">Highlight each word as I speak</h3>
       <div class="seg">
         <button type="button" class="seg-btn" data-set="highlight" data-value="off" aria-pressed="false">Off</button>
@@ -89,7 +89,12 @@
         <button type="button" class="seg-btn" data-set="cursorColor" data-value="pink" aria-pressed="false">Pink</button>
       </div>
     </div>
-    <div class="a-menu-group" role="group" aria-labelledby="m-voice-l">
+    <div class="a-menu-group" role="group" aria-labelledby="m-sr-l">
+      <h3 id="m-sr-l">Screen reader</h3>
+      <button type="button" class="seg-btn" id="m-sr">I use a screen reader</button>
+      <p class="hint">Turns this page's voice and microphone off, so it doesn't talk over VoiceOver, JAWS, NVDA or TalkBack.</p>
+    </div>
+    <div class="a-menu-group" role="group" aria-labelledby="m-voice-l" id="m-voice">
       <h3 id="m-voice-l">My voice</h3>
       <p class="hint" id="m-rate">Speed</p>
       <div class="seg">
@@ -126,7 +131,7 @@
 
 <main id="main" class="check-main">
   <section id="stage" class="stage" tabindex="-1" aria-labelledby="stage-h">
-    <h1 id="stage-h" class="stage-h">Vision Assessment</h1>
+    <h1 id="stage-h" class="stage-h" tabindex="-1">Vision Assessment</h1>
     <p id="stage-sub" class="stage-sub">Loading…</p>
     <div id="stage-body" class="stage-body"></div>
     <div id="stage-actions" class="stage-actions"></div>

@@ -16,9 +16,9 @@ export const SCREENS_FILE = "site/screen-check/check.js";
 // (keys under "say" in the wording file), and how it decides.
 const STAGES = [
   { id: "welcome", part: "before", name: "Welcome", screens: ["Vision Assessment"],
-    buttons: ["Start", "I use a screen reader", "I have a code from before", "Answer questions instead"],
+    buttons: ["I use a screen reader", "Start", "I have a code from before", "Answer questions instead"],
     lines: [["assessIntro", "Spoken welcome (Vision Assessment)"], ["intro", "Spoken welcome (old /screen-check/ link)"], ["screenReader", "After \"I use a screen reader\""]],
-    how: ["The voice starts on its own after a short wait. Saying ready, start, yes, begin or go starts the test.", "\"I use a screen reader\" turns the voice off and skips the practice, the pointer and the word highlighting.", "\"I have a code from before\" opens a box for the three-part code (like maple 472 river) from an earlier test, so staff can see the retake."] },
+    how: ["The voice starts on its own after a short wait. Saying ready, start, yes, begin or go starts the test.", "\"I use a screen reader\" (also in the Menu at any time, or by saying \"I use VoiceOver\") turns the voice and microphone off and skips the display choice, the practice, the speaking speed, the pointer and the word highlighting.", "\"I have a code from before\" opens a box for the three-part code (like maple 472 river) from an earlier test, so staff can see the retake."] },
   { id: "display", part: "before", name: "Display choice", screens: ["What is easier for you to see?"], who: "Everyone except screen reader users",
     buttons: ["Regular text, Big text, Very big text", "White background, Dark background, High contrast", "Go on"],
     lines: [["displayAsk", "Asks"], ["displayDone", "After each change"], ["displayWhich", "When it isn't clear what they want"], ["displayStart", "When they ask on the welcome screen"]],

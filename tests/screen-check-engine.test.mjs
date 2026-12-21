@@ -143,7 +143,7 @@ test("cursor: four sizes, then four colors; can't see any changes nothing; skipp
   out = C.next("cursor", [sz("found"), sz("lost"), col("right"), col("right")], ctx);
   assert.equal(out.result.recommended_value, "xxl/yellow", "the old largest (128px) is now called huge");
   assert.equal(C.next("cursor", [], { ...ctx, device: { skipPointer: true } }).result.recommended_value, "not_tested");
-  assert.deepEqual(C.plan({ skipPointer: true }), ["speech_rate", "magnification", "pictures", "contrast", "bold"], "screen-reader users skip the mouse and highlight tests");
+  assert.deepEqual(C.plan({ skipPointer: true }), ["magnification", "pictures", "contrast", "bold"], "screen-reader users skip the voice speed, mouse and highlight tests");
   const touch = C.next("cursor", [], { ...ctx, device: { touchOnly: true } });
   assert.equal(touch.done, true);
   assert.equal(touch.result.recommended_value, "not_tested");
