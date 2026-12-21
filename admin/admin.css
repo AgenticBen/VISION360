@@ -92,7 +92,7 @@ table.t th { text-align: left; font-size: 12px; text-transform: uppercase; lette
 table.t td { padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
 table.t tr:hover td { background: #fafcff; }
 .n { text-align: right; font-variant-numeric: tabular-nums; }
-.table-wrap { overflow-x: auto; }
+.table-wrap { overflow-x: auto; position: relative; }
 
 .chip { display: inline-flex; align-items: center; gap: 4px; border-radius: 999px; padding: 1px 9px; font-size: 12px; font-weight: 700; background: var(--panel-2); color: var(--muted); white-space: nowrap; }
 .chip.sky { background: var(--sky-wash); color: var(--sky-ink); }
