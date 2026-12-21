@@ -182,3 +182,20 @@ test("an ElevenLabs refusal says what failed and how to fix a key without Agents
     await assert.rejects(m.session(), (e) => e.status === 502 && /missing the permission convai_read/.test(e.message) && /ElevenAgents/.test(e.message) && !e.message.includes("sk_test"));
   } finally { console.error = orig; }
 });
+
+test("every tool input, and every array item, has a description (ElevenLabs refuses one without)", () => {
+  const missing = [];
+  const walk = (node, at) => {
+    if (!node || typeof node !== "object") return;
+    for (const [k, v] of Object.entries(node.properties || {})) {
+      if (!v.description) missing.push(at + "." + k);
+      walk(v, at + "." + k);
+    }
+    if (node.items) {
+      if (!node.items.description) missing.push(at + "[]");
+      walk(node.items, at + "[]");
+    }
+  };
+  for (const t of B.TOOL_DEFS) walk(t.parameters, t.name);
+  assert.deepEqual(missing, []);
+});
