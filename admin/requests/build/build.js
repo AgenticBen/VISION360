@@ -1,158 +1,94 @@
-/* Admin › Change requests › Build dashboard. Reads the private build status
-   from /api/admin/build-status (signed-in admins only) and draws it: what
-   needs you, progress, each phase's tasks, key facts and the work log.
-   "Load a status file" replaces it with a status.json or status.js from the
-   MVP build packet. Every value is set as text, never as HTML. */
+/* Admin › Change requests › Build dashboard: a live build log with nothing
+   to load. Reads /api/admin/build-log (signed-in admins only): pull requests
+   waiting for a go, merged ones by day, what the live site runs, change
+   requests that need you, and the change log. Every value is set as text. */
 (function () {
   "use strict";
   var A = window.V360Admin, el = A.el;
-  var LABEL = { done: "done", partial: "partial", in_progress: "in progress", pending: "pending", blocked: "blocked", mocked: "mocked", deferred: "deferred" };
-  var dash = document.getElementById("dash"), live = document.getElementById("live"), upload = document.getElementById("upload");
-  var lastStamp = null;
+  var dash = document.getElementById("dash"), live = document.getElementById("live"), refresh = document.getElementById("refresh");
+  var TZ = "America/New_York";
 
-  // Text with `code` spans and bare https links, built as DOM nodes.
-  function rich(text) {
-    var frag = document.createDocumentFragment();
-    String(text || "").split(/(`[^`]+`)/).forEach(function (part) {
-      if (/^`[^`]+`$/.test(part)) { frag.appendChild(el("code", { text: part.slice(1, -1) })); return; }
-      part.split(/(https?:\/\/[^\s<)]+)/).forEach(function (bit) {
-        if (/^https:\/\//.test(bit)) frag.appendChild(el("a", { href: bit, target: "_blank", rel: "noopener", text: bit }));
-        else if (bit) frag.appendChild(document.createTextNode(bit));
-      });
-    });
-    return frag;
-  }
-  function withRich(tag, attrs, text) { var n = el(tag, attrs); n.appendChild(rich(text)); return n; }
-  function when(iso) { return iso ? A.when(iso) : ""; }
-  function chip(status) { return el("span", { class: "bd-chip " + (LABEL[status] ? status : "pending"), text: LABEL[status] || status }); }
+  function day(iso) { return new Date(iso).toLocaleDateString(undefined, { timeZone: TZ, weekday: "long", month: "short", day: "numeric" }); }
+  function time(iso) { return new Date(iso).toLocaleTimeString(undefined, { timeZone: TZ, hour: "numeric", minute: "2-digit" }); }
+  function short(sha) { return sha ? String(sha).slice(0, 7) : ""; }
+  function prLink(p) { return el("a", { href: p.url, target: "_blank", rel: "noopener", text: "PR " + p.number + ": " + p.title }); }
+  function stat(num, label) { return el("div", { class: "stat" }, [el("div", { class: "num", text: String(num) }), el("div", { class: "lbl", text: label })]); }
+  function section(id, title, kids) { return el("section", { class: "card bd-panel", "aria-labelledby": id }, [el("h2", { id: id, text: title })].concat(kids)); }
 
-  function need(n) {
-    var h = el("h3", {}, [el("span", { class: "bd-chip " + (n.blocking ? "blocked" : "partial"), text: n.blocking ? "Blocking" : "Not blocking" }), " "]);
-    h.appendChild(rich(n.title));
-    var box = el("div", { class: "bd-need" + (n.blocking ? "" : " soft") }, [h]);
-    if (n.why) box.appendChild(withRich("p", { class: "why" }, n.why));
-    if (n.steps && n.steps.length) box.appendChild(el("ol", {}, n.steps.map(function (s) { return withRich("li", {}, s); })));
-    if (n.blocks) { var b = el("p", { class: "why" }, [el("strong", { text: "What waits on this: " })]); b.appendChild(rich(n.blocks)); box.appendChild(b); }
-    if (n.then) { var t = el("div", { class: "then" }, [el("strong", { text: "When done, tell Claude: " })]); t.appendChild(rich(n.then)); box.appendChild(t); }
-    return box;
-  }
-
-  function stat(num, label, extra) {
-    return el("div", { class: "stat" }, [el("div", { class: "num", text: String(num) }), el("div", { class: "lbl", text: label }), extra || null]);
-  }
-
-  function render(s) {
+  function render(d) {
     dash.textContent = "";
-    var open = (s.interventions || []).filter(function (n) { return n.state !== "resolved"; });
-    var blocking = open.filter(function (n) { return n.blocking; }), soft = open.filter(function (n) { return !n.blocking; });
-    if (blocking.length) {
-      var a = el("section", { class: "bd-alert", "aria-labelledby": "bd-alert-h" }, [
-        el("h2", { id: "bd-alert-h", text: "Stop: " + blocking.length + (blocking.length > 1 ? " items need" : " item needs") + " you before work can continue" }),
-        el("p", { text: "Follow the steps, then tell Claude in the chat." })
+    var waiting = d.openPrs || [], needReq = d.requests.needsYou || [];
+
+    // What needs you: PRs waiting for a go, and requests marked "needs you".
+    if (waiting.length || needReq.length) {
+      var box = el("section", { class: "bd-alert soft", "aria-labelledby": "bd-need-h" }, [
+        el("h2", { id: "bd-need-h", text: (waiting.length + needReq.length) + " waiting on you" })
       ]);
-      blocking.forEach(function (n) { a.appendChild(need(n)); });
-      if (soft.length) { a.appendChild(el("h3", { text: "Also waiting on you (not blocking)" })); soft.forEach(function (n) { a.appendChild(need(n)); }); }
-      dash.appendChild(a);
-    } else if (soft.length) {
-      var w = el("section", { class: "bd-alert soft", "aria-labelledby": "bd-alert-h" }, [el("h2", { id: "bd-alert-h", text: "Waiting on you (not blocking)" })]);
-      soft.forEach(function (n) { w.appendChild(need(n)); });
-      dash.appendChild(w);
+      if (waiting.length) {
+        box.appendChild(el("p", { text: "Changes built and checked, waiting for your go:" }));
+        box.appendChild(el("ul", { class: "bd-list" }, waiting.map(function (p) {
+          return el("li", {}, [prLink(p), el("span", { class: "upd", text: " · opened " + A.ago(p.created_at) + (p.draft ? " · draft" : "") })]);
+        })));
+      }
+      if (needReq.length) {
+        box.appendChild(el("p", {}, ["Change requests that need you (", el("a", { href: "/admin/requests/", text: "open Requests" }), "):"]));
+        box.appendChild(el("ul", { class: "bd-list" }, needReq.map(function (r) { return el("li", { text: r.body }); })));
+      }
+      dash.appendChild(box);
     } else {
-      dash.appendChild(el("p", { class: "bd-clear", text: "Nothing in the build tracker needs you right now." }));
+      dash.appendChild(el("p", { class: "bd-clear", text: "Nothing is waiting on you right now." }));
     }
 
-    if (s.current) { var now = el("p", { class: "bd-now" }, [el("strong", { text: "Latest: " })]); now.appendChild(rich(s.current)); dash.appendChild(now); }
-
-    var c = { done: 0, partial: 0, in_progress: 0, pending: 0, blocked: 0, mocked: 0, deferred: 0 }, total = 0;
-    (s.phases || []).forEach(function (p) { (p.tasks || []).forEach(function (t) { c[t.status] = (c[t.status] || 0) + 1; total++; }); });
-    var pct = total ? Math.round(((c.done + c.partial * 0.5 + c.mocked * 0.5) / total) * 100) : 0;
-    var colors = { done: "#0f5d1a", partial: "#b45309", mocked: "#5b3fa0", in_progress: "#10509c", blocked: "#b42318" };
-    var bar = el("div", { class: "bd-bar", "aria-hidden": "true" });
-    ["done", "partial", "mocked", "in_progress", "blocked"].forEach(function (k) {
-      if (c[k]) { var sp = el("span"); sp.style.width = (c[k] / total * 100) + "%"; sp.style.background = colors[k]; bar.appendChild(sp); }
-    });
+    var merged = d.mergedPrs || [], now = Date.now();
+    var week = merged.filter(function (p) { return now - new Date(p.merged_at).getTime() < 7 * 864e5; }).length;
+    var today = day(new Date().toISOString());
+    var todayN = merged.filter(function (p) { return day(p.merged_at) === today; }).length;
     dash.appendChild(el("div", { class: "grid stats bd-stats" }, [
-      stat(pct + "%", "overall progress (" + total + " tasks)", bar),
-      stat(c.done, "done"),
-      stat(c.in_progress + c.partial + c.mocked, "in progress, partial or mocked"),
-      stat(c.blocked + blocking.length, "blocked tasks and blocking asks"),
-      stat(c.pending + c.deferred, "not started or deferred")
+      stat(todayN, "changes live today"),
+      stat(week, "changes live in the last 7 days"),
+      stat(waiting.length, "waiting for your go"),
+      stat(d.requests.open, "open change requests")
     ]));
 
-    (s.phases || []).forEach(function (p, i) {
-      var hid = "bd-phase-" + i;
-      var tbody = el("tbody", {}, (p.tasks || []).map(function (t) {
-        var note = el("td", {}, [withRich("span", {}, t.note), t.updated ? el("div", { class: "upd", text: "updated " + when(t.updated) }) : null]);
-        return el("tr", {}, [el("td", { class: "st" }, [chip(t.status)]), el("td", {}, [withRich("strong", {}, t.title)]), note]);
-      }));
-      dash.appendChild(el("section", { class: "card bd-panel", "aria-labelledby": hid }, [
-        el("h2", { id: hid, text: p.title }),
-        p.source ? el("p", { class: "src", text: "Source: " + p.source }) : null,
-        el("div", { class: "table-wrap" }, [el("table", { class: "t" }, [
-          el("thead", {}, [el("tr", {}, [el("th", { scope: "col", text: "Status" }), el("th", { scope: "col", text: "Task" }), el("th", { scope: "col", text: "Assessment" })])]),
-          tbody
-        ])])
-      ]));
-    });
+    if (!d.github.ok) dash.appendChild(el("p", { class: "note", role: "status", text: "GitHub didn't answer just now (" + d.github.error + "), so pull requests are missing. The change log below still shows." }));
 
-    if ((s.facts || []).length) {
-      var dl = el("dl", { class: "kv" });
-      s.facts.forEach(function (f) { dl.appendChild(el("dt", { text: f.label })); dl.appendChild(withRich("dd", {}, f.value)); });
-      dash.appendChild(el("section", { class: "card bd-panel", "aria-labelledby": "bd-facts-h" }, [el("h2", { id: "bd-facts-h", text: "Key facts and links" }), dl]));
-    }
-
-    if ((s.log || []).length) {
-      var ol = el("ol", { class: "bd-log", tabindex: "0", "aria-label": "Work log, newest first" });
-      s.log.forEach(function (l) {
-        var li = el("li", { class: l.level || "info" }, [el("time", { datetime: l.at, text: when(l.at) })]);
-        li.appendChild(withRich("span", {}, l.text));
-        ol.appendChild(li);
+    // Build log: merged PRs grouped by day, newest first.
+    if (merged.length) {
+      var kids = [el("p", { class: "src", text: "Every merged change, newest first. Merged changes go live on the site a minute or two later." })], cur = null, ol = null;
+      merged.forEach(function (p) {
+        var dd = day(p.merged_at);
+        if (dd !== cur) { cur = dd; kids.push(el("h3", { class: "bd-day", text: dd })); ol = el("ol", { class: "bd-log" }); kids.push(ol); }
+        var isLive = d.live.commit && p.sha && d.live.commit.indexOf(p.sha) === 0;
+        ol.appendChild(el("li", { class: "success" }, [
+          el("time", { datetime: p.merged_at, text: time(p.merged_at) }),
+          el("span", {}, [prLink(p), isLive ? el("span", { class: "bd-chip done", text: "running on the live site now" }) : null])
+        ]));
       });
-      dash.appendChild(el("section", { class: "card bd-panel", "aria-labelledby": "bd-log-h" }, [el("h2", { id: "bd-log-h", text: "Work log" }), el("p", { class: "src", text: "Newest first." }), ol]));
+      dash.appendChild(section("bd-log-h", "Build log", kids));
     }
 
-    var legend = el("p", { class: "bd-legend" }, ["Status key: "]);
-    Object.keys(LABEL).forEach(function (k) { legend.appendChild(chip(k)); });
-    legend.appendChild(el("br"));
-    legend.appendChild(document.createTextNode("\u201cMocked\u201d means it works with a stand-in (for example a local test outbox) and is not counted as real end-to-end success."));
-    dash.appendChild(legend);
+    var log = d.changelog || [];
+    if (log.length) {
+      dash.appendChild(section("bd-cl-h", "Change log", [
+        el("p", { class: "src" }, ["The newest 20 of the admin change log. ", el("a", { href: "/admin/changelog/", text: "See all of it" }), "."]),
+        el("ol", { class: "bd-log" }, log.slice(0, 20).map(function (e) {
+          return el("li", {}, [el("time", { datetime: e.at, text: A.when(e.at) }), el("span", {}, [el("strong", { text: e.title }), e.summary ? el("span", { class: "upd", text: " · " + e.summary }) : null])]);
+        }))
+      ]));
+    }
   }
 
-  function empty(privateData) {
-    dash.textContent = "";
-    dash.appendChild(el("div", { class: "empty" }, [
-      el("p", { text: privateData ? "No build status has been loaded yet." : "Private storage (Supabase) isn't connected here, so the build dashboard can't be shown or saved." }),
-      privateData ? el("p", { text: "Use \u201cLoad a status file\u201d and pick dashboard/status.json from the MVP build packet folder." }) : null
-    ]));
-  }
-
-  function load(quiet) {
-    return A.api("GET", "/api/admin/build-status").then(function (j) {
-      if (!j.status) { empty(j.privateData); live.textContent = ""; return; }
-      var stamp = (j.savedAt || "") + "|" + (j.status.updated || "");
-      if (stamp !== lastStamp) { lastStamp = stamp; render(j.status); }
-      live.textContent = "Data dated " + (j.status.updated ? when(j.status.updated) : "unknown") + (j.savedAt ? " · loaded here " + A.ago(j.savedAt) : "") + " · checked " + new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  function load(fresh, quiet) {
+    return A.api("GET", "/api/admin/build-log" + (fresh ? "?fresh=1" : "")).then(function (d) {
+      render(d);
+      live.textContent = "Live site is running " + (d.live.commit ? "commit " + short(d.live.commit) : "a local copy") + " · checked " + new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
     }).catch(function (e) {
-      if (!quiet) { dash.textContent = ""; dash.appendChild(el("p", { class: "danger-text", role: "alert", text: "Couldn't load the build dashboard: " + e.message })); }
+      if (!quiet) { dash.textContent = ""; dash.appendChild(el("p", { class: "danger-text", role: "alert", text: "Couldn't load the build log: " + e.message })); }
     });
   }
 
-  upload.addEventListener("change", function () {
-    var f = upload.files && upload.files[0];
-    if (!f) return;
-    live.textContent = "Saving " + f.name + "…";
-    f.text().then(function (text) {
-      return A.api("PUT", "/api/admin/build-status", { text: text });
-    }).then(function () {
-      lastStamp = null;
-      return load().then(function () { live.textContent = "Saved " + f.name + ". " + live.textContent; });
-    }).catch(function (e) {
-      live.textContent = "Couldn't save " + f.name + ": " + e.message;
-    }).finally(function () { upload.value = ""; });
-  });
-
-  load();
-  // Re-read every minute while the tab is open, and when it comes back.
-  setInterval(function () { if (!document.hidden) load(true); }, 60000);
-  document.addEventListener("visibilitychange", function () { if (!document.hidden) load(true); });
+  refresh.addEventListener("click", function () { refresh.disabled = true; live.textContent = "Checking…"; load(true).finally(function () { refresh.disabled = false; }); });
+  load(false);
+  setInterval(function () { if (!document.hidden) load(false, true); }, 60000);
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) load(false, true); });
 })();

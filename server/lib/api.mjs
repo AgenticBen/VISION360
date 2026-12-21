@@ -24,7 +24,7 @@ import { feedbackMarkdown, feedbackItemMarkdown, TOOL_NAMES } from "./feedback-m
 import { aiEnabled, aiMode, aiModel, aiProvider, withAiSetting, aiCredentialSet } from "./ai-understanding.mjs";
 import { createAdminStore } from "./supabase-store.mjs";
 import { createRequests } from "./requests.mjs";
-import { createBuildStatus } from "./build-status.mjs";
+import { createBuildLog } from "./build-log.mjs";
 import { createFlowRepo } from "./flow-repo.mjs";
 import { createMcp } from "./mcp.mjs";
 import { createOAuth } from "./oauth.mjs";
@@ -74,7 +74,7 @@ export async function createApp(opts = {}) {
   // Admin storage: GitHub when V360_GITHUB_TOKEN is set, otherwise a local folder.
   const gh = opts.ghStore || createAdminStore(env, { dir: env.V360_ADMIN_STORE_DIR, repoRoot: opts.repoRoot });
   const requests = createRequests(gh);
-  const buildStatus = createBuildStatus(gh);
+  const buildLog = createBuildLog({ env, requests, fetchImpl: opts.githubFetch || globalThis.fetch });
   const settings = opts.settings || createSiteSettings({ gh, env });
   // Staff inboxes and Reply-To in effect (admin Settings page, else Vercel).
   // Refreshed at the start of each request; settings.site() is cached.
@@ -1103,16 +1103,11 @@ export async function createApp(opts = {}) {
         await requests.logChange({ title: "Admin password changed", summary: "The admin password was changed. Everyone else was signed out.", kind: "app" }).catch(() => {});
         return send(res, 200, { ok: true, changedAt: out.changedAt }, { "Set-Cookie": staffCookie(signSession(b.secret, ADMIN_USER), isSecure(req)) });
       }
-      // Change requests › Build dashboard. Private data: signed-in admins only.
-      if (p === "/api/admin/build-status" && (method === "GET" || method === "PUT")) {
-        const u = await requireStaff(req);
-        if (method === "GET") return send(res, 200, await buildStatus.get());
-        requireSameSite(req);
-        if (!limiter(ip + ":write", 30)) throw httpError(429, "Too many changes at once — please wait a minute.");
-        const body = await readJson(req, 1024 * 1024);
-        const out = await buildStatus.save(body.text !== undefined ? String(body.text) : body.status, u.username);
-        store.audit("staff:" + u.username, null, "build_status_saved", { phases: out.status.phases.length });
-        return send(res, 200, out);
+      // Change requests › Build dashboard: live build log. Admins only.
+      if (p === "/api/admin/build-log" && method === "GET") {
+        await requireStaff(req);
+        if (url.searchParams.get("fresh") === "1" && limiter(ip + ":build-log", 6)) buildLog.clearCache();
+        return send(res, 200, await buildLog.get());
       }
       if (p.startsWith("/api/admin/ai-beta/")) return await aiBetaRoutes(req, res, p, method);
       if (p.startsWith("/api/admin/outreach") || p.startsWith("/api/outreach/") || /^\/api\/session\/[^/]+\/outreach\/run$/.test(p)) return await outreachRoutes(req, res, p, method, ip);
