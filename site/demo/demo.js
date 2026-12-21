@@ -1687,7 +1687,7 @@
     sayStart(srOfferedBefore ? welcomeText().replace(" " + PH.srOffer, "") : welcomeText(), function (ok) { if (ok) startPreListen(); });
     markSrOffered();
   }
-  setTimeout(function () { pre.due = true; speakOnStart(); }, 5000);
+  setTimeout(function () { pre.due = true; speakOnStart(); }, 2500);
   function firstPress(e) {
     var t = e.target;
     if (e.type === "keydown" && (e.key === " " || e.code === "Space" || e.key === "Enter")) return;
