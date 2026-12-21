@@ -209,3 +209,37 @@ body.assess:has(.a-side:not([hidden])) .check-main { padding-right: 104px; }
 /* The bar under a choice screen keeps to what is being said now. */
 .fit-test .a-history { display: none; }
 .fit-test .pair-side .pointer-art { min-height: 0; flex: 1 1 auto; }
+
+/* Dec 21, Ben's notes. Colors test: the sample is bold, and on the
+   yellow-and-white choice the words are yellow. */
+.sample[class*="theme-"] .pair-text { font-weight: 700; }
+.theme-high .pair-text { color: #ffd24a; }
+
+/* The bar: Listening on the left; Repeat and Stop listening stacked at the
+   far right. */
+.a-caption-row { display: grid; grid-template-columns: 1fr auto; column-gap: 0.8rem; row-gap: 0.4rem; align-items: center; }
+.a-caption-row .listen-status { grid-column: 1; grid-row: 1 / span 3; margin: 0; }
+.a-caption-row .btn { grid-column: 2; justify-self: stretch; min-width: 11rem; }
+
+/* Choice screens: the buttons (About the same, Play it again...) sit at the
+   top right beside the heading, away from the bar. */
+.fit-test .stage { display: grid; grid-template-columns: 1fr auto; column-gap: 1rem; align-items: center; }
+.fit-test .stage > * { grid-column: 1 / -1; }
+.fit-test .stage > .stage-h { grid-column: 1; grid-row: 1; }
+.fit-test .stage > .stage-actions { grid-column: 2; grid-row: 1; margin: 0; justify-content: flex-end; }
+
+/* Pointer size and color: the screen in four quarters, one line across and
+   one down, each pointer moving slowly from side to side. */
+.fit-test .pick-grid.quad { gap: 0; border: 0; }
+.pick-grid.quad .pick-tile { border: 0; border-radius: 0; position: relative; display: block; padding: 0; background: var(--page); }
+.pick-grid.quad .pick-tile:nth-child(1), .pick-grid.quad .pick-tile:nth-child(3) { border-right: 4px solid var(--ink); }
+.pick-grid.quad .pick-tile:nth-child(1), .pick-grid.quad .pick-tile:nth-child(2) { border-bottom: 4px solid var(--ink); }
+.pick-grid.quad .pick-tile:hover { background: var(--accent-wash); }
+.pick-grid.quad .pick-tile:focus-visible { outline: 6px solid #ffd24a; outline-offset: -6px; box-shadow: none; }
+.pick-grid.quad .pick-label { position: absolute; top: 0.4rem; left: 0.6rem; font-weight: 800; line-height: 1.1; text-align: left; }
+.pick-grid.quad .pick-num { font-size: inherit; }
+.pick-grid.quad .pointer-art { position: absolute; inset: 0; display: grid; place-items: center; min-height: 0; overflow: hidden; }
+.pointer-move { display: block; animation: v360-wander 3.2s ease-in-out infinite alternate; }
+@keyframes v360-wander { from { transform: translateX(-28px); } to { transform: translateX(28px); } }
+@media (prefers-reduced-motion: reduce) { .pointer-move { animation: none; } }
+.stage-sub.visually-hidden { position: absolute !important; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }

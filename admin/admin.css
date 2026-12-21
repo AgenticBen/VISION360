@@ -302,3 +302,9 @@ a.stat-link:focus-visible { outline: 3px solid var(--focus, #1a56db); outline-of
 .skip-link { position: absolute; left: 8px; top: -60px; z-index: 1000; background: var(--accent); color: #fff; padding: 10px 14px; border-radius: 8px; font-weight: 700; text-decoration: none; }
 .skip-link:focus { top: 8px; outline: 3px solid var(--sky); }
 .admin-main:focus { outline: none; }
+/* Sub-pages of one sidebar item (Change requests: Requests | Build dashboard). */
+.bd-tabs { display: flex; gap: 4px; border-bottom: 2px solid var(--line); margin: 6px 0 16px; flex-wrap: wrap; }
+.bd-tabs a { padding: 9px 14px; min-height: 44px; display: inline-flex; align-items: center; font-weight: 700; text-decoration: none; color: var(--muted); border-bottom: 3px solid transparent; margin-bottom: -2px; }
+body.admin .bd-tabs a { color: var(--muted); }
+body.admin .bd-tabs a[aria-current="page"] { color: var(--ink); border-bottom-color: var(--accent); }
+.bd-tabs a:focus-visible { outline: 3px solid #1a5fb4; outline-offset: 2px; }
