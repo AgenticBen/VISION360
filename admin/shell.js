@@ -18,10 +18,11 @@
     back: '<path d="m15 18-6-6 6-6"/>',
     logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>',
     collapse: '<path d="M4 6h16M4 12h10M4 18h16"/>',
+    spark: '<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6"/>',
     send: '<path d="m22 2-7 20-4-9-9-4z"/><path d="M22 2 11 13"/>'
   };
   var NAV = [
-    { title: "Overview", items: [["/admin/", "Dashboard", "dashboard"]] },
+    { title: "Overview", items: [["/admin/", "Dashboard", "dashboard"], ["/admin/ai-beta/", "All AI beta", "spark"]] },
     { title: "People", items: [["/admin/conversations/", "Responses", "chat"], ["/admin/screen-checks/", "Requests", "eye"], ["/admin/emails/", "Email log", "mail"], ["/admin/outreach/", "Outreach", "send"], ["/admin/feedback/", "Feedback", "star"]] },
     { title: "Build", items: [["/admin/workflows/", "Workflows", "flow"], ["/admin/data/", "Raw data", "data"]] },
     { title: "Usage", items: [["/admin/costs/", "API", "money"]] },
