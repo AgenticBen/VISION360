@@ -252,11 +252,19 @@ function ageBand(n) {
   return "55_plus";
 }
 
-// "When was the last eye exam?" A bare month, or "about a year ago", is
-// ambiguous: ask rather than guess. Today's date comes from the caller so tests
-// can pin it.
-function examRecency(n, today) {
+// "When was the last eye exam?" Months and seasons are worked out against
+// today's date ("March" in December is 9 months ago). Only what really sits on
+// the one-year line, like "about a year ago" or a bare last year, is asked
+// about. Today's date comes from the caller so tests can pin it.
+function examRecency(n, today, clarify) {
   const year = today.getFullYear();
+  if (clarify) {
+    // Answering "was that in the last 12 months, or longer ago?"
+    if (/^ (before|before that|before then|earlier|longer|longer ago|longer than that|longer than that ago|it was longer|it was longer ago) $/.test(n) || / (it was|it's|probably|i think) (before|longer) /.test(n)) return { value: "more_than_year" };
+    if (/^ (since|after|after that|since then|in the last 12 months|the last 12 months|last 12 months|in the last twelve months|the last one|the first one) $/.test(n) || / (it was|it's|probably|i think) (since|after|in the last) /.test(n)) return { value: "within_year" };
+    // "You said 2025": a month on its own now means that month of 2025.
+    if (clarify.year && !/\b(19|20)\d\d\b/.test(n)) n = n + clarify.year + " ";
+  }
   // "not this year", "not recently", "hasn't been in the last year": a
   // negation flips the meaning, so ask rather than guess either way.
   if (/ (not|never|hasn't|haven't|wasn't|didn't|isn't|no) /.test(n) && / (year|recent|recently|month|months|lately) /.test(n)) {
@@ -266,12 +274,20 @@ function examRecency(n, today) {
   // Clear relative phrases first: "within the last year" contains "last year".
   if (/ (within|in) the (last|past) (year|twelve months|12 months) | less than a year | (earlier )?this year | under a year /.test(n)) return { value: "within_year" };
   if (/ (more than|over) a year | (more than|over) (one|1) year | (several|a few|two|three|\d+) years (ago|back) /.test(n)) return { value: "more_than_year" };
+  // A month or a season: work out how many months ago that was from today's
+  // date, so nobody has to do the "was that within a year?" sum themselves.
+  const span = monthSpan(n, today);
+  if (span) {
+    if (span.max <= 12) return { value: "within_year" };
+    if (span.min > 12) return { value: "more_than_year" };
+    return { ambiguous: true, reason: "that was about a year ago" };
+  }
   const yearMatch = n.match(/\b(19|20)(\d\d)\b/);
   if (yearMatch) {
     const y = Number(yearMatch[0]);
     if (y >= year) return { value: "within_year" };
     if (y <= year - 2) return { value: "more_than_year" };
-    return { ambiguous: true, reason: `you said ${y}, which could be more or less than a year ago` };
+    return { ambiguous: true, reason: `you said ${y}`, year: y };
   }
   const num = findNumber(n);
   if (num !== null && / (month|months) (ago|back) /.test(n)) {
@@ -283,8 +299,44 @@ function examRecency(n, today) {
   if (has(n, "a year ago") || has(n, "about a year") || has(n, "last year") || has(n, "year or so")) {
     return { ambiguous: true, reason: "about a year ago could be either side of a year" };
   }
-  if (MONTHS.some((m) => has(n, m)) || has(n, "last spring") || has(n, "last summer") || has(n, "last fall") || has(n, "last winter") || has(n, "in the spring") || has(n, "in the summer")) {
-    return { ambiguous: true, reason: "I'm not sure which year that was" };
+  return null;
+}
+
+// Months back from today for "March", "last spring", "June 2025",
+// "March of last year": { min, max } across the months the words could mean.
+// A bare month or season means the latest one that has started.
+const SEASONS = { spring: [2, 3, 4], summer: [5, 6, 7], fall: [8, 9, 10], autumn: [8, 9, 10], winter: [11, 12, 13] };
+function monthSpan(n, today) {
+  const ty = today.getFullYear();
+  const tm = today.getMonth();
+  const ago = (y, m) => (ty - y) * 12 + (tm - m);
+  const yearMatch = n.match(/\b(19|20)\d\d\b/);
+  let year = yearMatch ? Number(yearMatch[0]) : null;
+  if (year === null && / (of |in )?last year /.test(n)) year = ty - 1;
+  if (year === null && / this year /.test(n)) year = ty;
+  const mi = MONTHS.findIndex((m) => has(n, m));
+  if (mi !== -1) {
+    // "may" is also an everyday word ("it may have been"): only a month when
+    // nothing else reads like one.
+    if (MONTHS[mi] === "may" && !/ (in|last|this|of|since|around|about) may | may (of |in )?(19|20)\d\d /.test(n) && n.trim() !== "may") return null;
+    let y = year;
+    if (y === null) y = mi <= tm ? ty : ty - 1;
+    const a = ago(y, mi);
+    if (a < 0) return null;
+    return { min: a, max: a };
+  }
+  const season = Object.keys(SEASONS).find((k) => has(n, k));
+  if (season) {
+    const months = SEASONS[season];
+    let y = year;
+    if (y === null) {
+      y = ago(ty, months[0]) >= 0 ? ty : ty - 1;
+      // "last spring" said in the spring means the one before this.
+      if (has(n, "last " + season) && ago(y, months[0]) <= 2) y -= 1;
+    }
+    const spans = months.map((m) => ago(y, m)).filter((a) => a >= 0);
+    if (!spans.length) return null;
+    return { min: Math.min(...spans), max: Math.max(...spans) };
   }
   return null;
 }
@@ -338,7 +390,7 @@ export function interpretAnswer(text, q, ctx = {}) {
     if (band) return { kind: "answer", value: band, phrase: "age", detail: num !== null && !/\b(month|months|week|weeks)\b/.test(n) ? String(num) : null };
   }
   if (q.id === "eye_exam_recency") {
-    const r = examRecency(n, today);
+    const r = examRecency(n, today, ctx.clarify);
     if (r && r.ambiguous) return { kind: "ambiguous", options: ["within_year", "more_than_year"], reason: r.reason };
     if (r && r.value) return { kind: "answer", value: r.value, phrase: "date" };
   }
@@ -368,6 +420,13 @@ export function interpretAnswer(text, q, ctx = {}) {
     if (yn === "yes" && values.includes("yes") && !matches.some((m) => m.value === "yes")) matches.push({ value: "yes", score: 3, phrase: "yes" });
     if (yn === "no" && values.includes("no") && !matches.some((m) => m.value === "no")) matches.push({ value: "no", score: 2, phrase: "no" });
     matches.sort((a, b) => b.score - a.score);
+  }
+
+  // A plan named by company ("Blue Cross", "Aetna"): the same company sells
+  // work, Medicare and Medicaid plans, so ask which kind (question.plan_names
+  // in the workflow data) rather than guess.
+  if (!matches.length && (q.plan_names || []).some((p) => has(n, p))) {
+    return { kind: "ambiguous", options: q.plan_names_options || values.filter((v) => v !== "not_sure"), reason: null, planName: true };
   }
 
   // How-often questions that read like "has this happened?" (food, utilities,
@@ -477,7 +536,16 @@ export function parseEmail(text) {
   let t = " " + String(text || "").toLowerCase().replace(/[,;!?"]/g, " ").replace(/\.(\s|$)/g, " $1") + " ";
   t = t.replace(/ at sign /g, " @ ").replace(/ at /g, " @ ").replace(/ (dot|period|point) /g, " . ")
     .replace(/ underscore /g, " _ ").replace(/ (dash|hyphen) /g, " - ").replace(/@/g, " @ ").replace(/(\S)\.(\S)/g, "$1 . $2");
-  const raw = t.split(/\s+/).filter(Boolean);
+  // Spelled out ("s a m at g m a i l dot com"): runs of single letters or
+  // digits are one word. "capital" and "lowercase" are just spelling help.
+  const raw = [];
+  let spelling = false;
+  for (const w of t.split(/\s+/).filter((x) => x && !/^(capital|uppercase|lowercase|small|letter)$/.test(x))) {
+    const one = /^[a-z0-9]$/.test(w);
+    if (one && spelling) raw[raw.length - 1] += w;
+    else raw.push(w);
+    spelling = one;
+  }
   const glue = new Set(["@", ".", "_", "-"]);
   const toks = [];
   let join = false;
@@ -573,7 +641,7 @@ export function interpretTyped(text, q, ctx = {}) {
       return invalid("I need a yes or a no for this one.");
     }
     case "email": {
-      const e = parseEmail(raw) || ctx.aiEmail || null;
+      const e = ctx.aiEmail || parseEmail(raw);  // AI reading first when on
       return e ? { kind: "answer", value: e, detail: e } : invalid("I didn't catch a full email address. You could say it like “sam at example dot com”, or type it.");
     }
     case "phone": {

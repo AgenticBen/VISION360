@@ -190,7 +190,7 @@ export async function createApp(opts = {}) {
   ctx.formRunner = createFormRunner({ env, recipes, client: opts.formRunnerClient || null });
   const outreachDir = createOutreachDirectory({ gh, settings, corpus, env, transportName: () => ctx.actions.transportName(), recipes, formsOn: () => ctx.formRunner.configured });
   ctx.outreach = outreachDir;
-  // The admin AI switch (Admin > Estimated costs), cached like the voice switch.
+  // The admin AI switch (Admin > API), cached like the voice switch.
   const aiSetting = async () => { try { return (await settings.site()).ai.mode; } catch { return null; } };
   const aiEnv = async () => withAiSetting(env, await aiSetting());
   const turns = createTurnService({ corpus, store, repo, dialogue, actions: ctx.actions, env, outreach: outreachDir, aiFetch, aiSetting });
@@ -571,6 +571,23 @@ export async function createApp(opts = {}) {
     return { byTool, toolOfSession };
   }
 
+  // People taking an assessment right now: a conversation started or answered
+  // in the last LIVE_MINUTES and not finished, plus screen checks still under
+  // way. Grouped by tool (the workflow's row).
+  const LIVE_MINUTES = 10;
+  async function liveNow() {
+    const since = new Date(Date.now() - LIVE_MINUTES * 60000).toISOString();
+    const byTool = { assistant: 0, assessment: 0, form: 0, screenCheck: 0 };
+    for (const r of store.liveSessions(since)) {
+      const F = flowMeta(corpus, r.flow_id || "referral");
+      byTool[F && F.group === "assessment" ? "assessment" : F && F.routing === false ? "form" : "assistant"] += 1;
+    }
+    const recentStart = new Date(Date.now() - 2 * LIVE_MINUTES * 60000).toISOString();
+    const checksNow = await checks.listChecks({ limit: 50 }).catch(() => []);
+    byTool.screenCheck = checksNow.filter((c) => c.status === "started" && !c.ended_at && !c.stopped_at && ((c.updated_at || "") >= since || (c.created_at || "") >= recentStart)).length;
+    return { minutes: LIVE_MINUTES, count: byTool.assistant + byTool.assessment + byTool.form + byTool.screenCheck, byTool };
+  }
+
   async function adminOverview() {
     const days = 30;
     const site = await settings.site().catch(() => ({ mainFlow: "referral", voice: { elevenlabs: false } }));
@@ -584,6 +601,16 @@ export async function createApp(opts = {}) {
     const plan = voicePlan(env, usage);
     const perKSet = env.V360_COST_PER_1K_TTS_CHARS !== undefined && env.V360_COST_PER_1K_TTS_CHARS !== "";
     const perK = perKSet ? Number(env.V360_COST_PER_1K_TTS_CHARS) : plan.per1kUsd;
+    const aiEnvNow = withAiSetting(env, site.ai && site.ai.mode);
+    // API spend: Claude (Haiku) and ElevenLabs, all time and last 30 days.
+    // AI dollars are measured per reply; voice dollars are the value of the
+    // ElevenLabs credits used (the plan itself is a flat monthly price).
+    const spendOf = (u) => {
+      const aiUsd = aiCosts(aiEnvNow, u, perCall).estimateUsd;
+      const ttsUsd = !u.ttsChars ? 0 : (Number.isFinite(perK) ? +(u.ttsChars / 1000 * perK).toFixed(4) : null);
+      return { aiUsd, aiCalls: u.aiCalls || 0, ttsUsd, ttsChars: u.ttsChars || 0, totalUsd: aiUsd == null || ttsUsd == null ? null : +(aiUsd + ttsUsd).toFixed(4) };
+    };
+    const allTime = store.adminUsage("1970-01-01T00:00:00.000Z");
     return {
           generatedAt: new Date().toISOString(), days, since,
           commit: env.VERCEL_GIT_COMMIT_SHA || "local",
@@ -594,6 +621,8 @@ export async function createApp(opts = {}) {
           // The same numbers for each tool alone: Resource Assistant and
           // Vision Assessment (question version and full-screen test).
           byTool: tools.byTool,
+          live: await liveNow().catch(() => null),
+          spend: { allTime: spendOf(allTime), last30: spendOf(usage), since: store.firstSessionAt(), voicePlanUsd: plan.plan.usd, voicePlanName: plan.plan.name },
           feedback: await feedback.stats(days).catch(() => null),
           costs: {
             ai: { ...aiCosts(withAiSetting(env, site.ai && site.ai.mode), usage, perCall), switchMode: site.ai ? site.ai.mode : null, envMode: env.V360_AI_UNDERSTANDING || "off", keySet: aiCredentialSet(env) },
@@ -886,7 +915,10 @@ export async function createApp(opts = {}) {
       let m = p.match(/^\/api\/session\/([0-9a-f-]{36})(?:\/(turn|state|event|end|tts))?$/);
       if (m) {
         const id = m[1], sub = m[2] || "state";
-        if (method !== "GET") ctx.markDirty(id);
+        // Voicing a reply changes nothing, so it must not mark the
+        // conversation for copying: that copy could be older than a turn saved
+        // since by another server copy.
+        if (method !== "GET" && sub !== "tts") ctx.markDirty(id);
         if (sub === "state" && method === "GET") {
           const s = await loadSession(req, id);
           return send(res, 200, { state: dialogue.snapshot(s) });
@@ -1178,7 +1210,9 @@ export async function createApp(opts = {}) {
       }
       if (p === "/api/admin/overview" && method === "GET") {
         await requireStaff(req);
-        await pullRecent();
+        // All time, for the API spend totals. Only changed conversations are
+        // fetched again, so this is quick once a server copy is warm.
+        await pullRecent(36500);
         return send(res, 200, await adminOverview());
       }
       if (p === "/api/staff/sessions" && method === "GET") {

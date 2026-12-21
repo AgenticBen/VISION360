@@ -73,8 +73,11 @@
 
   function load(offset) {
     offset = offset || 0;
-    if (!offset) { shown = []; $("rows").textContent = ""; }
+    if (!offset) { shown = []; $("rows").textContent = ""; $("rows").appendChild(el("li", { class: "loading-row" }, [A.loading("Loading feedback…", true)])); }
+    else { $("more").disabled = true; $("more").textContent = "Loading…"; }
     A.api("GET", params(offset)).then(function (j) {
+      if (!offset) $("rows").textContent = "";
+      $("more").disabled = false; $("more").textContent = "Load more";
       total = j.total;
       j.items.forEach(function (f) { shown.push(f); $("rows").appendChild(item(f)); });
       if (!shown.length) $("rows").appendChild(el("li", { class: "hint", text: "No feedback matches these filters yet." }));

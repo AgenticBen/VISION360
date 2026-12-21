@@ -11,8 +11,9 @@ import { localDay } from "./local-time.mjs";
 //
 // The tests:
 //   speech_rate    starts at normal speed (1x); "faster" / "slower" / "keep"
-//   magnification  a staircase: two right in a row at a size moves to the
-//                  next smaller size; two wrong at a size ends the test;
+//   magnification  starts big (80px) and gets smaller while the person reads
+//                  it right; a size missed twice is too small, and two right
+//                  in a row at the size above ends the test (shrinkingFast);
 //                  "I can't tell" counts as wrong. Recommended text size is
 //                  about twice the smallest size read correctly. The person
 //                  reads a short phrase aloud ("find my glasses") when the
@@ -29,11 +30,15 @@ import { localDay } from "./local-time.mjs";
 export const SETTINGS = ["speech_rate", "magnification", "pictures", "contrast", "cursor", "bold", "highlight"];
 
 export const RATES = ["0.7", "0.85", "1", "1.2", "1.4"];
-// Phrase sizes shown, in CSS pixels, smallest first: the test starts small
-// and grows (about 1.25x a step) until the person reads two in a row.
+// Phrase sizes, in CSS pixels, smallest first (about 1.25x a step). The test
+// starts big (START_PX) and gets smaller; see shrinkingFast below.
 export const LADDER_UP = [12, 15, 18, 22, 28, 34, 42, 52, 64, 80, 100, 128, 160, 200];
 // Picture sizes shown, smallest first.
 export const PICTURE_LADDER_UP = [14, 18, 22, 28, 36, 44, 56, 72, 96, 120, 160, 200];
+// Where the reading and picture tests start: big enough that most people get
+// the first one right, so the test opens with a success.
+export const START_PX = 80;
+export const PICTURE_START_PX = 96;
 // The first version shrank from large to small. Checks started before the
 // change (their first trial was at the old largest size) keep that order.
 export const LADDER = [72, 60, 48, 40, 34, 28, 24, 20, 18, 16, 14, 12];
@@ -204,6 +209,13 @@ function speechRate(trials) {
   return { done: false, prompt: { kind: "rate", rate: RATES[i], atFastest: i === RATES.length - 1, atSlowest: i === 0 } };
 }
 
+// Speech recognition gives a few guesses for what was said, best first. The
+// answer counts if the best guess or any other guess matches.
+function heardAny(t, matches) {
+  if (matches(t.answer)) return true;
+  return Array.isArray(t.alts) && t.alts.some((a) => matches(a));
+}
+
 // -------------------------------------------------------------- magnification
 // The text size setting closest to (at or above) a size in pixels.
 export function textSizeFor(px) {
@@ -212,7 +224,52 @@ export function textSizeFor(px) {
   return { textSize: String(TEXT_SIZES[TEXT_SIZES.length - 1]), extraZoom: Math.round((px / biggest) * 10) / 10 };
 }
 
-// A growing size test: start at the smallest size; a miss (or "I can't
+// The current size test (Dec 21): start big and get smaller.
+//   - While every answer is right, each right answer skips two sizes down.
+//   - A miss at a size gets one more try there (speech recognition sometimes
+//     mishears); a second miss means that size is too small, and the test
+//     goes up one size.
+//   - Once a size is too small, two right in a row at the size just above it
+//     is the smallest size the person can read, and the test ends. Two right
+//     in a row at the smallest size ends it too.
+//   - Missing the largest size twice ends it with no size read.
+// ladder is smallest first; start is an index into it.
+function shrinkingFast(trials, ladder, start, isRight) {
+  let level = start, rightRun = 0, wrongHere = 0, failed = -1;
+  for (const t of trials) {
+    if (isRight(t)) {
+      wrongHere = 0;
+      const confirming = level === 0 || failed === level - 1;
+      if (confirming) {
+        rightRun++;
+        if (rightRun >= 2) return { done: true, smallestOk: ladder[level] };
+      } else {
+        level = Math.max(0, level - 2);
+        rightRun = 0;
+      }
+    } else {
+      rightRun = 0; wrongHere++;
+      if (wrongHere >= 2) {
+        failed = Math.max(failed, level);
+        wrongHere = 0;
+        if (level === ladder.length - 1) return { done: true, smallestOk: null };
+        level++;
+      }
+    }
+  }
+  return { done: false, level };
+}
+// Which order a check is on, from its first trial: the Nov 10 growing order
+// started at the smallest size, the first version at 72px (text) or 120px
+// (pictures). Checks started before a change keep their order.
+function sizeMode(trials, oldTop, growBottom) {
+  if (!trials.length) return "fast";
+  const first = Number(trials[0].px);
+  if (first === oldTop) return "old";
+  if (first === growBottom) return "grow";
+  return "fast";
+}
+// The Nov 10 growing test: start at the smallest size; a miss (or "I can't
 // tell") moves up one size; two right in a row at a size is the smallest size
 // the person can read, and the test ends. Missing the largest ends it too.
 function growing(trials, ladder, isRight) {
@@ -247,14 +304,17 @@ function shrinking(trials, ladder, isRight) {
   }
   return { done: false, level };
 }
-const startedShrinking = (trials, oldTop) => trials.length > 0 && Number(trials[0].px) === oldTop;
+function runSizeTest(trials, isRight, old, up, startPx) {
+  const mode = sizeMode(trials, old[0], up[0]);
+  if (mode === "old") return { ladder: old, biggest: old[0], r: shrinking(trials, old, isRight) };
+  const biggest = up[up.length - 1];
+  if (mode === "grow") return { ladder: up, biggest, r: growing(trials, up, isRight) };
+  return { ladder: up, biggest, r: shrinkingFast(trials, up, up.indexOf(startPx), isRight) };
+}
 
 function magnification(trials, ctx) {
-  const old = startedShrinking(trials, LADDER[0]);
-  const ladder = old ? LADDER : LADDER_UP;
-  const biggest = old ? LADDER[0] : LADDER_UP[LADDER_UP.length - 1];
-  const isRight = (t) => !t.cant_tell && phraseMatches(t.answer, t.word, ctx.soundsLike);
-  const r = (old ? shrinking : growing)(trials, ladder, isRight);
+  const isRight = (t) => !t.cant_tell && heardAny(t, (a) => phraseMatches(a, t.word, ctx.soundsLike));
+  const { ladder, biggest, r } = runSizeTest(trials, isRight, LADDER, LADDER_UP, START_PX);
   const end = (smallestOk, reason) => {
     const flags = struggleFlags(trials);
     if (smallestOk == null) flags.push("could_not_read_largest");
@@ -285,10 +345,8 @@ function magnification(trials, ctx) {
 
 // ------------------------------------------------------------------- pictures
 function pictures(trials, ctx) {
-  const old = startedShrinking(trials, PICTURE_LADDER[0]);
-  const ladder = old ? PICTURE_LADDER : PICTURE_LADDER_UP;
-  const biggest = old ? PICTURE_LADDER[0] : PICTURE_LADDER_UP[PICTURE_LADDER_UP.length - 1];
-  const r = (old ? shrinking : growing)(trials, ladder, (t) => !t.cant_tell && pictureMatches(t.answer, t.picture));
+  const isRight = (t) => !t.cant_tell && heardAny(t, (a) => pictureMatches(a, t.picture));
+  const { ladder, biggest, r } = runSizeTest(trials, isRight, PICTURE_LADDER, PICTURE_LADDER_UP, PICTURE_START_PX);
   const end = (smallestOk, reason) => {
     const flags = struggleFlags(trials);
     if (smallestOk == null) flags.push("could_not_see_largest_picture");
@@ -403,6 +461,12 @@ export function next(setting, trials = [], ctx = {}) {
   return out;
 }
 
+// Up to four other guesses from speech recognition, kept only when sent.
+function alts(r, max) {
+  if (!Array.isArray(r.alts)) return {};
+  const list = r.alts.filter((a) => typeof a === "string" && a.trim()).slice(0, 4).map((a) => a.slice(0, max));
+  return list.length ? { alts: list } : {};
+}
 // What a trial may contain once it reaches the server (anything else is dropped).
 export function cleanTrial(setting, raw, prompt) {
   const r = raw || {};
@@ -410,8 +474,8 @@ export function cleanTrial(setting, raw, prompt) {
   const repeats = Math.round(Math.max(0, Math.min(50, Number(r.repeats) || 0)));
   const base = { ms, repeats, at: new Date().toISOString() };
   if (setting === "speech_rate") return { ...base, answer: ["faster", "slower", "keep"].includes(r.answer) ? r.answer : "keep", rate: prompt.rate };
-  if (setting === "magnification") return { ...base, word: prompt.word, px: prompt.px, answer: String(r.answer || "").slice(0, 120), cant_tell: !!r.cant_tell };
-  if (setting === "pictures") return { ...base, picture: prompt.picture, px: prompt.px, answer: String(r.answer || "").slice(0, 60), cant_tell: !!r.cant_tell };
+  if (setting === "magnification") return { ...base, word: prompt.word, px: prompt.px, answer: String(r.answer || "").slice(0, 120), ...alts(r, 120), cant_tell: !!r.cant_tell };
+  if (setting === "pictures") return { ...base, picture: prompt.picture, px: prompt.px, answer: String(r.answer || "").slice(0, 60), ...alts(r, 60), cant_tell: !!r.cant_tell };
   if (setting === "contrast" || setting === "bold" || setting === "highlight") return { ...base, left: prompt.left, right: prompt.right, answer: ["left", "right", "same"].includes(r.answer) ? r.answer : "same" };
   if (setting === "cursor") {
     if (prompt.kind === "pick_cursor_size") return { ...base, kind: "size", answer: [...CURSOR_SIZES, "none"].includes(r.answer) ? r.answer : "none" };

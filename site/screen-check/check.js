@@ -197,53 +197,122 @@
         })
         .catch(function () { return device(); });
     } else p = device();
-    return p.then(function (ok) { if (my === speakToken) setListen("", ""); return ok; });
+    return p.then(function (ok) { lastTalk = Date.now(); if (my === speakToken) setListen("", ""); return ok; });
   }
 
   // ------------------------------------------------------------- listening
-  var rec = null, waiting = null;
+  // Dec 21, from live testing ("sometimes it doesn't pick up the audio"):
+  // the microphone now stays on for the whole check instead of starting again
+  // after every line the voice says (each restart took a moment, and the
+  // first words were lost). listen(onText) only says which screen the next
+  // words are for; stopListening() stops taking answers but keeps the
+  // microphone on. Nothing counts while the voice is talking or an answer is
+  // being saved. Speech that began while the voice was talking is kept once
+  // it stops, minus the voice's own words at the front (echo-filter.js), so
+  // someone who answers the moment it stops, through speakers, is still
+  // heard. Speech that begins after it stops counts in full. Also:
+  //   - up to 5 guesses of what was said; the reading and picture tests send
+  //     them all, and the answer counts if any guess matches;
+  //   - words show on screen as they're heard ("Hearing: ...");
+  //   - after 3 "network" errors in a row (the browser's speech service can't
+  //     be reached) it stops and says to use the buttons.
+  var rec = null, waiting = null, armed = false, seen = {}, netErrors = 0, lastTalk = 0;
   function setListen(state, text) {
     $("listen-status").setAttribute("data-state", state || "");
     // The Stop talking button shows only while the voice is talking.
     $("stop-talk-btn").hidden = state !== "speaking";
     $("listen-text").textContent = text || (st.listenOn && canListen && !st.sr ? "" : "Not listening");
   }
-  function stopListening() {
-    if (rec) { try { rec.abort(); } catch (e) {} rec = null; }
+  function talking() {
+    var on = false;
+    try { on = !!(window.speechSynthesis && window.speechSynthesis.speaking); } catch (e) {}
+    if (audio && !audio.paused && !audio.ended) on = true;
+    if (on) lastTalk = Date.now();
+    return on;
   }
-  // Listens once for an answer; global words (repeat, stop listening) are
-  // handled here and listening starts again.
-  function listen(onText) {
-    waiting = onText;
-    if (!canListen || st.sr || !st.listenOn || !onText) { setListen("", ""); return; }
-    stopListening();
+  // Words don't count now.
+  function gated() { return !armed || st.busy || talking(); }
+  function micWanted() { return canListen && !st.sr && st.listenOn && !barge; }
+  // Stop taking answers; the microphone stays on.
+  function stopListening() { armed = false; }
+  // Turn the microphone off (listening switched off, screen reader, leaving).
+  function micOff() {
+    armed = false;
+    if (rec) { var old = rec; rec = null; try { old.onend = null; old.abort(); } catch (e) {} }
+  }
+  function micOn() {
+    if (rec || !micWanted()) return;
     var r = new SR();
-    r.lang = "en-US"; r.interimResults = false; r.continuous = false; r.maxAlternatives = 1;
-    var heard = "";
-    r.onresult = function (ev) { for (var i = ev.resultIndex; i < ev.results.length; i++) if (ev.results[i].isFinal) heard += " " + ev.results[i][0].transcript; };
-    r.onerror = function (ev) { if (ev.error === "not-allowed" || ev.error === "service-not-allowed" || ev.error === "audio-capture") { st.listenOn = false; syncListenBtn(); setListen("", "Microphone off — use the buttons or keyboard"); } };
+    r.lang = "en-US"; r.interimResults = true; r.continuous = true; r.maxAlternatives = 5;
+    seen = {};
+    r.onresult = function (ev) {
+      if (rec !== r) return;
+      netErrors = 0;
+      var live = "", talkingNow = talking(), now = gated();
+      // Began while the voice was talking: keep only the person's own words.
+      var own = function (i, x) { x = String(x || "").trim(); return seen[i].mixed && window.V360Echo ? window.V360Echo.strip(x, st.lastSay) : x; };
+      for (var i = ev.resultIndex; i < ev.results.length; i++) {
+        // Began during the voice: kept later, minus the echo. Began while not
+        // taking answers for another reason (saving, between screens): dropped.
+        if (!(i in seen)) seen[i] = { mixed: talkingNow, used: now && !talkingNow };
+        if (seen[i].used || now) continue;
+        var res = ev.results[i];
+        if (!res.isFinal) { live += " " + own(i, res[0].transcript); continue; }
+        var t = own(i, res[0].transcript);
+        seen[i].used = true;
+        if (!t) continue;
+        var alts = [];
+        for (var j = 1; j < res.length; j++) { var a = res[j] && own(i, res[j].transcript); if (a && a.toLowerCase() !== t.toLowerCase()) alts.push(a); }
+        heard(t, alts.slice(0, 4));
+      }
+      live = live.trim();
+      if (live && armed) setListen("listening", "Hearing: " + live);
+    };
+    r.onerror = function (ev) {
+      if (ev.error === "not-allowed" || ev.error === "service-not-allowed" || ev.error === "audio-capture") { st.listenOn = false; syncListenBtn(); setListen("", "Microphone off — use the buttons or keyboard"); }
+      else if (ev.error === "network" && ++netErrors >= 3) { st.listenOn = false; syncListenBtn(); setListen("", "Voice isn't working in this browser right now — use the buttons or keyboard"); }
+    };
+    // Browsers end a capture after a while (or after a long silence): start
+    // a new one straight away.
     r.onend = function () {
       if (rec !== r) return;
       rec = null;
-      var t = heard.trim();
-      if (!t) { if (waiting === onText && st.listenOn) setTimeout(function () { if (waiting === onText && !rec) listen(onText); }, 250); return; }
-      var n = norm(t);
-      var cmd = K ? K.parse(t) : null;
-      setListen("", "Heard: " + t);
-      // The screen's own meaning first ("faster" on the speed test), then
-      // commands that work anywhere, then the screen's answer.
-      if (cmd && st.onCommand && st.onCommand(cmd) === true) return;
-      if (cmd && K.isGlobal(cmd)) return command(cmd, "voice");
-      if (st.busy) return;
-      onText(t, n, cmd);
+      if (micWanted()) setTimeout(function () { if (!rec && micWanted()) micOn(); }, 150);
     };
-    try { r.start(); rec = r; setListen("listening", "Listening…"); } catch (e) { setListen("", ""); }
+    try { r.start(); rec = r; } catch (e) { rec = null; }
+  }
+  // One answer: global words (repeat, stop listening) first, then the screen.
+  function heard(t, alts) {
+    var onText = waiting;
+    if (!onText) return;
+    var n = norm(t);
+    // The voice's own words, heard late: three or more words that are part of
+    // the line it just said, right after it said it. Ignore and keep waiting.
+    if (Date.now() - lastTalk < 2500 && n.split(" ").length >= 3 && norm(st.lastSay).indexOf(n) !== -1) return;
+    armed = false;
+    var cmd = K ? K.parse(t) : null;
+    setListen("", "Heard: " + t);
+    // The screen's own meaning first ("faster" on the speed test), then
+    // commands that work anywhere, then the screen's answer.
+    if (cmd && st.onCommand && st.onCommand(cmd) === true) return;
+    if (cmd && K.isGlobal(cmd)) return command(cmd, "voice");
+    if (st.busy) return;
+    onText(t, n, cmd, alts);
+  }
+  // Take the next words as the answer for this screen.
+  function listen(onText) {
+    waiting = onText;
+    if (!canListen || st.sr || !st.listenOn || !onText) { armed = false; setListen("", ""); return; }
+    talking();
+    armed = true;
+    if (!rec) micOn();
+    if (rec) setListen("listening", "Listening…"); else setListen("", "");
   }
   function syncListenBtn() {
     var b = $("listen-btn");
     b.setAttribute("aria-pressed", String(st.listenOn));
     b.textContent = st.listenOn ? "Stop listening" : "Start listening";
-    if (!st.listenOn) { stopListening(); setListen("", "Not listening"); }
+    if (!st.listenOn) { micOff(); setListen("", "Not listening"); }
   }
   function norm(t) { return String(t || "").toLowerCase().replace(/[^a-z0-9' ]+/g, " ").replace(/\s+/g, " ").trim(); }
   var YES = /^(yes|yeah|yep|yup|sure|correct|right|that's right|it is|ok|okay|please|yes please)\b/;
@@ -277,12 +346,30 @@
     st.sides = halves.length === 2 ? [halves[0], halves[1]] : null;
     renderDots();
     setTimeout(syncSide, 60);
+    setTimeout(keepTestInView, 80);
     if (o.focus !== false) { try { (o.focusEl || $("stage")).focus({ preventScroll: false }); } catch (e) {} }
     st.trialStart = Date.now();
     st.repeats = 0;
     var p = o.speak ? say(o.speak, o.rate) : Promise.resolve();
     p.then(function () { if (o.listen) listen(o.listen); });
   }
+
+  // The thing being tested (a phrase, a picture, the two sides) must never sit
+  // under the "What I'm saying" bar, which stays at the bottom of the window:
+  // on a 1024x768 screen it covered the picture. Scroll just enough to show it.
+  function keepTestInView() {
+    var item = $("stage-body").querySelector(".word-box, .pair, .pick-grid");
+    var bar = $("voice-row");
+    if (!item || !bar || bar.hidden || getComputedStyle(bar).position !== "sticky") return;
+    var barTop = bar.getBoundingClientRect().top;
+    var r = item.getBoundingClientRect();
+    if (r.bottom <= barTop - 8) return;
+    var by = Math.min(r.bottom - barTop + 16, r.top - 8);
+    if (by > 0) window.scrollBy(0, by);
+  }
+  // The bar grows when it fills with what is being said (and when Stop talking
+  // shows), after the screen is drawn, so check again whenever it changes size.
+  if (window.ResizeObserver) new ResizeObserver(function () { keepTestInView(); }).observe($("voice-row"));
 
   // Space presses the main button (unless typing or on another control).
   document.addEventListener("keydown", function (e) {
@@ -334,7 +421,7 @@
   function showStart(resume) {
     var actions = [
       { label: "Start", primary: true, keyHint: "Space", onClick: function () { begin(); } },
-      { label: "I use a screen reader", onClick: function () { st.sr = true; stopSpeaking(); stopListening(); $("voice-row").hidden = true; announce(C.say.screenReader); begin(); } },
+      { label: "I use a screen reader", onClick: function () { st.sr = true; stopSpeaking(); micOff(); $("voice-row").hidden = true; announce(C.say.screenReader); begin(); } },
       { label: "I have a code from before", onClick: function () { showCode(); } },
     ];
     if (resume) actions.unshift({ label: "Carry on where I left off", onClick: function () { carryOn(resume); } });
@@ -458,6 +545,8 @@
   function progressText(i) { return "Step " + (i + 1) + " of " + st.plan.length + " · " + NAMES[st.plan[i]]; }
   function runStep(i) {
     st.stepIdx = i;
+    // Keep the screen awake from the first test to the results.
+    if (window.V360KeepAwake) window.V360KeepAwake.on();
     if (i >= st.plan.length) return showReview();
     st.phase = "test";
     st.resume = function () { runStep(st.stepIdx); };
@@ -537,16 +626,16 @@
     var phrase = /\s/.test(String(p.word).trim());
     var what = phrase ? "phrase" : "word";
     var input = el("input", { id: "word-in", type: "text", autocomplete: "off", autocapitalize: "off", spellcheck: "false", maxlength: "120", "aria-label": "Type the " + what + " you see" });
-    var go = function (answer) { send("magnification", { answer: answer }); };
+    var go = function (answer, alts) { send("magnification", alts && alts.length ? { answer: answer, alts: alts } : { answer: answer }); };
     var cant = function () { send("magnification", { cant_tell: true }); };
     var box = el("div", { class: "word-box" + (phrase ? " phrase-box" : ""), "aria-hidden": "true" }, [el("span", { class: "word", style: "font-size:" + p.px + "px", text: p.word })]);
     screen({ title: phrase ? "Read this out loud" : "What word do you see?", sub: (phrase ? "Read the phrase out loud, or type it." : "Say the word, or type it.") + " If you can't read it, that's fine: choose \"I can't tell\".", progress: progressText(st.stepIdx) + " — " + what + " " + p.n,
       body: [box, el("form", { class: "answer-row", onsubmit: function (e) { e.preventDefault(); if (input.value.trim()) go(input.value); } }, [el("label", { for: "word-in", text: "Type the " + what }), input, el("button", { type: "submit", class: "btn btn-primary", text: "Done" })])],
       actions: [{ label: "I can't tell", onClick: cant }],
       speak: phrase ? (firstTime ? C.say.readIntro : C.say.readNext) : (firstTime ? C.say.magIntro + " " + C.say.magWord : C.say.magWord),
-      // Here "bigger" means "I can't read this one yet": the next one is bigger.
+      // Here "bigger" means "I can't read this one yet" (counts as a miss).
       onCommand: function (c) { if (c.cmd === "bigger" || c.cmd === "cant_tell") { cant(); return true; } return false; },
-      listen: function (t, n) { if (/\b(can't tell|cannot tell|can't see|cannot see|can't read|don't know|no idea|not sure|nothing)\b/.test(n)) cant(); else go(t); } });
+      listen: function (t, n, cmd, alts) { if (/\b(can't tell|cannot tell|can't see|cannot see|can't read|don't know|no idea|not sure|nothing)\b/.test(n)) cant(); else go(t, alts); } });
   }
 
   // The four pictures, drawn as thick outlines in the page's text color.
@@ -569,7 +658,7 @@
     return svg;
   }
   function showPicture(p, firstTime) {
-    var go = function (answer) { send("pictures", { answer: answer }); };
+    var go = function (answer, alts) { send("pictures", alts && alts.length ? { answer: answer, alts: alts } : { answer: answer }); };
     var cant = function () { send("pictures", { cant_tell: true }); };
     var box = el("div", { class: "word-box pic-box" }, [pictureSvg(p.picture, p.px)]);
     var acts = (p.choices || ["house", "apple", "circle", "square"]).map(function (c, i) { return { label: PIC_LABEL[c] || c, keyHint: String(i + 1), onClick: function () { go(c); } }; });
@@ -579,12 +668,20 @@
       onDigit: function (k) { var c = (p.choices || [])[k - 1]; if (c) go(c); },
       speak: firstTime ? C.say.picIntro : C.say.picNext,
       onCommand: function (c) { if (c.cmd === "bigger" || c.cmd === "cant_tell") { cant(); return true; } return false; },
-      listen: function (t, n) {
-        if (/\b(can't tell|cannot tell|can't see|cannot see|don't know|no idea|not sure|nothing)\b/.test(n)) cant(); else go(t);
+      listen: function (t, n, cmd, alts) {
+        if (/\b(can't tell|cannot tell|can't see|cannot see|don't know|no idea|not sure|nothing)\b/.test(n)) cant(); else go(t, alts);
       } });
   }
 
   var SAMPLE = "Lions Services helps people in the Charlotte area live well with vision loss.";
+  // What each side of a left-or-right choice is, shown under "Left" and
+  // "Right" so the person (and a screen reader) knows what they're comparing.
+  var PAIR_LABELS = {
+    theme: { standard: "Dark text on white", dark: "Light text on black", high: "Yellow and white on black", blue: "White text on dark blue" },
+    bold: { regular: "Regular text", bold: "Bold text" },
+    cursor: { black: "Black pointer", white: "White pointer", yellow: "Yellow pointer", pink: "Pink pointer" },
+    highlight: { off: "Just text", on: "Text with each word lit up" }
+  };
   function pointerSvg(size, color) {
     var px = { xl: 128, large: 64, "default": 28 }[size] || 28;
     var fills = { black: ["#000000", "#ffffff"], white: ["#ffffff", "#000000"], yellow: ["#ffd24a", "#000000"] }[color] || ["#000000", "#ffffff"];
@@ -601,9 +698,9 @@
     var go = function (answer) { send(setting, { answer: answer }); };
     var side = function (which) {
       var value = which === "left" ? p.left : p.right;
-      if (kind === "theme") return { cls: "sample theme-" + value, kids: [el("p", { class: "pair-text", text: SAMPLE })] };
-      if (kind === "bold") return { cls: "sample weight-" + value, kids: [el("p", { class: "pair-text", text: SAMPLE })] };
-      return { cls: "sample", kids: [el("div", { class: "pointer-art" }, [pointerSvg(p.size, value)])] };
+      if (kind === "theme") return { cls: "sample theme-" + value, desc: PAIR_LABELS.theme[value], kids: [el("p", { class: "pair-text", text: SAMPLE })] };
+      if (kind === "bold") return { cls: "sample weight-" + value, desc: PAIR_LABELS.bold[value], kids: [el("p", { class: "pair-text", text: SAMPLE })] };
+      return { cls: "sample", desc: PAIR_LABELS.cursor[value], kids: [el("div", { class: "pointer-art" }, [pointerSvg(p.size, value)])] };
     };
     var title = kind === "cursor" ? "Which pointer is easier to see?" : "Which is easier to read?";
     var speak = kind === "theme" ? (firstTime ? C.say.contrastIntro : C.say.contrastNext) : kind === "bold" ? C.say.boldIntro : C.say.cursorColor;
@@ -625,7 +722,7 @@
   function showHighlightPair(p) {
     var go = function (answer) { send("highlight", { answer: answer }); };
     var text = C.say.highlightSample;
-    var box = pairBox(function () { return { cls: "sample hl-sample", kids: [el("p", { class: "pair-text", text: text })] }; }, go);
+    var box = pairBox(function (which) { return { cls: "sample hl-sample", desc: PAIR_LABELS.highlight[which === "left" ? "off" : "on"], kids: [el("p", { class: "pair-text", text: text })] }; }, go);
     var halves = box.querySelectorAll(".pair-side");
     var round = 0;
     function play() {
@@ -890,13 +987,14 @@
   function goAssistant() {
     st.offerOpen = false;
     try { sessionStorage.setItem(LINK_KEY, JSON.stringify({ checkId: st.id, token: st.token, at: Date.now() })); } catch (e) {}
-    stopSpeaking(); stopListening(); bargeIn(false);
+    stopSpeaking(); micOff(); bargeIn(false);
     location.href = "/demo/";
   }
 
   function showResults(c) {
     try { sessionStorage.removeItem(KEY); } catch (e) {}
     stopListening();
+    if (window.V360KeepAwake) window.V360KeepAwake.off();
     st.phase = "post"; st.closed = c.status !== "started";
     var ended = c.status === "ended";
     var copyMsg = el("p", { class: "hint", role: "status", id: "copy-msg" });
@@ -935,7 +1033,8 @@
     return el("div", { class: "pair" }, ["left", "right"].map(function (which) {
       var o = make(which) || {};
       return el("button", { type: "button", class: "pair-side " + (o.cls || ""), "data-side": which, onclick: function () { onPick(which); } },
-        [el("span", { class: "pair-tag" }, [el("span", { class: "tag-wide", text: which === "left" ? "Left" : "Right" }), el("span", { class: "tag-narrow", text: which === "left" ? "Top" : "Bottom" })])].concat(o.kids || []));
+        [el("span", { class: "pair-tag" }, [el("span", { class: "tag-wide", text: which === "left" ? "Left" : "Right" }), el("span", { class: "tag-narrow", text: which === "left" ? "Top" : "Bottom" })])]
+          .concat(o.desc ? [el("span", { class: "pair-desc", text: o.desc })] : []).concat(o.kids || []));
     }));
   }
 
@@ -1203,6 +1302,7 @@
   function bargeIn(on) {
     if (barge) { var old = barge; barge = null; try { old.onend = null; old.abort(); } catch (e) {} }
     if (!on || !canListen || st.sr || !st.listenOn || !K) return;
+    micOff();  // one microphone at a time: the reader's takes over
     var r = new SR();
     r.lang = "en-US"; r.continuous = true; r.interimResults = false; r.maxAlternatives = 1;
     r.onresult = function (ev) {
@@ -1338,5 +1438,5 @@
   }).catch(function () {
     $("stage-sub").textContent = "The check couldn't load. Please try again in a moment.";
   });
-  window.addEventListener("pagehide", function () { stopSpeaking(); stopListening(); bargeIn(false); });
+  window.addEventListener("pagehide", function () { stopSpeaking(); micOff(); bargeIn(false); });
 })();

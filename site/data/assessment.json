@@ -105,7 +105,9 @@
             "me",
             "for me",
             "i am",
-            "myself"
+            "myself",
+            "i'm the one",
+            "i am the one"
           ],
           "effects": [
             {
@@ -248,7 +250,7 @@
               "target": "org",
               "id": "disability-rights-and-resources",
               "weight": 25,
-              "because": "You said Mecklenburg County, which is inside this centre's published service area.",
+              "because": "You said Mecklenburg County, which is inside this center's published service area.",
               "evidence": {
                 "org_id": "disability-rights-and-resources",
                 "branch_condition": "Person lives outside Mecklenburg, Gaston, Union or Cabarrus county"
@@ -361,7 +363,7 @@
               "target": "org",
               "id": "disability-rights-and-resources",
               "weight": -20,
-              "because": "You said somewhere else in North Carolina, outside this centre's published service area.",
+              "because": "You said somewhere else in North Carolina, outside this center's published service area.",
               "evidence": {
                 "org_id": "disability-rights-and-resources",
                 "branch_condition": "Person lives outside Mecklenburg, Gaston, Union or Cabarrus county"
@@ -478,7 +480,14 @@
         "goals",
         "difference",
         "want help with",
-        "what matters"
+        "what matters",
+        "help wanted",
+        "also needs help",
+        "also need help",
+        "also wants help",
+        "also want help",
+        "also help with",
+        "also would like help"
       ],
       "help": "There is no wrong answer, and you can change your mind later.",
       "sensitive": false,
@@ -866,7 +875,15 @@
             "my bills",
             "letters",
             "audio books",
-            "library"
+            "library",
+            "mail",
+            "reading her mail",
+            "reading his mail",
+            "read her mail",
+            "read his mail",
+            "read the mail",
+            "reading the mail",
+            "read mail"
           ],
           "effects": [
             {
@@ -1531,7 +1548,7 @@
     {
       "id": "hearing_loss",
       "domain": "person",
-      "type": "yes_no",
+      "type": "single",
       "prompt_screen": "Does the person also have hearing loss?",
       "prompt_voice": "Does the person also have any hearing loss?",
       "voice_template": "{Do} {S} have any trouble with hearing as well?",
@@ -1573,7 +1590,7 @@
               "target": "org",
               "id": "nc-dsdhh-charlotte-regional-center",
               "weight": 30,
-              "because": "You said there is hearing loss as well. This regional centre covers communication access and equipment.",
+              "because": "You said there is hearing loss as well. This regional center covers communication access and equipment.",
               "evidence": {
                 "org_id": "nc-dsb-deaf-blind-services",
                 "branch_condition": "Person's primary need is deaf or hard-of-hearing services rather than vision"
@@ -1618,6 +1635,91 @@
               "id": "deafblind",
               "weight": 15,
               "because": "You said there is hearing loss as well.",
+              "evidence": {
+                "org_id": "nc-lions-foundation",
+                "branch_condition": "The person is deaf-blind"
+              }
+            }
+          ]
+        },
+        {
+          "value": "sometimes",
+          "label_screen": "Sometimes, or a little",
+          "label_voice": "sometimes",
+          "aliases": [
+            "a little",
+            "a bit",
+            "kind of",
+            "sort of",
+            "now and then",
+            "some trouble",
+            "a little trouble",
+            "not great",
+            "getting worse",
+            "mild"
+          ],
+          "effects": [
+            {
+              "op": "boost",
+              "target": "org",
+              "id": "nc-dsb-deaf-blind-services",
+              "weight": 20,
+              "because": "You said hearing is sometimes a problem too. This is the state's specialist service for combined hearing and sight loss.",
+              "evidence": {
+                "org_id": "nc-dsb",
+                "branch_condition": "Combined hearing and vision loss"
+              }
+            },
+            {
+              "op": "boost",
+              "target": "org",
+              "id": "nc-dsdhh-charlotte-regional-center",
+              "weight": 15,
+              "because": "You said hearing is sometimes a problem too. This regional center covers communication access and equipment.",
+              "evidence": {
+                "org_id": "nc-dsb-deaf-blind-services",
+                "branch_condition": "Person's primary need is deaf or hard-of-hearing services rather than vision"
+              }
+            },
+            {
+              "op": "boost",
+              "target": "org",
+              "id": "nc-deafblind-project-ecac",
+              "weight": 12,
+              "because": "You said hearing is sometimes a problem too. This project supports families of children with deaf-blindness.",
+              "evidence": {
+                "org_id": "nc-elssp-vi",
+                "branch_condition": "The child has combined vision and hearing loss"
+              }
+            },
+            {
+              "op": "boost",
+              "target": "org",
+              "id": "rha-health-services-deaf-hard-of-hearing",
+              "weight": 10,
+              "because": "You said hearing is sometimes a problem too. This provider offers a communication-accessible way in.",
+              "evidence": {
+                "org_id": "rha-health-services-deaf-hard-of-hearing",
+                "branch_condition": "The person is deaf-blind and needs a communication-accessible route in"
+              }
+            },
+            {
+              "op": "boost",
+              "target": "org",
+              "id": "beginnings-nc",
+              "weight": 10,
+              "because": "You said hearing is sometimes a problem too. This is free family support for children who are DeafBlind.",
+              "evidence": {
+                "org_id": "beginnings-nc",
+                "branch_condition": "Child is DeafBlind and needs educational technical assistance as well as family support"
+              }
+            },
+            {
+              "op": "boost",
+              "target": "category",
+              "id": "deafblind",
+              "weight": 7,
+              "because": "You said hearing is sometimes a problem too.",
               "evidence": {
                 "org_id": "nc-lions-foundation",
                 "branch_condition": "The person is deaf-blind"
@@ -1718,7 +1820,7 @@
               "target": "org",
               "id": "cw-williams-community-health-center",
               "weight": 30,
-              "because": "You said there is no eye doctor. This health centre works on a sliding fee scale and can be a starting point.",
+              "because": "You said there is no eye doctor. This health center works on a sliding fee scale and can be a starting point.",
               "evidence": {
                 "org_id": "cats-special-transportation-service",
                 "branch_condition": "The person has no eye doctor and no current eye report to give the signing professional"
@@ -1800,8 +1902,8 @@
       "domain": "eye_care",
       "type": "single",
       "prompt_screen": "When was the last eye exam?",
-      "prompt_voice": "When was the last eye exam, roughly?",
-      "voice_template": "When was {pos} last eye exam, roughly?",
+      "prompt_voice": "When was the last eye exam? The month and year is fine, if you know it.",
+      "voice_template": "When was {pos} last eye exam? The month and year is fine, if you know it.",
       "recap_label": "Last eye exam",
       "topic_words": [
         "eye exam",
@@ -2135,12 +2237,17 @@
           "label_voice": "private or employer insurance",
           "aliases": [
             "work insurance",
-            "blue cross",
-            "aetna",
-            "cigna",
-            "united",
             "ppo",
-            "hmo"
+            "hmo",
+            "through work",
+            "through my job",
+            "my job",
+            "employer",
+            "my employer",
+            "bought it myself",
+            "marketplace",
+            "obamacare",
+            "affordable care act"
           ],
           "effects": [
             {
@@ -2437,7 +2544,29 @@
             }
           ]
         }
-      ]
+      ],
+      "plan_names": [
+        "blue cross",
+        "bcbs",
+        "blue cross blue shield",
+        "aetna",
+        "cigna",
+        "united",
+        "united healthcare",
+        "unitedhealthcare",
+        "humana",
+        "ambetter",
+        "wellcare",
+        "amerihealth",
+        "carolina complete",
+        "oscar"
+      ],
+      "plan_names_options": [
+        "private",
+        "medicare",
+        "medicaid"
+      ],
+      "plan_names_voice": "Thanks. Is that plan through work or one {S} bought, or is it a Medicare or Medicaid plan?"
     },
     {
       "id": "veteran",
@@ -2549,7 +2678,7 @@
               "target": "org",
               "id": "va-salisbury-medical-center",
               "weight": 20,
-              "because": "You said the person served in the military. This is the regional VA medical centre for the Charlotte area.",
+              "because": "You said the person served in the military. This is the regional VA medical center for the Charlotte area.",
               "evidence": {
                 "org_id": "disabled-american-veterans",
                 "branch_condition": "The DAV van does not serve the person's county or the person is not ambulatory"
@@ -3055,8 +3184,8 @@
       "domain": "social_needs",
       "type": "single",
       "prompt_screen": "In the last year, has food run out before there was money to buy more?",
-      "prompt_voice": "In the last year, has food run out before there was money to buy more? Would you say often, sometimes, or never?",
-      "voice_template": "In the past year, has food ever run out before there was money to buy more? Would you say often, sometimes, or never?",
+      "prompt_voice": "In the last year, how often has food run out before there was money to buy more?",
+      "voice_template": "In the past year, how often has food run out before there was money to buy more?",
       "recap_label": "Food running out",
       "topic_words": [
         "food"
@@ -3085,7 +3214,12 @@
           "aliases": [
             "now and then",
             "occasionally",
-            "some months"
+            "some months",
+            "once",
+            "just once",
+            "a couple of times",
+            "a couple times",
+            "twice"
           ],
           "effects": []
         },
@@ -3107,8 +3241,8 @@
       "domain": "social_needs",
       "type": "single",
       "prompt_screen": "In the last year, has a utility company threatened to shut off service?",
-      "prompt_voice": "In the last year, has a utility company threatened to cut off the power, water or gas? Would you say often, sometimes, or never?",
-      "voice_template": "In the past year, has a utility company threatened to shut off the power, water or gas? Would you say often, sometimes, or never?",
+      "prompt_voice": "In the last year, how often has a utility company threatened to cut off the power, water or gas?",
+      "voice_template": "In the past year, how often has a utility company threatened to shut off the power, water or gas?",
       "recap_label": "Utility shut-off threats",
       "topic_words": [
         "utility",
@@ -3138,7 +3272,12 @@
           "label_voice": "sometimes",
           "aliases": [
             "once or twice",
-            "occasionally"
+            "occasionally",
+            "once",
+            "just once",
+            "a couple of times",
+            "a couple times",
+            "twice"
           ],
           "effects": []
         },
@@ -3172,8 +3311,8 @@
       "domain": "social_needs",
       "type": "single",
       "prompt_screen": "In the last year, has a lack of transport meant missing an appointment, work, or getting the things needed for daily life?",
-      "prompt_voice": "In the last year, has a lack of transport stopped the person getting to appointments or getting what they need? Would you say often, sometimes, or never?",
-      "voice_template": "In the past year, has getting a ride or transportation kept {obj} from appointments or things {S} need{s}? Would you say often, sometimes, or never?",
+      "prompt_voice": "In the last year, how often has not having a ride stopped the person getting to appointments or getting what they need?",
+      "voice_template": "In the past year, how often has not having a ride kept {obj} from appointments or things {S} need{s}?",
       "recap_label": "Transportation problems",
       "topic_words": [
         "transport",
@@ -3228,7 +3367,7 @@
               "target": "org",
               "id": "cw-williams-community-health-center",
               "weight": 20,
-              "because": "You said transport is often a problem. This health centre runs its own patient transport.",
+              "because": "You said transport is often a problem. This health center runs its own patient transport.",
               "evidence": {
                 "org_id": "cw-williams-community-health-center",
                 "branch_condition": "The person cannot get to the clinic"
@@ -3254,7 +3393,12 @@
           "aliases": [
             "now and then",
             "occasionally",
-            "depends"
+            "depends",
+            "once",
+            "just once",
+            "a couple of times",
+            "a couple times",
+            "twice"
           ],
           "effects": [
             {
@@ -3311,9 +3455,9 @@
       "id": "legal_matter",
       "domain": "social_needs",
       "type": "multi",
-      "prompt_screen": "Is there a legal matter in the way? Choose any that apply.",
-      "prompt_voice": "Is there a legal matter in the way? You can name more than one.",
-      "voice_template": "Is there any legal issue getting in the way right now?",
+      "prompt_screen": "Is legal help needed with anything? Choose any that apply.",
+      "prompt_voice": "Some people need legal help, for example when a disability service or accommodation was turned down, or when a military discharge needs reviewing. Is help needed with anything like that?",
+      "voice_template": "Some people need legal help, for example when a disability service or accommodation was turned down, or when a military discharge needs reviewing. {Do} {S} need help with anything like that?",
       "recap_label": "Legal matters",
       "topic_words": [
         "legal",
@@ -3407,8 +3551,8 @@
       "domain": "social_needs",
       "type": "single",
       "prompt_screen": "How often does the person feel lonely or isolated?",
-      "prompt_voice": "How often does the person feel lonely or cut off from other people? Often, sometimes, or never?",
-      "voice_template": "How often {do} {S} feel lonely or cut off from people? Often, sometimes, or never?",
+      "prompt_voice": "How often does the person feel lonely or cut off from other people?",
+      "voice_template": "How often {do} {S} feel lonely or cut off from people?",
       "recap_label": "Feeling lonely or cut off",
       "topic_words": [
         "lonely",
@@ -3759,7 +3903,15 @@
           "aliases": [
             "nothing",
             "no devices",
-            "no computer or phone"
+            "no computer or phone",
+            "none",
+            "no",
+            "none of those",
+            "neither of those",
+            "don't have any",
+            "doesn't have any",
+            "do not have any",
+            "no device"
           ],
           "effects": [
             {

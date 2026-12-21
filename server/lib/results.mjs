@@ -4,6 +4,7 @@
 // of the top-ranked records to show (its "conversation" policy: strong matches
 // only, so weak ones are not padded in). Nothing here re-weights or filters.
 import { canonicalUrl } from "./corpus.mjs";
+import { aboutPerson } from "./phrasing.mjs";
 
 const NOT_PUBLISHED = /not published|verification call required|unknown/i;
 
@@ -24,7 +25,16 @@ function publicContacts(org) {
   };
 }
 
-export function recordView(corpus, org) {
+// The first step to show: a step that only asks something the person has
+// already answered (its skip_when matches the answer) is passed over, so a
+// card never says "Ask first whether the person served" after they said no.
+function firstStepFor(steps, answers) {
+  const has = (w) => (answers || []).some((a) => a.questionId === w.question && a.kind === "answer" && [].concat(a.value).includes(w.value));
+  const step = steps.find((s) => !(s.skipWhen && has(s.skipWhen)));
+  return step ? step.action : null;
+}
+
+export function recordView(corpus, org, answers = []) {
   const steps = (org.access_path || []).slice().sort((a, b) => a.order - b.order).map((s) => ({
     order: s.order,
     actor: s.actor,
@@ -33,6 +43,7 @@ export function recordView(corpus, org) {
     duration: s.duration,
     blocking: !!s.blocking,
     requires: s.requires || [],
+    skipWhen: s.skip_when || null,
     branches: (s.branches || []).map((b) => ({
       condition: b.condition,
       note: b.note,
@@ -57,7 +68,7 @@ export function recordView(corpus, org) {
     thirdPartyReferral: org.accepts_third_party_referral || null,
     serviceArea: org.service_area ? { counties: org.service_area.counties || [], note: org.service_area.note || null, tier: corpus.geoRank.tier(org) } : null,
     accessPath: steps,
-    firstStep: steps[0] ? `${steps[0].action}` : null,
+    firstStep: firstStepFor(steps, answers),
     contacts: publicContacts(org),
     lastVerified: org.last_verified || null,
     confidence: org.confidence || null,
@@ -68,17 +79,23 @@ export function recordView(corpus, org) {
   };
 }
 
-export function buildResults(corpus, engineState, answers) {
+// w (phrasing.who): who the reasons are about, so "the person" becomes "you"
+// or their name. Left out, the workflow's own wording is kept.
+export function buildResults(corpus, engineState, answers, w = null) {
+  const say = (t) => aboutPerson(t, w);
   const E = corpus.engine;
   const ranked = E.score(engineState, corpus.organizations, corpus.geoRank);
   const { top: chosen, floor } = E.selectResults(ranked, "conversation", corpus.assessment.settings);
 
   const topPoints = chosen[0] ? chosen[0].points : 0;
   const matches = chosen.map((r, i) => {
-    const view = recordView(corpus, r.org);
+    const view = recordView(corpus, r.org, answers);
     const seen = new Set();
-    const reasons = r.reasons.filter((x) => x.weight > 0).sort((a, b) => b.weight - a.weight).filter((x) => !seen.has(x.text) && seen.add(x.text)).map((x) => x.text);
-    const cautions = r.reasons.filter((x) => x.weight < 0).map((x) => x.text);
+    const reasons = r.reasons.filter((x) => x.weight > 0).sort((a, b) => b.weight - a.weight).filter((x) => !seen.has(x.text) && seen.add(x.text)).map((x) => say(x.text))
+      // "You said getting around safely matters." adds nothing next to the same
+      // sentence followed by more detail.
+      .filter((t, i, all) => !all.some((o, j) => j !== i && o.length > t.length && o.startsWith(t)));
+    const cautions = r.reasons.filter((x) => x.weight < 0).map((x) => say(x.text));
     return { rank: i + 1, points: r.points, strength: E.matchStrength(r.points, topPoints, i + 1), reasons, cautions, ...view };
   });
 
@@ -87,7 +104,7 @@ export function buildResults(corpus, engineState, answers) {
     headline: h.headline,
     body: h.body,
     missingRecordNote: h.missing_record_note || null,
-    referTo: (h.refer_to || []).filter((id) => corpus.byId.has(id)).map((id) => recordView(corpus, corpus.byId.get(id))),
+    referTo: (h.refer_to || []).filter((id) => corpus.byId.has(id)).map((id) => recordView(corpus, corpus.byId.get(id), answers)),
   }));
 
   const unresolved = answers.filter((a) => a.kind !== "answer").map((a) => ({ questionId: a.questionId, kind: a.kind }));
@@ -103,16 +120,19 @@ export function buildResults(corpus, engineState, answers) {
   };
 }
 
-// What the assistant says aloud: one or two starting points, not the whole list.
+// What the assistant says aloud: every suggestion, best match first, each
+// with its name and the main reason it fits. Details stay on the screen.
 export function resultsSpeech(results, opts = {}) {
   const m = results.matches;
   const parts = [opts.name ? `Thanks, ${opts.name}.` : "Thanks for confirming."];
   if (!m.length) {
     parts.push("I couldn't find a strong match in the directory for those answers, and I don't want to guess. A staff member at Lions Services can help with that.");
+  } else if (m.length === 1) {
+    parts.push(`Based on what you've told me, the best place to start is ${m[0].name}. ${m[0].reasons[0] || m[0].oneLine}`);
   } else {
-    parts.push(`Based on what you've told me, a good place to start is ${m[0].name}. ${m[0].reasons[0] || m[0].oneLine}`);
-    if (m[1]) parts.push(`Another good option is ${m[1].name}. ${m[1].reasons[0] || m[1].oneLine}`);
-    if (m.length > 2) parts.push(`I've put ${m.length} suggestions on the screen, with what each one does, how to get started, and how to reach them. You can ask me about any of them, like "tell me about number three."`);
+    parts.push(`Based on what you've told me, I have ${m.length} suggestions. Here they are, best match first.`);
+    m.forEach((x, i) => parts.push(`Number ${i + 1}: ${x.name}. ${x.reasons[0] || x.oneLine}`));
+    parts.push(`They're all on the screen too, with how to get started and how to reach them. You can ask me about any of them, like "tell me about number ${Math.min(2, m.length)}."`);
   }
   if (results.handoffs.length) parts.push("You also mentioned something this directory doesn't cover, so I've added where to turn for that and flagged it for the staff.");
   if (results.unresolved.length) parts.push("A few answers weren't certain, so some suggestions might change once those are clearer.");

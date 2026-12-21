@@ -25,6 +25,7 @@
   /* New this release. `pages` lists where each one shows; `target` is a CSS
      selector or a data-tour key. */
   var NEW = [
+    { id: "2026-12-21-api-spend", pages: ["admin-costs"], target: "api-spend", title: "Estimated costs is now API", body: "The page now opens with spend boxes: all time, the last 30 days, Claude Haiku and ElevenLabs. The dashboard shows the all-time API spend and how many people are taking an assessment right now.", how: "Click the API spend box on the dashboard to come here." },
     { id: "2026-12-17-email-log", pages: ["admin-emails"], target: "email-kind", title: "Every email, in one log", body: "The email tracker is now the Email log. It lists every email the tool sends: plans to people, staff alerts and referrals to organizations, with when it was queued and sent.", how: "Filter by kind or status. “In Resend” opens that email in Resend to check delivery." },
     { id: "2026-11-09-workflow-rows", pages: ["admin-workflows", "admin-dashboard"], target: "flow-list", title: "Two rows: Resource Assistant and Vision Assessment", body: "Workflows are now in two rows, one for each item in the public site menu. In each row, the one marked “★ Live on the site” is what people get from that menu item. The Vision Assessment row also has the full-screen test.", how: "Press “Make live” to switch a row. “Try it” opens the full-screen test just for you before it's live." },
     { id: "2026-11-09-display-bar", pages: ["demo"], target: "#display-bar", title: "Display settings on screen", body: "Text size, colors and read aloud now sit under the heading, so anyone can change them in one press. Hide folds them away to leave more room for the conversation.", how: "On a computer, press the Space bar to start talking. On a phone, Talk and Type are at the bottom of the screen." },
@@ -71,7 +72,8 @@
       { target: "email-table", title: "The email log", body: "When it was queued and sent, what kind it is, who it went to (partly hidden), the subject, its status and attempts.", how: "Retry a failed email, open the conversation behind it, or open it in Resend to check delivery." }
     ],
     "admin-costs": [
-      { target: "cost-table", title: "Running costs", body: "AI understanding, voice and email, with usage and an estimate for the last 30 days." }
+      { target: "api-spend", title: "API spend", body: "All-time and last-30-day spend for Claude Haiku and ElevenLabs together, then each service on its own." },
+      { target: "cost-table", title: "Last 30 days by service", body: "AI answer help, voice and email, with usage and an estimate for the last 30 days." }
     ],
     "admin-workflows": [
       { target: "flow-list", title: "Your workflows", body: "Each card shows what uses the workflow, how many questions it has and its latest version.", how: "Open one to edit it visually." }

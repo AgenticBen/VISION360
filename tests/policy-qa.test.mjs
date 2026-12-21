@@ -52,7 +52,8 @@ test("a bare yes is a confirmation; a yes with anything else is not", () => {
 
 test("at the summary, 'yes' plus new information changes the answer instead of confirming", async () => {
   const app = await makeApp();
-  const cases = [["yes, Aetna", "insurance", "private"], ["yes I'm in South Carolina", "county", "outside_nc"], ["yes and I'm uninsured", "insurance", "uninsured"]];
+  // "Aetna" alone now asks work/bought vs Medicare/Medicaid (Dec 21), so it isn't a change on its own.
+  const cases = [["yes, I have insurance through work", "insurance", "private"], ["yes I'm in South Carolina", "county", "outside_nc"], ["yes and I'm uninsured", "insurance", "uninsured"]];
   for (const [text, qid, value] of cases) {
     const { say, r } = await toRecap(app);
     const c = await say(text, { revision: r.state.revision });

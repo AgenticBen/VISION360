@@ -52,7 +52,7 @@ Optional settings in `.env.local` (never commit):
 
 ## Voice
 
-Voice uses the browser's own Web Speech API: speech recognition for captions and `speechSynthesis` for reading responses aloud. No vendor account or key is needed. Optionally, replies can be read with an ElevenLabs natural voice (`server/lib/tts.mjs`): it needs `ELEVENLABS_API_KEY` on the server **and** the switch on Admin › Money › Estimated costs. The server only ever voices the assistant's own latest reply, and the page falls back to the browser voice if ElevenLabs fails. Limits:
+Voice uses the browser's own Web Speech API: speech recognition for captions and `speechSynthesis` for reading responses aloud. No vendor account or key is needed. Optionally, replies can be read with an ElevenLabs natural voice (`server/lib/tts.mjs`): it needs `ELEVENLABS_API_KEY` on the server **and** the switch on Admin › Usage › API. The server only ever voices the assistant's own latest reply, and the page falls back to the browser voice if ElevenLabs fails. Limits:
 
 - Works in recent Chrome, Edge and Safari. Firefox has no speech recognition, so it falls back to typing.
 - Chrome and Edge send audio to their maker's speech service for recognition; Safari uses Apple's. The start page says this before the microphone is requested.

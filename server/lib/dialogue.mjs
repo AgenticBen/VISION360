@@ -24,7 +24,7 @@ import { buildResults, resultsSpeech } from "./results.mjs";
 import { buildPlan } from "./plan.mjs";
 import { normalizeDisplay, emailStyle } from "./email-style.mjs";
 import { createOutreachDialogue } from "./dialogue-outreach.mjs";
-import { who, askOpen, askWithChoices, sectionIntro, ack, recapLine, screenLabel, greetingText, joinList, noConcernTopic } from "./phrasing.mjs";
+import { who, askOpen, askWithChoices, sectionIntro, ack, recapLine, screenLabel, greetingText, joinList, noConcernTopic, sayFor } from "./phrasing.mjs";
 
 export const POLICY_VERSION = "dialogue-2026-11-04.1";
 
@@ -40,6 +40,8 @@ function recapLabel(corpus, id) {
 // Form-style workflows (routing: false) collect details for staff instead of
 // suggesting services; email and phone answers are read back before saving.
 const READ_BACK = new Set(["email", "phone"]);
+// Misses on one question before it is marked "not sure" and the conversation moves on.
+const GIVE_UP_AFTER = 3;
 
 // The other assessment, offered once at the end (see api.mjs linkedChain):
 // after the Resource Assistant, the Vision Assessment, and the other way round.
@@ -389,7 +391,7 @@ export function createDialogue(ctx) {
     session.work.audit("caller", "recap_confirmed", { revision: session.revision });
     let results;
     try {
-      results = buildResults(corpus, engineState(corpus, answersOf(session), st.skippedBlocks), answersOf(session));
+      results = buildResults(corpus, engineState(corpus, answersOf(session), st.skippedBlocks), answersOf(session), whoFor(session));
     } catch (e) {
       session.work.createStaffReview("Automatic: matching failed — " + String(e.message).slice(0, 120), null, false);
       st.phase = "results";
@@ -440,7 +442,8 @@ export function createDialogue(ctx) {
     else session.work.createStaffReview(`Form submitted: ${f.title}`, phone ? { method: "phone", value: phone, ...people } : email ? { method: "email", value: email, ...people } : people, !!(phone || email));
     session.work.audit("caller", "form_submitted", { flow: f.id, revision: session.revision });
     const done = (f.flow.on_complete && f.flow.on_complete.message) || "Thank you — a Lions Services team member will follow up.";
-    const msg = noContact ? "Thank you. I've saved your answers, and since you'd rather not be contacted, nobody from Lions Services will reach out about this." : done;
+    // "Thank you — that's everything." already thanks them once.
+    const msg = (noContact ? "I've saved your answers, and since you'd rather not be contacted, nobody from Lions Services will reach out about this." : done).replace(/^Thank you[.,!—\s-]*/i, "").replace(/^./, (c) => c.toUpperCase());
     const other = otherToOffer(session);
     if (other) {
       // The form is saved and sent; one last question before the goodbye.
@@ -543,11 +546,33 @@ export function createDialogue(ctx) {
     }
     const question = q(corpus, target.questionId);
     const interp = target.interpretation;
-    if (interp.kind === "answer" || interp.kind === "unknown" || interp.kind === "declined") {
-      setAnswer(session, target.questionId, interp.kind, interp.value ?? null, "correction", interp.detail || null);
-      session.work.answerEvent(target.questionId, "corrected", interp.value ?? null, interp.kind, session.revision);
-      const now = answersOf(session).find((a) => a.questionId === target.questionId);
-      return { applied: true, questionId: target.questionId, ack: `Okay, I've changed that — ${now ? lineFor(session, now) : "noted"}.` };
+    const settled = (i) => i.kind === "answer" || i.kind === "unknown" || i.kind === "declined";
+    if (settled(interp)) {
+      const apply = (qid, it) => {
+        const qq = q(corpus, qid);
+        // "She also needs help with reading": add to a pick-several answer
+        // instead of replacing what was there.
+        const before = answersOf(session).find((a) => a.questionId === qid);
+        let value = it.value ?? null;
+        if (qq.type === "multi" && it.kind === "answer" && before && before.kind === "answer" && /\b(also|too|as well|add|plus)\b/i.test(text)) {
+          value = [...new Set([...[].concat(before.value || []), ...[].concat(value || [])])];
+        }
+        setAnswer(session, qid, it.kind, value, "correction", it.detail || null);
+        session.work.answerEvent(qid, "corrected", value, it.kind, session.revision);
+        const now = answersOf(session).find((a) => a.questionId === qid);
+        return now ? lineFor(session, now) : "noted";
+      };
+      const lines = [apply(target.questionId, interp)];
+      // "She doesn't have hearing loss, and she also needs help reading her
+      // mail": a second change that names its own topic is made too, not dropped.
+      const done = [target.questionId];
+      for (let i = 0; i < 2; i++) {
+        const more = findCorrectionTarget(text, corpus.assessment, askable.filter((id) => !done.includes(id)), { geography: corpus.geography });
+        if (!more || more.ambiguousTargets || more.strength !== 3 || !settled(more.interpretation)) break;
+        done.push(more.questionId);
+        lines.push(apply(more.questionId, more.interpretation));
+      }
+      return { applied: true, questionId: target.questionId, ack: `Okay, I've changed that — ${lines.join("; ")}.` };
     }
     // We know which question, not the new value: ask it again.
     session.state.pending = { type: "reask_for_correction", questionId: target.questionId, resumePhase: session.state.phase };
@@ -858,7 +883,9 @@ export function createDialogue(ctx) {
     // They jumped straight into describing things: treat that as the opening.
     if (!name && words > 4) return handleOpening(session, text, ["Thanks for telling me."]);
     const hello = name ? `Nice to meet you, ${name}!` : "No problem.";
-    return reply(session, [hello, "So, tell me a little about what's going on. Is this for you or for someone else, and what kind of help are you looking for?"], { expect: "free" });
+    // What the assistant does, before the first question (testers found
+    // "tell me what's going on" too vague, Dec 21).
+    return reply(session, [hello, "Here's how this works. I'll ask a few short questions about the vision loss and what help is needed. Then I'll suggest local services that fit, and how to reach them.", "To start, is this for you or for someone else? And what kind of help are you looking for?"], { expect: "free" });
   }
 
   function resumeAfterAside(session, lead) {
@@ -925,13 +952,19 @@ export function createDialogue(ctx) {
   function clarify(session, question, interp, keepPending) {
     const corpus = C(session);
     const names = interp.options.map((v) => optionLabel(question, v));
-    const reason = interp.reason ? `Just to check — ${interp.reason}.` : "Just to check.";
+    const reason = interp.reason ? `Just to check: ${interp.reason}.` : "Just to check.";
     const w = whoFor(session);
     session.state.pending = keepPending && keepPending.type === "reask_for_correction"
       ? { ...keepPending, clarifyOptions: interp.options }
-      : { type: "clarify", questionId: question.id, options: interp.options };
+      : { type: "clarify", questionId: question.id, options: interp.options, year: interp.year || null };
     const qp = questionPayload(question, w);
-    return reply(session, [reason, `Would you say ${joinList(names, "or")}?`], {
+    // Eye exam dates are worked out from today's date; only an answer right
+    // on the one-year line gets this plain either-or.
+    const yearLine = question.id === "eye_exam_recency" && interp.options.includes("within_year") && interp.options.includes("more_than_year") ? "Was that in the last 12 months, or longer ago?" : null;
+    if (interp.planName && question.plan_names_voice) {
+      return reply(session, [sayFor(question.plan_names_voice, w)], { expect: "answer", question: { ...qp, options: qp.options.filter((o) => interp.options.includes(o.value) || o.value === "not_sure") } });
+    }
+    return reply(session, [reason, yearLine || `Which is closer: ${joinList(names, "or")}?`], {
       expect: "answer",
       question: { ...qp, options: qp.options.filter((o) => interp.options.includes(o.value)).concat(qp.options.filter((o) => ["not_sure", "never_or_unknown"].includes(o.value) && !interp.options.includes(o.value))) },
     });
@@ -959,9 +992,9 @@ export function createDialogue(ctx) {
       if (nq) {
         const w = whoFor(session);
         const interp = interpretAnswer(text, nq, { geography: corpus.geography });
-        if (input && input.action === "answer_section") return reply(session, ["Great.", askOpen(nq, w)], { expect: "answer", question: questionPayload(nq, w) });
+        if (input && input.action === "answer_section") return reply(session, ["Okay.", askOpen(nq, w)], { expect: "answer", question: questionPayload(nq, w) });
         if (interp.kind === "answer" && yesNo(text) !== "yes") return handleAnswerText(session, text, input);
-        return reply(session, ["Great.", askOpen(nq, w)], { expect: "answer", question: questionPayload(nq, w) });
+        return reply(session, ["Okay.", askOpen(nq, w)], { expect: "answer", question: questionPayload(nq, w) });
       }
       return askNext(session);
     }
@@ -1031,7 +1064,8 @@ export function createDialogue(ctx) {
       }
     }
 
-    let interp = interpretAnswer(text, question, { geography: corpus.geography, aiEmail: turnAi.email, attempts: (st.unclearCount[question.id] || 0) });
+    const clarifying = st.pending && st.pending.type === "clarify" && st.pending.questionId === question.id ? st.pending : null;
+    let interp = interpretAnswer(text, question, { geography: corpus.geography, aiEmail: turnAi.email, attempts: (st.unclearCount[question.id] || 0), clarify: clarifying });
     if (interp.kind === "invalid") {
       st.unclearCount[question.id] = (st.unclearCount[question.id] || 0) + 1;
       const tail = question.required === true ? "" : " You can also say skip.";
@@ -1077,6 +1111,13 @@ export function createDialogue(ctx) {
         st.unclearCount[question.id] = (st.unclearCount[question.id] || 0) + 1;
         // Kept so staff can see which wordings weren't understood.
         session.work.answerEvent(question.id, "unclear", String(text || "").slice(0, 200), "unclear", session.revision);
+        // Don't ask the same thing for ever: after three misses on a question
+        // that isn't required, mark it "not sure" and move on. It is still in
+        // the summary, where it can be changed.
+        if (st.unclearCount[question.id] >= GIVE_UP_AFTER && question.required !== true) {
+          const notSure = (question.options || []).find((o) => ["not_sure", "never_or_unknown"].includes(o.value));
+          return acceptAnswer(session, question, { kind: "unknown", value: notSure ? notSure.value : null }, "intake (not understood, moved on)", [], ["I'm still not sure I understood that one, so I'll mark it as not sure for now. You can change it at the end."]);
+        }
         const tail = st.unclearCount[question.id] >= 2 ? " You can also say skip, or that you're not sure." : "";
         return reply(session, ["Sorry, I didn't quite catch that.", askWithChoices(question, w, true) + tail], { expect: "answer", question: questionPayload(question, w) });
       }
@@ -1099,7 +1140,7 @@ export function createDialogue(ctx) {
     return noted;
   }
 
-  function acceptAnswer(session, question, interp, source = "intake", alsoNoted = []) {
+  function acceptAnswer(session, question, interp, source = "intake", alsoNoted = [], lead = []) {
     const corpus = C(session);
     const st = session.state;
     st.pending = null;
@@ -1108,7 +1149,7 @@ export function createDialogue(ctx) {
     // An AI reading is always said back by name, so a wrong one is heard and can be fixed.
     if (source === "intake (AI-understood)" && interp.kind === "answer") text = `Okay, I've noted "${optionLabel(question, interp.value)}".`;
     if (alsoNoted.length) text += ` I've also noted that ${joinList(alsoNoted)}.`;
-    return askNext(session, [text]);
+    return askNext(session, lead.length ? lead : [text]);
   }
 
   // A button press for a question: consent's "No" isn't a listed option.
@@ -1219,8 +1260,10 @@ export function createDialogue(ctx) {
     if (pick && results.matches[pick - 1]) {
       const m = results.matches[pick - 1];
       const step = m.firstStep ? `To get started: ${m.firstStep}.` : "";
-      const contact = m.contacts.general_phone ? `Their phone number is ${m.contacts.general_phone}.` : m.contacts.website ? "Their website link is on the screen." : "";
-      const cost = m.cost ? `Cost: ${m.cost}.` : "";
+      // Say one number to call, never a fax; the rest are on the screen.
+      const phones = String(m.contacts.general_phone || "").split(";").map((x) => x.trim()).filter((x) => x && !/\bfax\b/i.test(x));
+      const contact = phones.length ? `Their phone number is ${phones[0]}.${phones.length > 1 ? " Their other numbers are on the screen." : ""}` : m.contacts.website ? "Their website link is on the screen." : "";
+      const cost = m.cost ? `Cost: ${m.cost.replace(/[.\s]+$/, "")}.` : "";
       return reply(session, [`Number ${pick} is ${m.name}. ${m.oneLine}`, m.reasons[0] ? m.reasons[0] : "", step, contact, cost, m.uncertainty.length ? m.uncertainty[0] : "", wrapQuestion(session)], { expect: "results", focusResult: m.id });
     }
     const yn = yesNo(text);
@@ -1273,7 +1316,7 @@ export function createDialogue(ctx) {
     }
     session.state.phase = "email_address";
     session.state.email = { step: "address" };
-    return reply(session, [`Sure. What's your email address? You can say it out loud, like "sam at example dot com," or type it in the box below.${liveEmail() ? "" : " Since this is a demo, please use a test address."}`], { expect: "email" });
+    return reply(session, [`Sure. What's your email address? Please spell it out one letter at a time, like "s a m at g m a i l dot com." You can also type it in the box below.${liveEmail() ? "" : " Since this is a demo, please use a test address."}`], { expect: "email" });
   }
 
   function leaveEmail(session, lead) {
@@ -1290,22 +1333,22 @@ export function createDialogue(ctx) {
     const yn = yesNo(text);
     if (normalize(text).includes(" cancel ") || detectGlobal(text).noEmail) return leaveEmail(session, ["Okay, I won't send anything."]);
     if (st.phase === "email_address") {
-      const addr = parseEmail(text) || (turnAi.email || null);
+      const addr = turnAi.email || parseEmail(text);
       if (!addr) {
         if (yn === "no") return leaveEmail(session, ["Okay, no email."]);
-        return reply(session, ["Sorry, I didn't catch the email address. Could you say it again, slowly — like \"sam at example dot com\"? Or type it in the box below."], { expect: "email" });
+        return reply(session, ["Sorry, I didn't catch the email address. Could you spell it out slowly, one letter at a time, like \"s a m at g m a i l dot com\"? Or type it in the box below."], { expect: "email" });
       }
       st.email = { step: "confirm_address", address: addr };
       st.phase = "email_confirm_address";
       return reply(session, [`I have ${addr}.`, `That's ${spellEmail(addr)}. Is that right?`], { expect: "yes_no", speech: `I have ${spellEmail(addr)}. Is that right?` });
     }
     if (st.phase === "email_confirm_address") {
-      const newAddr = parseEmail(text);
+      const newAddr = turnAi.email || parseEmail(text);
       if (newAddr && newAddr !== st.email.address) {
         st.email.address = newAddr;
         return reply(session, [`Okay, ${newAddr}. That's ${spellEmail(newAddr)}. Is that right?`], { expect: "yes_no", speech: `Okay. ${spellEmail(newAddr)}. Is that right?` });
       }
-      if (yn === "no") { st.phase = "email_address"; st.email = { step: "address" }; return reply(session, ["Okay, let's try again. What's the email address? Typing it in the box below works too."], { expect: "email" }); }
+      if (yn === "no") { st.phase = "email_address"; st.email = { step: "address" }; return reply(session, ["Okay, let's try again. Please spell the email address one letter at a time. Typing it in the box below works too."], { expect: "email" }); }
       // Only a clear yes: "yes but it's dot org" or "yes, wait" is not.
       if (!strictConfirm(text)) return reply(session, [`Is ${st.email.address} exactly right? Say yes, or tell me the correct address.`], { expect: "yes_no" });
       const allowed = ctx.actions.recipientAllowed(st.email.address);
@@ -1320,7 +1363,7 @@ export function createDialogue(ctx) {
       st.email.consentRevision = session.revision;
       st.phase = "email_consent";
       const look = st.email.display ? ` It'll use the same text size and colors you picked on screen (${emailStyle(st.email.display).describe}).` : "";
-      const consent = `Great. Here's exactly what I'll do: send one email to ${st.email.address} with your ${results.matches.length} suggested services, best match first. For each one: how well it matches, their phone, email and online form, and what to do first.${look} It won't include your answers about health, money or anything else personal. Shall I send it?`;
+      const consent = `Here's exactly what I'll do: send one email to ${st.email.address} with your ${results.matches.length} suggested services, best match first. For each one: how well it matches, their phone, email and online form, and what to do first.${look} It won't include your answers about health, money or anything else personal. Shall I send it?`;
       return reply(session, [consent], { expect: "consent", consent: { recipient: st.email.address, matchCount: results.matches.length, payloadHash: plan.hash, revision: session.revision, look: st.email.display ? emailStyle(st.email.display).describe : null } });
     }
     if (st.phase === "email_consent") {
@@ -1360,7 +1403,7 @@ export function createDialogue(ctx) {
     st.staff = { resumePhase: ["results", "recap", "intake", "opening"].includes(st.phase) ? st.phase : "results" };
     st.phase = "staff_contact";
     const known = st.email && st.email.address;
-    const lead = `Great. Someone from Lions Services can follow up and help with next steps. They'll see your answers${isForm(session) ? "" : " and suggestions"}, so you won't have to start over.`;
+    const lead = `Okay. Someone from Lions Services can follow up and help with next steps. They'll see your answers${isForm(session) ? "" : " and suggestions"}, so you won't have to start over.`;
     const askHow = known
       ? `Should they email you at ${known}, or would you rather they call? If calling, what's the best number?`
       : "What's the best phone number or email for them to reach you? Or say no contact if you'd just like them to see your notes.";
@@ -1373,7 +1416,7 @@ export function createDialogue(ctx) {
     const g = detectGlobal(text);
     if (st.phase === "staff_contact") {
       const known = st.email && st.email.address;
-      const email = parseEmail(text) || turnAi.email || null;
+      const email = turnAi.email || parseEmail(text);
       const digits = text.replace(/[^0-9]/g, "");
       let contact = null;
       if (email) contact = { method: "email", value: email };
@@ -1439,6 +1482,7 @@ export function createDialogue(ctx) {
     return {
       phase: st.phase,
       pending: st.pending ? st.pending.type : null,
+      pendingType: st.pending && st.pending.questionId ? ((q(corpus, st.pending.questionId) || {}).type || null) : null,
       currentQuestion: st.phase === "intake" && st.currentQuestion ? q(corpus, st.currentQuestion) : null,
       openQuestions: open,
     };
