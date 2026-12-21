@@ -395,6 +395,9 @@
     $("stage-h").textContent = o.title;
     $("stage-sub").textContent = o.sub || "";
     $("stage-sub").hidden = !o.sub;
+    // During the tests the small line under the heading is for screen
+    // readers only: the people taking them often can't read it (Dec 21).
+    $("stage-sub").classList.toggle("visually-hidden", st.phase === "test" || st.phase === "pre");
     var body = $("stage-body"); body.textContent = "";
     (o.body || []).forEach(function (n) { if (n) body.appendChild(n); });
     var acts = $("stage-actions"); acts.textContent = "";
@@ -463,7 +466,7 @@
     var top = head.getBoundingClientRect().top + y - 8;
     var acts = $("stage-actions");
     var ir = item.getBoundingClientRect();
-    var actsH = acts.children.length ? acts.getBoundingClientRect().bottom - ir.bottom : 0;
+    var actsH = acts.children.length ? Math.max(0, acts.getBoundingClientRect().bottom - ir.bottom) : 0;
     var itemTop = ir.top + y;
     var h = Math.max(200, Math.floor(window.innerHeight - barH - (itemTop - top) - actsH - 12));
     item.style.height = h + "px";
@@ -476,7 +479,8 @@
     var set = function (px) {
       boxes.forEach(function (b) {
         [].forEach.call(b.querySelectorAll(".pair-text, .pick-num"), function (n) { n.style.fontSize = px + "px"; });
-        [].forEach.call(b.querySelectorAll(".pair-label, .pick-name"), function (n) { n.style.fontSize = Math.max(16, Math.round(px * (pick ? 0.7 : 0.45))) + "px"; });
+        [].forEach.call(b.querySelectorAll(".pair-label"), function (n) { n.style.fontSize = Math.max(16, Math.round(px * 0.45)) + "px"; });
+        [].forEach.call(b.querySelectorAll(".pick-name"), function (n) { n.style.fontSize = Math.max(16, Math.round(px * 0.7)) + "px"; });
       });
     };
     // A pointer must show whole, at its real size.
@@ -487,7 +491,8 @@
       return art.clientHeight + 1 >= need;
     };
     var fits = function () { return boxes.every(function (b) { return b.scrollHeight <= b.clientHeight + 1 && b.scrollWidth <= b.clientWidth + 1 && artFits(b); }); };
-    var lo = 14, hi = Math.max(lo, Math.min(pick ? 64 : 120, Math.floor(h * (pick ? 0.18 : 0.3))));
+    var quad = item.classList.contains("quad");
+    var lo = 14, hi = Math.max(lo, Math.min(quad ? 40 : pick ? 64 : 120, Math.floor(h * (pick ? 0.18 : 0.3))));
     while (hi - lo > 1) { var mid = Math.floor((lo + hi) / 2); set(mid); if (fits()) lo = mid; else hi = mid; }
     set(lo);
   }
@@ -885,15 +890,20 @@
       var size = sizes ? c : p.size, color = sizes ? (dark ? "white" : "black") : c;
       var art = el("span", { class: "pointer-art", "aria-hidden": "true" });
       var px = Core.CURSOR_PX[size] || 32;
-      art.innerHTML = Core.cursorSvg(Math.min(px, 128), color);
+      // Sizes: each pointer at its real size. Colors: big enough to judge
+      // the color, at least 96px (Dec 21).
+      art.innerHTML = Core.cursorSvg(sizes ? Math.min(px, 128) : Math.max(96, Math.min(px, 160)), color);
+      art.appendChild(art.firstChild ? el("span", { class: "pointer-move" }, [art.firstChild]) : null);
       return el("button", { type: "button", class: "cursor-try pick-tile" + (sizes ? "" : " pick-color-" + c), "data-size": size, "data-color": color, onclick: function () { go(c); } },
-        [el("span", { class: "pick-num", text: String(i + 1) }), el("span", { class: "pick-name", text: POINTER_NAMES[c] || c }), art]);
+        [el("span", { class: "pick-label" }, [el("span", { class: "pick-num", text: String(i + 1) }), " ", el("span", { class: "pick-name", text: POINTER_NAMES[c] || c })]), art]);
     });
     var acts = sizes ? [{ label: "I can't see any of them", keyHint: "N", onClick: function () { go("none"); } }] : [];
-    screen({ title: sizes ? "Which pointer size is easiest to see?" : "Which pointer color is easiest to see?",
+    screen({ title: sizes ? "Which is the smallest pointer you can see well?" : "Which pointer color is easiest to see?",
       sub: "Move the mouse over each box: the pointer changes to that one. Then click the one you like, press its number, or say it.",
       progress: progressText(st.stepIdx),
-      body: [el("div", { class: "pick-grid" }, tiles)], actions: acts,
+      // Four quarters of the screen, split by one line across and one down,
+      // each with its pointer moving slowly (Dec 21).
+      body: [el("div", { class: "pick-grid quad" }, tiles)], actions: acts,
       onN: sizes ? function () { go("none"); } : null,
       onDigit: function (k) { if (choices[k - 1]) go(choices[k - 1]); },
       speak: sizes ? C.say.cursorSizeIntro : C.say.cursorColorIntro,
@@ -1553,9 +1563,11 @@
     PREVIEW ? fetch("/api/admin/settings", { cache: "no-store", credentials: "same-origin" }).then(function (r) { return r.ok; }).catch(function () { return false; }) : Promise.resolve(false),
   ]).then(function (all) {
     C = all[0];
-    // The script (what the voice is saying) shows on every screen.
+    // The bar with Listening, Repeat and Stop listening shows on every screen.
+    // The script (what the voice is saying) is off unless turned on in the
+    // menu (Dec 21, Ben: it took room and wasn't helping).
     $("voice-row").hidden = false;
-    try { if (localStorage.getItem("v360-script") === "off") document.body.classList.add("script-off"); } catch (e) {}
+    try { if (localStorage.getItem("v360-script") !== "on") document.body.classList.add("script-off"); } catch (e) { document.body.classList.add("script-off"); }
     listCommands();
     syncMenu();
     natural = !!(all[2].tts && all[2].tts.provider === "elevenlabs");

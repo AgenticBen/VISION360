@@ -42,7 +42,7 @@ const TESTS = {
     lines: [["picIntro", "First picture"], ["picNext", "Each picture after"], ["picDone", "When finished"]] },
   contrast: { screens: ["Which is easier to read?"], buttons: ["Left box", "Right box", "About the same", "I can't tell"],
     lines: [["contrastIntro", "First pair"], ["contrastNext", "Second pair"], ["contrastDone", "When finished"]] },
-  cursor: { screens: ["Which pointer size is easiest to see?", "Which pointer color is easiest to see?"], buttons: ["Four numbered boxes", "I can't tell"],
+  cursor: { screens: ["Which is the smallest pointer you can see well?", "Which pointer color is easiest to see?"], buttons: ["Four numbered parts of the screen", "I can't tell"],
     lines: [["cursorSizeIntro", "Sizes"], ["cursorColorIntro", "Colors"], ["cursorDone", "When finished"]] },
   bold: { screens: ["Which is easier to read?"], buttons: ["Left box", "Right box", "About the same", "I can't tell"],
     lines: [["boldIntro", "Asks"], ["boldDone", "When finished"]] },
