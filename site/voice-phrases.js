@@ -100,6 +100,7 @@
       out.push(P.fine(ask));
       says.forEach(function (x) { out.push(x + P.better(ask)); });
       out.push(P.welcome(ask));
+      out.push(P.welcome(ask).replace(" " + P.srOffer, ""));  // after the first visit (demo.js)
     });
     P.SIZES.forEach(function (s) { P.THEMES.forEach(function (t) { out.push(P.displayHelp(s, t)); }); });
     return out;
