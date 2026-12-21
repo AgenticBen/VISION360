@@ -441,7 +441,7 @@
     function welcome() { if (started || st.id || st.sr || st.leftStart) return; started = true; say(ASSESS && C.say.assessIntro ? C.say.assessIntro : C.say.intro).then(function (ok) { if (!ok && st.blocked) { started = false; } else listen(function (t, n) { if (/\b(ready|start|yes|begin|go)\b/.test(n)) begin(); }); }); }
     st.leftStart = false;
     clearTimeout(st.welcomeTimer);
-    st.welcomeTimer = setTimeout(welcome, 5000);
+    st.welcomeTimer = setTimeout(welcome, 2500);
     function first(e) { if (e.target && e.target.closest && e.target.closest(".stage-actions")) return; if (st.blocked || !started) { st.blocked = false; started = false; setTimeout(welcome, 50); } document.removeEventListener("pointerdown", first, true); }
     document.addEventListener("pointerdown", first, true);
   }
