@@ -31,7 +31,7 @@ const API = "https://api.elevenlabs.io";
 // Haiku 5.5 among its agent models; 4.5 is the fallback if the id is refused.
 export const DEFAULT_LLMS = Object.freeze(["claude-haiku-5-5", "claude-haiku-4-5"]);
 export const KINDS = Object.freeze(["answer", "unknown", "declined", "skipped"]);
-const TOOL_VERSION = "v360-beta-tools-1";
+const TOOL_VERSION = "v360-beta-tools-2";
 
 // What the agent may say about the tool itself. Draft wording for Lions to
 // approve; the agent is told it may not add to it.
@@ -218,7 +218,7 @@ export const TOOL_DEFS = Object.freeze([
     parameters: { type: "object", required: ["question_id", "kind", "codes", "heard"], properties: {
       question_id: STR("The question id from your instructions, for example food_worry."),
       kind: { type: "string", enum: [...KINDS], description: "answer, or unknown (not sure), declined (prefers not to say), skipped." },
-      codes: { type: "array", items: { type: "string" }, description: "The option code(s) for this question. Empty unless kind is answer." },
+      codes: { type: "array", items: { type: "string", description: "One option code, for example sometimes." }, description: "The option code(s) for this question. Empty unless kind is answer." },
       heard: STR("A short quote or summary of what the person actually said."),
     } } },
   { name: "set_display", description: "Change how the screen looks: colors and/or text size. Use when the person asks, or describes the settings they already use.",
@@ -306,7 +306,9 @@ export function createAgentManager({ corpus, env, fetchImpl }) {
       const tag = `[${TOOL_VERSION}]`;
       const hit = existing.find((t) => t.tool_config && t.tool_config.name === def.name && String(t.tool_config.description || "").endsWith(tag));
       if (hit) { ids.push(hit.id); continue; }
-      const made = await el.call("POST", "/v1/convai/tools", { tool_config: { type: "client", name: def.name, description: def.description + " " + tag, parameters: def.parameters, expects_response: true, response_timeout_secs: 20 } });
+      // A tool with no inputs is sent without a parameters schema.
+      const params = Object.keys(def.parameters.properties || {}).length ? def.parameters : undefined;
+      const made = await el.call("POST", "/v1/convai/tools", { tool_config: { type: "client", name: def.name, description: def.description + " " + tag, ...(params ? { parameters: params } : {}), expects_response: true, response_timeout_secs: 20 } });
       ids.push(made.id);
     }
     return ids;
