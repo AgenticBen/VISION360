@@ -63,7 +63,8 @@
         "legal_matter",
         "loneliness",
         "broadband",
-        "devices"
+        "devices",
+        "device_kind"
       ]
     }
   ],
@@ -3981,6 +3982,154 @@
               }
             }
           ]
+        },
+        {
+          "value": "not_sure",
+          "label_screen": "Not sure",
+          "label_voice": "not sure",
+          "aliases": [
+            "dunno",
+            "don't know"
+          ],
+          "effects": []
+        }
+      ]
+    },
+    {
+      "id": "device_kind",
+      "domain": "social_needs",
+      "type": "multi",
+      "prompt_screen": "Which kinds? Choose any that apply. We'll link the settings guide for each one.",
+      "prompt_voice": "Which kinds does the person have? For example an iPhone, an Android phone, an iPad, or a Windows, Mac or Chromebook computer. I'll point to the settings guide for each one.",
+      "voice_template": "Which kinds {do} {S} have? For example an iPhone, an Android phone, an iPad, or a Windows, Mac or Chromebook computer. I'll point to the settings guide for each one.",
+      "recap_label": "Phone and computer types",
+      "screen_label": "Phone and computer types",
+      "topic_words": [
+        "iphone",
+        "android",
+        "ipad",
+        "windows",
+        "mac",
+        "chromebook"
+      ],
+      "help": "Every phone and computer has built-in settings that make the screen easier to see or read aloud. Knowing which ones are in use lets us link the maker's own guide.",
+      "sensitive": false,
+      "skippable": true,
+      "ask_if": {
+        "q": "devices",
+        "in": [
+          "smartphone",
+          "computer_tablet"
+        ]
+      },
+      "options": [
+        {
+          "value": "iphone",
+          "label_screen": "An iPhone",
+          "label_voice": "an iPhone",
+          "aliases": [
+            "iphone",
+            "i phone",
+            "apple phone"
+          ],
+          "settings_guide": {
+            "title": "iPhone: accessibility features for vision (Apple)",
+            "url": "https://support.apple.com/guide/iphone/overview-of-accessibility-features-for-vision-iph732dc028d/ios"
+          },
+          "effects": []
+        },
+        {
+          "value": "android",
+          "label_screen": "An Android phone or tablet",
+          "label_voice": "an Android phone",
+          "aliases": [
+            "android",
+            "samsung",
+            "galaxy",
+            "pixel",
+            "motorola"
+          ],
+          "settings_guide": {
+            "title": "Android: use accessibility features (Google)",
+            "url": "https://support.google.com/accessibility/android/answer/16323943?hl=en"
+          },
+          "effects": []
+        },
+        {
+          "value": "ipad",
+          "label_screen": "An iPad",
+          "label_voice": "an iPad",
+          "aliases": [
+            "ipad",
+            "i pad"
+          ],
+          "settings_guide": {
+            "title": "iPad: accessibility features for vision (Apple)",
+            "url": "https://support.apple.com/guide/ipad/overview-of-accessibility-features-for-vision-ipad4da14e91/ipados"
+          },
+          "effects": []
+        },
+        {
+          "value": "windows",
+          "label_screen": "A Windows computer",
+          "label_voice": "a Windows computer",
+          "aliases": [
+            "windows",
+            "pc",
+            "dell",
+            "hp",
+            "lenovo",
+            "microsoft"
+          ],
+          "settings_guide": {
+            "title": "Windows: make Windows easier to see (Microsoft)",
+            "url": "https://support.microsoft.com/en-us/accessibility/windows/make-windows-easier-to-see"
+          },
+          "effects": []
+        },
+        {
+          "value": "mac",
+          "label_screen": "A Mac",
+          "label_voice": "a Mac",
+          "aliases": [
+            "mac",
+            "macbook",
+            "imac",
+            "mac book",
+            "apple computer"
+          ],
+          "settings_guide": {
+            "title": "Mac: accessibility features for vision (Apple)",
+            "url": "https://support.apple.com/guide/mac-help/accessibility-features-for-vision-mchl67c83f41/mac"
+          },
+          "effects": []
+        },
+        {
+          "value": "chromebook",
+          "label_screen": "A Chromebook",
+          "label_voice": "a Chromebook",
+          "aliases": [
+            "chromebook",
+            "chrome book"
+          ],
+          "settings_guide": {
+            "title": "Chromebook: turn on accessibility features (Google)",
+            "url": "https://support.google.com/chromebook/answer/177893?hl=en"
+          },
+          "effects": []
+        },
+        {
+          "value": "other",
+          "label_screen": "Something else",
+          "label_voice": "something else",
+          "aliases": [
+            "kindle",
+            "fire tablet",
+            "flip phone",
+            "something else",
+            "other"
+          ],
+          "effects": []
         },
         {
           "value": "not_sure",

@@ -41,7 +41,7 @@ export function checkFlow(flow, { organizations = [], routing = true } = {}) {
   const byId = new Map();
   // These ids get the referral finder's own wording and answer parsing, so a
   // form must not use them.
-  const RESERVED = new Set(["actor", "county", "goals", "age_band", "hearing_loss", "eye_doctor", "eye_exam_recency", "insurance", "veteran", "va_enrolled", "discharge", "housing_stable", "food_worry", "utilities", "transport_barrier", "legal_matter", "loneliness", "broadband", "devices"]);
+  const RESERVED = new Set(["actor", "county", "goals", "age_band", "hearing_loss", "eye_doctor", "eye_exam_recency", "insurance", "veteran", "va_enrolled", "discharge", "housing_stable", "food_worry", "utilities", "transport_barrier", "legal_matter", "loneliness", "broadband", "devices", "device_kind"]);
   for (const q of flow.questions) {
     const w = "question:" + (q && q.id);
     if (!q || typeof q !== "object") { err("flow", "A question is empty."); continue; }

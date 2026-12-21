@@ -871,6 +871,17 @@
       if (h.missingRecordNote) c.appendChild(el("p", { class: "hint", text: h.missingRecordNote }));
       wrap.appendChild(c);
     });
+    // The makers' own guides to vision settings, for the devices named.
+    if (results.settingsGuides && results.settingsGuides.length) {
+      var g = el("section", { class: "card gap", "aria-labelledby": "guideh" }, [
+        el("h3", { id: "guideh", text: "Settings guides for your phone or computer" }),
+        el("p", { text: "Each maker's own guide to the built-in settings that make the screen easier to see or read aloud." }),
+      ]);
+      var gl = el("ul");
+      results.settingsGuides.forEach(function (x) { gl.appendChild(el("li", null, [el("a", { href: x.url, text: x.title })])); });
+      g.appendChild(gl);
+      wrap.appendChild(g);
+    }
     return wrap;
   }
 

@@ -4,7 +4,7 @@
 // of the top-ranked records to show (its "conversation" policy: strong matches
 // only, so weak ones are not padded in). Nothing here re-weights or filters.
 import { canonicalUrl } from "./corpus.mjs";
-import { aboutPerson } from "./phrasing.mjs";
+import { aboutPerson, joinList } from "./phrasing.mjs";
 
 const NOT_PUBLISHED = /not published|verification call required|unknown/i;
 
@@ -107,6 +107,20 @@ export function buildResults(corpus, engineState, answers, w = null) {
     referTo: (h.refer_to || []).filter((id) => corpus.byId.has(id)).map((id) => recordView(corpus, corpus.byId.get(id), answers)),
   }));
 
+  // Built-in settings guides for the phones and computers the person uses
+  // (option.settings_guide in the workflow data, from the makers' own sites).
+  const settingsGuides = [];
+  for (const a of answers) {
+    if (a.kind !== "answer") continue;
+    const q = (corpus.assessment.questions || []).find((x) => x.id === a.questionId);
+    for (const v of [].concat(a.value)) {
+      const o = q && (q.options || []).find((x) => x.value === v);
+      if (o && o.settings_guide && o.settings_guide.url && !settingsGuides.some((g) => g.url === o.settings_guide.url)) {
+        settingsGuides.push({ device: o.label_voice || o.label_screen, title: o.settings_guide.title, url: o.settings_guide.url });
+      }
+    }
+  }
+
   const unresolved = answers.filter((a) => a.kind !== "answer").map((a) => ({ questionId: a.questionId, kind: a.kind }));
 
   return {
@@ -115,6 +129,7 @@ export function buildResults(corpus, engineState, answers, w = null) {
     shownBecause: `Showing the ${matches.length} best-matched services (score at least ${floor}). Every other service is still in the full directory.`,
     matches,
     handoffs,
+    settingsGuides,
     unresolved,
     directoryUrl: "https://vision360.agenticarc.ai/directory/",
   };
@@ -134,6 +149,8 @@ export function resultsSpeech(results, opts = {}) {
     m.forEach((x, i) => parts.push(`Number ${i + 1}: ${x.name}. ${x.reasons[0] || x.oneLine}`));
     parts.push(`They're all on the screen too, with how to get started and how to reach them. You can ask me about any of them, like "tell me about number ${Math.min(2, m.length)}."`);
   }
+  const guides = results.settingsGuides || [];
+  if (guides.length) parts.push(`I've also added the maker's guide to the vision settings on ${joinList(guides.map((g) => g.device))}, so you can make the screen easier to see or have it read aloud.`);
   if (results.handoffs.length) parts.push("You also mentioned something this directory doesn't cover, so I've added where to turn for that and flagged it for the staff.");
   if (results.unresolved.length) parts.push("A few answers weren't certain, so some suggestions might change once those are clearer.");
   parts.push(opts.closing || "Would you like me to email you this plan?");

@@ -166,6 +166,7 @@ export function createDialogue(ctx) {
   // Optional AI readings for the current turn, passed in explicitly by the
   // turn service (never stored on the session). Empty when AI is off.
   let turnAi = {};
+  let turnText = ""; // this turn's words, for follow-ups answered in the same breath
   // Which organizations can be contacted for the person this turn (and whether
   // for real or via the demo test inbox), passed in by the turn service.
   let turnOutreach = { enabled: false };
@@ -688,7 +689,8 @@ export function createDialogue(ctx) {
   function handle(session, input) {
     turnAi = (input && input.interpretations) || {};
     turnOutreach = (input && input.outreach) || { enabled: false };
-    try { return handleTurn(session, input); } finally { turnAi = {}; turnOutreach = { enabled: false }; }
+    turnText = (input && typeof input.text === "string" && !input.choice) ? input.text : "";
+    try { return handleTurn(session, input); } finally { turnAi = {}; turnOutreach = { enabled: false }; turnText = ""; }
   }
 
   function handleTurn(session, input) {
@@ -1145,6 +1147,19 @@ export function createDialogue(ctx) {
     const st = session.state;
     st.pending = null;
     setAnswer(session, question.id, interp.kind, interp.value ?? null, source, interp.detail || null);
+    // The same words may already answer this question's own follow-up ("an
+    // iPhone" answers both "which devices?" and "which kinds?"), so don't ask it.
+    if (interp.kind === "answer" && turnText && !isForm(session)) {
+      const followUps = new Set((corpus.assessment.questions || []).filter((x) => x.ask_if && x.ask_if.q === question.id).map((x) => x.id));
+      if (followUps.size) {
+        const already = new Set(answersOf(session).map((a) => a.questionId));
+        for (const f of extractMany(turnText, corpus.assessment, { geography: corpus.geography })) {
+          if (!followUps.has(f.questionId) || already.has(f.questionId)) continue;
+          const est = engineState(corpus, answersOf(session), st.skippedBlocks);
+          if (corpus.engine.shouldAsk(est, q(corpus, f.questionId))) setAnswer(session, f.questionId, "answer", f.value, "volunteered", f.detail || null);
+        }
+      }
+    }
     let text = ack(question, interp.kind, interp.value, interp.detail || null, whoFor(session), st.ackN++);
     // An AI reading is always said back by name, so a wrong one is heard and can be fixed.
     if (source === "intake (AI-understood)" && interp.kind === "answer") text = `Okay, I've noted "${optionLabel(question, interp.value)}".`;
