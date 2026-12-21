@@ -34,17 +34,17 @@ const ASK = {
   age_band: "And how old {be} {S}?",
   hearing_loss: "{Do} {S} have any trouble with hearing as well?",
   eye_doctor: "{Do} {S} have an eye doctor right now?",
-  eye_exam_recency: "When was {pos} last eye exam, roughly?",
+  eye_exam_recency: "When was {pos} last eye exam? The month and year is fine, if you know it.",
   insurance: "What kind of health insurance {do} {S} have, if any?",
   veteran: "{Have} {S} ever served in the military?",
   va_enrolled: "{Be} {S} signed up for VA health care?",
   discharge: "What type of discharge did {S} receive?",
   housing_stable: "Is {pos} housing steady right now?",
-  food_worry: "In the past year, has food ever run out before there was money to buy more? Would you say often, sometimes, or never?",
-  utilities: "In the past year, has a utility company threatened to shut off the power, water or gas? Would you say often, sometimes, or never?",
-  transport_barrier: "In the past year, has getting a ride or transportation kept {obj} from appointments or things {S} need{s}? Would you say often, sometimes, or never?",
-  legal_matter: "Is there any legal issue getting in the way right now?",
-  loneliness: "How often {do} {S} feel lonely or cut off from people? Often, sometimes, or never?",
+  food_worry: "In the past year, how often has food run out before there was money to buy more?",
+  utilities: "In the past year, how often has a utility company threatened to shut off the power, water or gas?",
+  transport_barrier: "In the past year, how often has not having a ride kept {obj} from appointments or things {S} need{s}?",
+  legal_matter: "Some people need legal help, for example when a disability service or accommodation was turned down, or when a military discharge needs reviewing. {Do} {S} need help with anything like that?",
+  loneliness: "How often {do} {S} feel lonely or cut off from people?",
   broadband: "{Do} {S} have internet at home?",
   devices: "{Do} {S} have a smartphone, a computer or tablet, or neither?",
 };
@@ -53,6 +53,27 @@ const ASK = {
 // editor); ASK is the fallback for flows that don't carry voice_template.
 // Placeholders: {S} the person, {pos} their, {obj} them, {do}/{Do}, {be}/{Be},
 // {have}/{Have}, {s} verb ending — each turns into "you"/"they"/a name forms.
+// Reasons in the workflow data say "the person" ("You said the person is
+// enrolled in VA health care"). Spoken to the person themselves that reads
+// as if someone else were meant, so say "you" (or the person's name).
+export function aboutPerson(text, w) {
+  const s = String(text || "");
+  if (!w || (!w.self && !w.name)) return s;
+  if (w.self) {
+    return s.replace(/\b([Tt])he person is\b/g, (m, t) => (t === "T" ? "You are" : "you are"))
+      .replace(/\b([Tt])he person has\b/g, (m, t) => (t === "T" ? "You have" : "you have"))
+      .replace(/\b([Tt])he person turns\b/g, (m, t) => (t === "T" ? "You turn" : "you turn"))
+      .replace(/\b([Tt])he person's\b/g, (m, t) => (t === "T" ? "Your" : "your"))
+      .replace(/\b([Tt])he person\b/g, (m, t) => (t === "T" ? "You" : "you"));
+  }
+  return s.replace(/\b[Tt]he person's\b/g, `${w.name}'s`).replace(/\b[Tt]he person\b/g, w.name);
+}
+
+// Workflow wording with {S}/{pos}/... filled in for this person.
+export function sayFor(text, w) {
+  return fill(String(text || ""), w);
+}
+
 export function askOpen(question, w) {
   if (question.voice_template) return fill(question.voice_template, w);
   const t = ASK[question.id];
@@ -87,7 +108,7 @@ export function askWithChoices(question, w, numbered = false) {
   if (question.type === "yes_no") return `Was that a yes or a no? ${askOpen(question, w)}`;
   if (question.type === "multi") return `For example: ${joinList(vals.map((v) => optLabel(question, v)), "or")}. What would help most?`;
   const qx = askOpen(question, w).replace(/\?.*$/, "");
-  return `${qx} — would you say ${joinList(vals.map((v) => optLabel(question, v)), "or")}?`;
+  return `${qx}? You can say ${joinList(vals.map((v) => optLabel(question, v)), "or")}.`;
 }
 
 // ------------------------------------------------------------- sections
@@ -98,7 +119,8 @@ export function sectionIntro(block, w) {
 }
 
 // ------------------------------------------------------------- acknowledgements
-const FILLERS = ["Got it.", "Okay.", "Thanks.", "Okay, got it.", "Great."];
+// No "Great." here: testers heard it far too often.
+const FILLERS = ["Got it.", "Okay.", "Thanks.", "Okay, got it.", "All right."];
 
 const TYPED_TYPES = new Set(["text", "long_text", "email", "phone", "address", "date", "consent"]);
 
@@ -122,6 +144,7 @@ export function ack(question, kind, value, detail, w, n = 0) {
     case "goals":
       return `Okay — help with ${joinList(v.map((x) => optLabel(question, x)))}.`;
     case "hearing_loss":
+      if (value === "sometimes") return "Okay, some trouble with hearing now and then.";
       return value === "yes" ? "Okay, some hearing loss as well." : "Okay, no trouble with hearing.";
     case "eye_doctor":
       return value === "has" ? fill("Good, so {S} {have} an eye doctor.", w) : "Okay, no eye doctor right now.";
@@ -157,7 +180,7 @@ export function recapLine(question, a, w, label) {
     case "county": return t(`{S} live{s} in ${a.detail || L(v)}`);
     case "goals": return w.self ? `you'd like help with ${joinList([].concat(v).map(L))}` : t(`{S} would like help with ${joinList([].concat(v).map(L))}`);
     case "age_band": return t(`{re} ${a.detail || L(v)}`);
-    case "hearing_loss": return v === "yes" ? t("{S} {have} some hearing loss") : v === "no" ? "no trouble with hearing" : "not sure about hearing";
+    case "hearing_loss": return v === "yes" ? t("{S} {have} some hearing loss") : v === "sometimes" ? t("{S} sometimes {have} trouble hearing") : v === "no" ? "no trouble with hearing" : "not sure about hearing";
     case "eye_doctor": return v === "has" ? t("{S} {have} an eye doctor") : v === "none" ? "no eye doctor right now" : "not sure about an eye doctor";
     case "eye_exam_recency": return v === "never_or_unknown" ? t("{pos} last eye exam: never, or not remembered") : t(`{pos} last eye exam was ${L(v)}`);
     case "insurance": return v === "uninsured" ? "no health insurance" : v === "not_sure" ? "not sure about insurance" : t(`{S} {have} ${L(v).replace(/^V A/, "VA")}`);
@@ -196,7 +219,7 @@ export function screenLabel(question, w, fallback) {
 export function greetingText(live = false) {
   return [
     // The page's welcome already said who this is, so don't say hello twice.
-    "Great. I'm an automated helper from Lions Services, here to help find services for people with vision loss.",
+    "I'm an automated helper from Lions Services, here to help find services for people with vision loss.",
     live ? "Lions Services staff can see your answers so they can help you." : "This is a demo, so feel free to use made-up details.",
     "First, what's your first name?",
   ];

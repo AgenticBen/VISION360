@@ -23,3 +23,4 @@ export function localDayStart(ymd, next = false) {
   const offset = asLocal - guess;
   return new Date(Date.UTC(y, m - 1, d + (next ? 1 : 0)) - offset).toISOString();
 }
+

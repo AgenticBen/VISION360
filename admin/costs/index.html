@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="referrer" content="no-referrer">
-<title>Estimated costs — VISION360 admin</title>
+<title>API — VISION360 admin</title>
 <link rel="icon" type="image/png" href="/brand/favicon.png">
 <link rel="stylesheet" href="/brand/brand.css">
 <link rel="stylesheet" href="/admin/admin.css">
@@ -16,15 +16,19 @@
 <main class="admin-main" id="main">
 <header class="page-head">
   <div>
-    <p class="eyebrow">Money</p>
-    <h1>Estimated costs</h1>
-    <p class="sub">What each paid service is costing to run, last 30 days.</p>
+    <p class="eyebrow">Usage</p>
+    <h1>API</h1>
+    <p class="sub">What the paid services behind the assistant have cost: Claude Haiku (AI answer help) and ElevenLabs (natural voice).</p>
   </div>
-  <div class="page-actions"></div>
+  <div class="page-actions"><span class="hint" id="updated"></span></div>
 </header>
+<section aria-labelledby="spend-h" data-tour="api-spend"><h2 id="spend-h" class="sr-only">Spend summary</h2>
+  <div class="grid stats spend" id="spend"><p class="hint" role="status"><span class="v360-loading"><span class="v360-eye" aria-hidden="true"></span><span>Loading spend…</span></span></p></div>
+  <p class="hint" id="spend-note"></p>
+</section>
 <section class="card" data-tour="voice-switch" id="voice-card"><h2>Natural voice (ElevenLabs)</h2>
   <p class="hint">The assistant can speak with a natural ElevenLabs voice instead of the listener's own browser voice. ElevenLabs charges per character spoken.</p>
-  <dl class="kv" id="voice-status"><dt>Status</dt><dd>Loading…</dd></dl>
+  <dl class="kv" id="voice-status"><dt>Status</dt><dd><span class="v360-loading"><span class="v360-eye" aria-hidden="true"></span><span>Loading…</span></span></dd></dl>
   <div class="switch-row">
     <label class="switch"><input type="checkbox" id="voice-on" role="switch" disabled><span class="slider" aria-hidden="true"></span><span id="voice-label">Natural voice off</span></label>
     <button type="button" class="btn sm" id="voice-sample" hidden>▶ Play sample</button>
@@ -34,7 +38,7 @@
 </section>
 <section class="card" id="plan-card"><h2>Natural voice: your ElevenLabs plan</h2>
   <p class="hint">ElevenLabs charges in credits. The plan buys a set number of credits each month, and every character the voice speaks uses some of them.</p>
-  <dl class="kv" id="plan-facts"><dt>Plan</dt><dd>Loading…</dd></dl>
+  <dl class="kv" id="plan-facts"><dt>Plan</dt><dd><span class="v360-loading"><span class="v360-eye" aria-hidden="true"></span><span>Loading…</span></span></dd></dl>
   <h3>Plan ahead</h3>
   <div class="calc">
     <label class="fl" for="calc-conv">Conversations a month</label>
@@ -55,10 +59,10 @@
     <span id="ai-msg" role="status" class="hint"></span>
   </fieldset>
   <p class="hint" id="ai-help"></p>
-  <dl class="kv" id="ai-status"><dt>Status</dt><dd>Loading…</dd></dl>
+  <dl class="kv" id="ai-status"><dt>Status</dt><dd><span class="v360-loading"><span class="v360-eye" aria-hidden="true"></span><span>Loading…</span></span></dd></dl>
   <p class="hint">Measured from each reply's own token count. The Anthropic Console's usage page is the bill of record, and its workspace spend limit is the hard cap.</p>
 </section>
-<section class="card" data-tour="cost-table"><div class="table-wrap"><table class="t" id="cost-table"><thead><tr><th>Service</th><th>What it's using</th><th>Usage</th><th class="n">Estimate</th></tr></thead><tbody></tbody></table></div>
+<section class="card" data-tour="cost-table"><h2>Last 30 days by service</h2><div class="table-wrap"><table class="t" id="cost-table"><thead><tr><th>Service</th><th>What it's using</th><th>Usage</th><th class="n">Estimate</th></tr></thead><tbody><tr class="loading-row"><td colspan="4"><p class="hint" role="status"><span class="v360-loading"><span class="v360-eye" aria-hidden="true"></span><span>Loading…</span></span></p></td></tr></tbody></table></div>
 <p class="hint">Estimates only. Hosting (Vercel) is billed on the plan, not per conversation. AI calls are priced from their measured tokens; <code>V360_COST_PER_AI_CALL_USD</code> only prices calls to a model without a known price. Natural voice is priced from your ElevenLabs plan (set <code>V360_TTS_PLAN_USD</code>, <code>V360_TTS_PLAN_CREDITS</code> or <code>V360_TTS_CREDITS_PER_CHAR</code> if the plan changes), and the estimate is the value of the credits used: on a flat plan you pay the plan price either way.</p></section>
 </main>
 </div>

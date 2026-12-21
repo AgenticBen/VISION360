@@ -3,9 +3,26 @@
   "use strict";
   var A = window.V360Admin, el = A.el, $ = function (id) { return document.getElementById(id); };
 
+  var last = null;
   Promise.all([A.api("GET", "/api/admin/overview"), A.api("GET", "/api/requests").catch(function () { return { requests: [] }; }), A.api("GET", "/api/changelog").catch(function () { return { entries: [] }; })])
-    .then(function (r) { render(r[0], r[1].requests, r[2].entries); })
-    .catch(function (e) { $("updated").textContent = "Couldn't load: " + e.message; });
+    .then(function (r) { last = r; render(r[0], r[1].requests, r[2].entries); })
+    .catch(function (e) { $("updated").textContent = "Couldn't load: " + e.message; $("needs").textContent = "Couldn't load: " + e.message; $("stats").textContent = ""; });
+  // The "taking an assessment now" number goes stale fast: refresh it every
+  // minute while the tab is visible.
+  setInterval(function () {
+    if (document.hidden || !last) return;
+    A.api("GET", "/api/admin/overview").then(function (o) { last[0] = o; render(o, last[1].requests, last[2].entries); }).catch(function () {});
+  }, 60000);
+
+  function money(x) { return x == null ? "Needs a price" : x === 0 ? "$0.00" : x < 0.01 ? "$" + x.toFixed(4) : "$" + x.toFixed(2); }
+  function liveLabel(l) {
+    var b = l.byTool || {}, parts = [];
+    if (b.assistant) parts.push(b.assistant + " Resource Assistant");
+    if (b.assessment) parts.push(b.assessment + " Vision Assessment");
+    if (b.screenCheck) parts.push(b.screenCheck + " screen check" + (b.screenCheck === 1 ? "" : "s"));
+    if (b.form) parts.push(b.form + " other form" + (b.form === 1 ? "" : "s"));
+    return "taking an assessment now (active in the last " + l.minutes + " min)" + (parts.length ? ": " + parts.join(", ") : "");
+  }
 
   function render(o, reqs, log) {
     $("updated").textContent = "Updated " + A.when(o.generatedAt);
@@ -30,6 +47,8 @@
 
     var stats = [[u.conversations, "conversations started"], [u.byMode.voice, "by voice"], [u.byMode.text, "by typing"], [u.summariesConfirmed, "confirmed their summary"], [u.completed, "reached suggestions"], [sent, "plan emails sent"], [u.staffRequests, "asked for staff follow-up"]];
     var box = $("stats"); box.textContent = "";
+    if (o.live) box.appendChild(el("div", { class: "stat live" + (o.live.count ? " on" : "") }, [el("div", { class: "num", text: String(o.live.count) }), el("div", { class: "lbl", text: liveLabel(o.live) })]));
+    if (o.spend) box.appendChild(el("a", { class: "stat stat-link", href: "/admin/costs/" }, [el("div", { class: "num", text: money(o.spend.allTime.totalUsd) }), el("div", { class: "lbl", text: "API spend, all time (Haiku and ElevenLabs) →" })]));
     stats.forEach(function (s) { box.appendChild(el("div", { class: "stat" }, [el("div", { class: "num", text: String(s[0]) }), el("div", { class: "lbl", text: s[1] })])); });
     // Screen settings check, this calendar month: time taken and staff time.
     if (sc && (sc.on || sc.started)) {

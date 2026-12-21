@@ -11,7 +11,14 @@
   var GROUP = { mock_written: "sent", provider_accepted: "sent", delivered: "sent", bounced: "failed", failed: "failed" };
   var CHIP = { mock_written: ["Mock written", "ok"], provider_accepted: ["Accepted by email service", "ok"], delivered: ["Delivered", "ok"], bounced: ["Bounced", "bad"], failed: ["Failed", "bad"], queued: ["Queued", "sky"], retrying: ["Retrying", "amber"], cancelled: ["Cancelled", "strike"] };
   var KIND = { email_plan: ["plan", "Plan to person"], email_staff: ["staff", "Staff alert"], org_referral_email: ["org", "Referral to organization"] };
-  function load() { A.api("GET", "/api/admin/overview").then(function (o) { all = o.emails; render(); }); }
+  function load() {
+    A.loadingRow(document.querySelector("#email-table tbody"), 7, "Loading emails…");
+    document.getElementById("count").textContent = "";
+    A.api("GET", "/api/admin/overview").then(function (o) { all = o.emails; render(); }).catch(function (e) {
+      var tb = document.querySelector("#email-table tbody"); tb.textContent = "";
+      tb.appendChild(el("tr", null, [el("td", { colspan: "7", text: "Couldn't load emails: " + e.message })]));
+    });
+  }
   function syncHash() {
     var parts = []; if (filter !== "all") parts.push(filter); if (kind !== "all") parts.push("kind=" + kind);
     history.replaceState(null, "", parts.length ? "#" + parts.join("&") : location.pathname);

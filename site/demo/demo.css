@@ -92,6 +92,11 @@ html[data-theme="blue"], html[data-theme="dark"], html[data-theme="high"] { --bt
 .status[data-state="speaking"] .status-dot { background: var(--accent); }
 .status[data-state="thinking"] .status-dot { background: var(--warn-ink); }
 .status[data-state="disconnected"] .status-dot, .status[data-state="error"] .status-dot { background: var(--bad-ink); }
+/* Listening is easy to see (Dec 21): a bigger dot with a ring that pulses
+   (a steady ring when the person prefers less motion), in both tools. */
+.status[data-state="listening"] .status-dot, .listen-status[data-state="listening"] .status-dot { width: 1.3rem; height: 1.3rem; box-shadow: 0 0 0 4px var(--ok-ink); animation: v360-listen 1.6s ease-in-out infinite; }
+@keyframes v360-listen { 0%, 100% { box-shadow: 0 0 0 3px var(--ok-ink); } 50% { box-shadow: 0 0 0 9px transparent; } }
+@media (prefers-reduced-motion: reduce) { .status[data-state="listening"] .status-dot, .listen-status[data-state="listening"] .status-dot { animation: none; box-shadow: 0 0 0 4px var(--ok-ink); } }
 .voice-controls { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.8rem; }
 
 .log-wrap { position: relative; }

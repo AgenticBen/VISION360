@@ -28,6 +28,7 @@
 .pair-side[disabled] { cursor: default; opacity: 0.8; }
 .pair-tag { display: block; font-family: var(--font-heading, inherit); font-weight: 800; font-size: 1rem; letter-spacing: 0.08em; text-transform: uppercase; margin: 0 0 0.3rem; }
 .tag-narrow { display: none; }
+.pair-desc { display: block; font-weight: 700; font-size: 1.1rem; margin: 0 0 0.6rem; }
 .pair-text { margin: 0; font-size: 1.15rem; line-height: 1.45; }
 .theme-high { background: #000; color: #fff; } .theme-high .pair-tag { color: #ffd24a; }
 .theme-dark { background: #11151b; color: #f1f4f8; } .theme-dark .pair-tag { color: #9cc1ff; }

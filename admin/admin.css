@@ -295,3 +295,10 @@ table.t tr.row-needs .who-cell { font-size: 15.5px; }
 .save-box { border: 2px solid var(--line-2); border-radius: 12px; padding: 4px 16px 14px; margin-top: 16px; background: var(--panel-2); }
 #detail-h { font-size: 24px; margin: 10px 0 2px; }
 #detail-h:focus { outline: none; }
+
+/* Dashboard: live count and the API spend box (a link to the API page). */
+.stat.live.on { border-color: var(--ok, #1b7a3a); border-width: 2px; }
+a.stat-link { color: inherit; text-decoration: none; display: block; }
+a.stat-link:hover .lbl, a.stat-link:focus-visible .lbl { text-decoration: underline; }
+a.stat-link:focus-visible { outline: 3px solid var(--focus, #1a56db); outline-offset: 2px; }
+.loading-row td { border-bottom: 0; }

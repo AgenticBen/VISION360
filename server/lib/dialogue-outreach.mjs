@@ -74,10 +74,10 @@ export function createOutreachDialogue(h) {
     const w = h.whoFor(session);
     if (!w.self && w.name) {
       st.outreach.helper = st.names.caller || null;
-      return h.reply(session, [`Great. They'll be contacting ${w.name}. What's ${w.name}'s full name? Or say that's fine to use ${w.name}.`], { expect: "name" });
+      return h.reply(session, [`Okay. They'll be contacting ${w.name}. What's ${w.name}'s full name? Or say that's fine to use ${w.name}.`], { expect: "name" });
     }
     const caller = st.names.caller;
-    return h.reply(session, [caller ? `Great. What name should I give them? I can say ${caller}, or you can tell me your full name.` : "Great. What name should I give them? Your full name is best, but a first name is fine."], { expect: "name" });
+    return h.reply(session, [caller ? `What name should I give them? I can say ${caller}, or you can tell me your full name.` : "What name should I give them? Your full name is best, but a first name is fine."], { expect: "name" });
   }
 
   function askContact(session) {

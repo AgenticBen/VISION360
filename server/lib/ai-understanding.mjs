@@ -52,7 +52,7 @@ export function aiMode(env) {
   return "off";
 }
 
-// The admin switch (Admin > Estimated costs) wins over the Vercel setting.
+// The admin switch (Admin > API) wins over the Vercel setting.
 export function withAiSetting(env, mode) {
   return ["off", "shadow", "on"].includes(mode) ? { ...env, V360_AI_UNDERSTANDING: mode } : env;
 }

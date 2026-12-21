@@ -391,6 +391,18 @@ export function openStore(file) {
         aiTimeouts: Number(failed.t) || 0,
       };
     },
+    // Conversations someone is in right now: started, or answered a question,
+    // since the cutoff, and not finished yet. Staff edits don't count (they
+    // also move updated_at), so the answer log is the clock.
+    liveSessions(sinceIso) {
+      return q(`SELECT s.id, s.flow_id, s.flow_title FROM sessions s
+        WHERE (s.created_at >= ? OR EXISTS (SELECT 1 FROM answer_events a WHERE a.session_id = s.id AND a.at >= ?))
+          AND NOT EXISTS (SELECT 1 FROM audit_events e WHERE e.session_id = s.id AND e.event = 'session_completed')`).all(sinceIso, sinceIso);
+    },
+    firstSessionAt() {
+      const r = q(`SELECT MIN(created_at) t FROM sessions`).get();
+      return (r && r.t) || null;
+    },
     adminUsage(sinceIso) {
       const one = (sql, ...a) => Number(Object.values(q(sql).get(...a) || { n: 0 })[0] || 0);
       const sessions = q(`SELECT id, created_at, channels FROM sessions WHERE created_at >= ?`).all(sinceIso);

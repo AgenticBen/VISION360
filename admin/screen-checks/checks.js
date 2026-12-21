@@ -48,6 +48,7 @@
   function loadList() {
     $("detail").hidden = true; $("list").hidden = false;
     var show = $("f-show").value;
+    A.loadingRow($("rows"), 9, "Loading requests…");
     api("GET", "/api/admin/checks?filter=" + encodeURIComponent(show)).then(function (j) {
       var tb = $("rows"); tb.textContent = "";
       selected.clear(); syncBulk();
@@ -98,6 +99,10 @@
   function openCheck(id) {
     current = id; openedAt = Date.now();
     history.replaceState(null, "", location.pathname + location.search + "#" + id);
+    $("list").hidden = true; $("detail").hidden = false;
+    $("detail-h").textContent = "Screen check";
+    $("detail-body").textContent = "";
+    $("detail-body").appendChild(A.loading("Loading this request…", true));
     api("GET", "/api/admin/checks/" + id).then(render).catch(function (e) { alert(e.message); });
   }
   // The colored box at the top of one request: reviewed or not, and by whom.

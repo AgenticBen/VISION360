@@ -19,34 +19,36 @@ function playMag(seePx, { cantTell = false } = {}) {
   throw new Error("never finished");
 }
 
-test("magnification: starts small and grows until two are read in a row; recommended is about twice that", () => {
-  assert.equal(C.next("magnification", [], ctx).prompt.px, 12, "starts at the smallest size");
+test("magnification: starts big and gets smaller; a size missed twice is too small; recommended is about twice the smallest read", () => {
+  assert.equal(C.next("magnification", [], ctx).prompt.px, 80, "starts big");
   const { out, trials } = playMag(34);
   assert.equal(out.result.measured_limit, "34");
   assert.equal(out.result.comfort_px, 68);
   assert.equal(out.result.recommended_value, "400", "68px needs 400% (72px)");
   assert.ok(!out.result.flags.includes("needs_magnifier_or_zoom"), "400% is enough");
-  assert.deepEqual(trials.map((t) => t.px), [12, 15, 18, 22, 28, 34, 34], "one miss at each size below, then two right");
-  const tiny = playMag(12).out.result;
-  assert.equal(tiny.measured_limit, "12");
-  assert.equal(tiny.recommended_value, "150", "24px fits at 150% (27px)");
-  assert.deepEqual(tiny.flags.filter((f) => f !== "slow_step"), []);
-  const big = playMag(100).out.result;
-  assert.equal(big.recommended_value, "400");
-  assert.ok(big.flags.includes("needs_magnifier_or_zoom"), "200px is more than 400% text");
+  assert.deepEqual(trials.map((t) => t.px), [80, 52, 34, 22, 22, 28, 28, 34, 34], "two sizes down per right answer, two misses at a size go up one, two right there ends it");
+  const tiny = playMag(12);
+  assert.equal(tiny.out.result.measured_limit, "12");
+  assert.equal(tiny.out.result.recommended_value, "150", "24px fits at 150% (27px)");
+  assert.deepEqual(tiny.trials.map((t) => t.px), [80, 52, 34, 22, 15, 12, 12], "good eyesight: seven phrases");
+  assert.deepEqual(tiny.out.result.flags.filter((f) => f !== "slow_step"), []);
+  const big = playMag(100);
+  assert.deepEqual(big.trials.map((t) => t.px), [80, 80, 100, 100], "too small at the start: goes up");
+  assert.equal(big.out.result.recommended_value, "400");
+  assert.ok(big.out.result.flags.includes("needs_magnifier_or_zoom"), "200px is more than 400% text");
 });
 
-test("magnification: 'I can't tell' moves up a size; can't read the largest is flagged", () => {
+test("magnification: 'I can't tell' counts as a miss; can't read the largest is flagged", () => {
   const { out } = playMag(1000, { cantTell: true });
   assert.equal(out.result.measured_limit, null);
-  assert.equal(out.result.tries, C.LADDER_UP.length, "one try at each size");
+  assert.equal(out.result.tries, 10, "two tries at 80, 100, 128, 160 and 200px");
   assert.ok(out.result.flags.includes("could_not_read_largest"));
   assert.ok(out.result.flags.includes("needs_magnifier_or_zoom"));
   assert.equal(out.result.recommended_value, "400");
   assert.match(C.describe("magnification", out.result), /could not read the largest text \(200px\)/);
 });
 
-test("magnification: a miss after one right moves up; spoken variants and typing count", () => {
+test("magnification: one miss gets a second try at the same size; spoken variants, other guesses and typing count", () => {
   assert.ok(C.wordMatches("I see bred", "bread", { bread: ["bred"] }));
   assert.ok(C.wordMatches("  APPLE. ", "apple"));
   assert.ok(C.wordMatches("it says house", "house"));
@@ -54,11 +56,21 @@ test("magnification: a miss after one right moves up; spoken variants and typing
   const p1 = C.next("magnification", [], ctx).prompt;
   const t1 = C.cleanTrial("magnification", { answer: p1.word }, p1);
   const p2 = C.next("magnification", [t1], ctx).prompt;
-  assert.equal(p2.px, 12, "one right: the same size again");
+  assert.equal(p2.px, 52, "one right: two sizes smaller");
   const t2 = C.cleanTrial("magnification", { answer: "nope" }, p2);
   const p3 = C.next("magnification", [t1, t2], ctx).prompt;
-  assert.equal(p3.px, 15, "then a miss: one size bigger");
+  assert.equal(p3.px, 52, "one miss: the same size again");
   assert.notEqual(p1.word, p2.word, "a new word each time");
+  // The best guess was wrong but another guess was right: that counts.
+  const t3 = C.cleanTrial("magnification", { answer: "nope", alts: ["", p3.word, 7] }, p3);
+  assert.deepEqual(t3.alts, [p3.word], "only non-empty text guesses are kept");
+  assert.equal(C.next("magnification", [t1, t2, t3], ctx).prompt.px, 34, "right through another guess: keeps getting smaller");
+  assert.equal(C.cleanTrial("magnification", { answer: "x" }, p3).alts, undefined, "no guesses sent, none kept");
+});
+
+test("magnification: a check started on the Nov 10 growing order still adds up", () => {
+  const grow = [{ px: 12, word: "apple", answer: "x" }];
+  assert.equal(C.next("magnification", grow, ctx).prompt.px, 15, "a miss still moves up one size");
 });
 
 test("magnification: a check started with the first, shrinking version still adds up", () => {
@@ -70,11 +82,15 @@ test("magnification: a check started with the first, shrinking version still add
   assert.equal(going.prompt.px, 60, "keeps shrinking");
 });
 
-test("pictures: start small and grow too", () => {
+test("pictures: start big and get smaller too", () => {
   const first = C.next("pictures", [], ctx).prompt;
-  assert.equal(first.px, 14);
+  assert.equal(first.px, 96);
+  const right = [C.cleanTrial("pictures", { answer: first.picture }, first)];
+  assert.equal(C.next("pictures", right, ctx).prompt.px, 56, "two sizes smaller");
   const t = [C.cleanTrial("pictures", { cant_tell: true }, first)];
-  assert.equal(C.next("pictures", t, ctx).prompt.px, 18);
+  assert.equal(C.next("pictures", t, ctx).prompt.px, 96, "one miss: the same size again");
+  const grow = [{ px: 14, picture: "house", answer: "x" }];
+  assert.equal(C.next("pictures", grow, ctx).prompt.px, 18, "the Nov 10 growing order still adds up");
 });
 
 test("speech rate: starts at normal, steps with faster/slower, keeps on 'keep'", () => {
@@ -193,7 +209,7 @@ test("magnification shows phrases when the wording has them", () => {
   const trials = [];
   for (let i = 0; i < 60; i++) {
     const r = C.next("magnification", trials, c2);
-    if (r.done) { assert.equal(r.result.measured_limit, "28", "24px is not on the growing ladder: the first size at or above it"); assert.equal(r.result.recommended_value, "400"); return; }
+    if (r.done) { assert.equal(r.result.measured_limit, "28", "24px is not on the ladder: the first size at or above it"); assert.equal(r.result.recommended_value, "400"); return; }
     assert.ok(phrases.includes(r.prompt.word), "a phrase is shown");
     trials.push(C.cleanTrial("magnification", r.prompt.px >= 24 ? { answer: r.prompt.word } : { cant_tell: true }, r.prompt));
   }
