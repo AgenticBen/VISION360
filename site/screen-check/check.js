@@ -1055,7 +1055,12 @@
       onN: sizes ? function () { go("none"); } : null,
       onDigit: function (k) { if (choices[k - 1]) go(choices[k - 1]); },
       speak: sizes ? C.say.cursorSizeIntro : C.say.cursorColorIntro,
-      onCommand: function (c) { if (sizes && c.cmd === "cant_tell") { go("none"); return true; } return false; },
+      onCommand: function (c, t) {
+        if (sizes && c.cmd === "cant_tell") { go("none"); return true; }
+        // "Yellow" here is the yellow pointer, not yellow text on black.
+        if (!sizes && choices.indexOf("yellow") !== -1 && c.cmd === "theme" && c.value === "high" && /\byellow\b/.test(norm(t)) && !/\bblack\b/.test(norm(t))) { go("yellow"); return true; }
+        return false;
+      },
       listen: function onAns(t, n) {
         var words = n.split(" ");
         for (var i = 0; i < words.length; i++) if (NUMBER_WORDS[words[i]] && choices[NUMBER_WORDS[words[i]] - 1]) return go(choices[NUMBER_WORDS[words[i]] - 1]);
