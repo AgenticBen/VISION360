@@ -50,7 +50,7 @@ test("a person runs the whole check, sees only their own result, and settings ar
   assert.equal((await call(app, "POST", `/api/check/${s.json.id}/step`, { setting: "contrast" }, bearer("wrong"))).status, 404);
   // The word is only sent for the trial being shown.
   const first = await call(app, "POST", `/api/check/${s.json.id}/step`, { setting: "magnification" }, bearer(s.json.token));
-  assert.equal(first.json.prompt.px, 12, "starts small");
+  assert.equal(first.json.prompt.px, 80, "starts big");
   assert.ok(first.json.prompt.word);
   await runAll(app, s.json);
   const again = await call(app, "POST", `/api/check/${s.json.id}/trial`, { setting: "contrast", trial: { answer: "left" } }, bearer(s.json.token));

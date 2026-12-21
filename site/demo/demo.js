@@ -532,6 +532,8 @@
 
   function startSession(mode) {
     stopPreListen();
+    // Keep the screen awake for the whole conversation (keep-awake.js).
+    if (window.V360KeepAwake) window.V360KeepAwake.on();
     app.mode = mode;
     $("start").hidden = true;
     $("convo").hidden = false;
@@ -595,7 +597,7 @@
     app.busy = true;
     var payload = app.queue.shift();
     setStatus("thinking");
-    stopListening(true);
+    hushListening();
     var attempt = 0;
     (function go() {
       api("POST", "/api/session/" + app.sessionId + "/turn", payload).then(function (j) {
@@ -625,6 +627,23 @@
   function discardSpeech() {
     voice.finalText = ""; voice.interimText = "";
     clearSilenceTimer(); clearPending();
+    // Words still being recognized belong to what came before: drop them too.
+    if (voice.seen) for (var k in voice.seen) voice.seen[k] = true;
+  }
+  // The microphone stays on for the whole voice session (Dec 21: restarting it
+  // after each reply lost the first words). Words are ignored while the
+  // assistant talks (unless "Let me interrupt by talking" is on), while it's
+  // thinking, and for a moment after it stops talking, so it doesn't answer
+  // its own voice. Each piece of speech is judged once, when it starts.
+  var ECHO_TAIL_MS = 500;
+  function micGated() {
+    return (voice.speaking && !settings.bargeIn) || app.busy || Date.now() < (voice.quietUntil || 0);
+  }
+  // Keep the microphone on but forget anything half-heard.
+  function hushListening() {
+    discardSpeech();
+    $("done-talking").hidden = true;
+    startListening();
   }
   function applyTurn(turn, state) {
     if (state) { app.state = state; app.revision = state.revision; }
@@ -666,6 +685,11 @@
 
   function afterAssistant() {
     if (app.ended) return;
+    voice.quietUntil = Date.now() + ECHO_TAIL_MS;
+    // If the microphone is still inside a piece of speech that began while
+    // the assistant was talking, start a fresh capture so the person's answer
+    // isn't swallowed into it (onend restarts listening).
+    if (voice.listening && voice.gatedLive && voice.rec) { voice.gatedLive = false; try { voice.rec.abort(); } catch (e) {} }
     if (app.endAfterSpeech) { app.endAfterSpeech = false; finishSession(false); return; }
     if (app.mode === "voice" && voice.on && !voice.muted) startListening();
     else if (app.mode === "voice" && voice.muted) setStatus("paused");
@@ -1096,14 +1120,22 @@
     r.maxAlternatives = 1;
     r.onresult = function (ev) {
       var interim = "", fin = "";
+      var seen = voice.seen || (voice.seen = {});
       for (var i = ev.resultIndex; i < ev.results.length; i++) {
+        if (!(i in seen)) seen[i] = micGated();
+        if (seen[i]) continue;  // started while the assistant was talking or thinking
         var t = ev.results[i][0].transcript;
         if (ev.results[i].isFinal) fin += t; else interim += t;
       }
       if (voice.speaking && settings.bargeIn && (interim + fin).trim().split(/\s+/).length >= 2) {
         stopSpeaking("barge-in");
       }
+      // Is an ignored piece still open (the browser may run the person's
+      // first words straight on from the assistant's voice)?
+      voice.gatedLive = false;
+      for (var j = 0; j < ev.results.length; j++) if (seen[j] && !ev.results[j].isFinal) voice.gatedLive = true;
       if (fin || interim) voice.heardAnything = true;
+      if (!fin && !interim) return;
       if (fin) voice.finalText = (voice.finalText + " " + fin).trim();
       voice.interimText = interim.trim();
       showPending((voice.finalText + " " + interim).trim());
@@ -1145,12 +1177,11 @@
       if (text) {
         clearPending();
         sendTurn({ text: text }, { text: text, voice: true });
-        return;
-      }
-      clearPending();
-      // Keep listening while the session is in voice mode and the person hasn't muted.
-      if (voice.on && !voice.muted && !voice.speaking && !app.busy && app.mode === "voice" && !app.ended) {
-        setTimeout(function () { if (voice.on && !voice.muted && !voice.speaking && !app.busy && !voice.listening) startListening(); }, 250);
+      } else clearPending();
+      // Keep the microphone on for the whole voice session; micGated() decides
+      // which words count.
+      if (voice.on && !voice.muted && app.mode === "voice" && !app.ended) {
+        setTimeout(function () { if (voice.on && !voice.muted && app.mode === "voice" && !app.ended && !voice.listening) startListening(); }, 150);
       }
     };
     return r;
@@ -1188,14 +1219,15 @@
   }
 
   function startListening(resume) {
-    if (!voice.on || voice.muted || voice.listening || app.ended) return;
-    if (voice.speaking && !settings.bargeIn) return;
+    if (!voice.on || voice.muted || app.ended) return;
+    if (voice.listening) { if (!voice.speaking && !app.busy) setStatus("listening"); return; }
     try {
       voice.rec = voice.rec || makeRecognizer();
       if (!resume) { voice.finalText = ""; voice.interimText = ""; voice.turnOver = false; }
+      voice.seen = {};  // a new capture numbers its pieces of speech from 0 again
       voice.rec.start();
       voice.listening = true;
-      if (!voice.speaking) setStatus("listening");
+      if (!voice.speaking && !app.busy) setStatus("listening");
     } catch (e) { /* already started */ }
   }
 
@@ -1238,7 +1270,7 @@
     voice.speakingTurn = turnId;
     speakingUi(true);
     setStatus("speaking");
-    if (!settings.bargeIn) stopListening(true); else startListening();
+    hushListening();
     getAudio(text, turnId)
       .then(function (r) { if (!r.ok) throw new Error("tts " + r.status); return r.blob(); })
       .then(function (blob) {
@@ -1271,7 +1303,7 @@
     voice.spokenChars = 0;
     speakingUi(true);
     setStatus("speaking");
-    if (!settings.bargeIn) stopListening(true); else startListening();
+    hushListening();
     var i = 0;
     (function next() {
       if (!voice.speaking || voice.speakingTurn !== turnId) return;
@@ -1408,6 +1440,7 @@
 
   function finishSession(userEnded) {
     app.ended = true;
+    if (window.V360KeepAwake) window.V360KeepAwake.off();
     stopSpeaking("end", true);
     stopListening();
     voice.on = false;
