@@ -17,7 +17,7 @@ import { createHash } from "node:crypto";
 import {
   interpretAnswer, extractMany, detectGlobal, yesNo, strictConfirm, findCorrectionTarget, mentionedTopics,
   looksLikeCorrection, parseEmail, parseName, spellEmail, normalize,
-  isTyped, formatTyped, interpretTyped, spellPhone, parsePhone, spokenDigits, goBackIntent, listStepsIntent, stepNumber,
+  isTyped, formatTyped, interpretTyped, spellPhone, parsePhone, spokenDigits, withoutLeadingNo, goBackIntent, listStepsIntent, stepNumber,
 } from "./understand.mjs";
 import { corpusView, flowMeta } from "./corpus.mjs";
 import { buildResults, resultsSpeech } from "./results.mjs";
@@ -542,7 +542,9 @@ export function createDialogue(ctx) {
   }
 
   // -------------------------------------------------------------- corrections
-  function tryCorrection(session, text, { requireCue }) {
+  // noteSame: when the change matches what is already there, say so (unchanged)
+  // instead of claiming something was changed.
+  function tryCorrection(session, text, { requireCue, noteSame = false }) {
     const corpus = C(session);
     if (requireCue && !looksLikeCorrection(text)) return null;
     const askable = answersOf(session).map((a) => a.questionId);
@@ -557,15 +559,22 @@ export function createDialogue(ctx) {
     const interp = target.interpretation;
     const settled = (i) => i.kind === "answer" || i.kind === "unknown" || i.kind === "declined";
     if (settled(interp)) {
+      let changed = false;
       const apply = (qid, it) => {
         const qq = q(corpus, qid);
         // "She also needs help with reading": add to a pick-several answer
         // instead of replacing what was there.
         const before = answersOf(session).find((a) => a.questionId === qid);
         let value = it.value ?? null;
-        if (qq.type === "multi" && it.kind === "answer" && before && before.kind === "answer" && /\b(also|too|as well|add|plus)\b/i.test(text)) {
+        // The help they want is added to as well ("I need help with cooking"),
+        // unless they say to swap it, so nothing they asked for is lost.
+        const adding = /\b(also|too|as well|add|plus)\b/i.test(text) || (qid === "goals" && !/\b(instead|only|just|not|change|rather)\b/i.test(text));
+        if (qq.type === "multi" && it.kind === "answer" && before && before.kind === "answer" && adding) {
           value = [...new Set([...[].concat(before.value || []), ...[].concat(value || [])])];
         }
+        const same = before && before.kind === it.kind && JSON.stringify([].concat(before.value ?? []).slice().sort()) === JSON.stringify([].concat(value ?? []).slice().sort()) && (before.detail || null) === (it.detail || null);
+        if (noteSame && same) return lineFor(session, before);
+        changed = true;
         setAnswer(session, qid, it.kind, value, "correction", it.detail || null);
         session.work.answerEvent(qid, "corrected", value, it.kind, session.revision);
         const now = answersOf(session).find((a) => a.questionId === qid);
@@ -581,6 +590,7 @@ export function createDialogue(ctx) {
         done.push(more.questionId);
         lines.push(apply(more.questionId, more.interpretation));
       }
+      if (!changed) return { unchanged: true, line: joinList(lines) };
       return { applied: true, questionId: target.questionId, ack: `Okay, I've changed that — ${lines.join("; ")}.` };
     }
     // We know which question, not the new value: ask it again.
@@ -843,7 +853,9 @@ export function createDialogue(ctx) {
         return resumeAfterAside(session, ["Okay, I'll keep that as it is.", "Now, back to where we left off."]);
       }
       const question = q(corpus, st.pending.questionId);
-      const interp = input.choice && input.choice.questionId === question.id ? choiceInterp(question, input.choice.value) : settlePlan(interpretAnswer(text, question, { geography: corpus.geography, aiEmail: turnAi.email, attempts: (st.unclearCount[question.id] || 0) }), st.pending.company);
+      const offered = st.pending.clarifyOptions ? { options: st.pending.clarifyOptions, year: st.pending.year || null } : null;
+      let interp = input.choice && input.choice.questionId === question.id ? choiceInterp(question, input.choice.value) : settlePlan(interpretAnswer(text, question, { geography: corpus.geography, aiEmail: turnAi.email, attempts: (st.unclearCount[question.id] || 0), clarify: offered }), st.pending.company);
+      if (offered) interp = settleRepeat(question, interp);
       if (interp.kind === "ambiguous") return clarify(session, question, interp, st.pending);
       if (interp.kind === "invalid") return reply(session, [interp.reason, askOpen(question, whoFor(session))], { expect: "answer", question: questionPayload(question, whoFor(session)) });
       if (question.required === true && ["skipped", "declined", "unknown"].includes(interp.kind)) return reply(session, ["I need this one for the form.", askOpen(question, whoFor(session))], { expect: "answer", question: questionPayload(question, whoFor(session)) });
@@ -895,7 +907,7 @@ export function createDialogue(ctx) {
     const hello = name ? `Nice to meet you, ${name}!` : "No problem.";
     // What the assistant does, before the first question (testers found
     // "tell me what's going on" too vague, Dec 21).
-    return reply(session, [hello, "Here's how this works. I'll ask a few short questions about the vision loss and what help is needed. Then I'll suggest local services that fit, and how to reach them.", "To start, is this for you or for someone else? And what kind of help are you looking for?"], { expect: "free" });
+    return reply(session, [hello, "Here's how this works. I'll ask a few short questions about the vision loss and what help is needed. Then I'll suggest local services that fit, and how to reach them. Just talk to me the way you'd talk to a person.", "To start, is this for you or for someone else? And what kind of help are you looking for?"], { expect: "free" });
   }
 
   function resumeAfterAside(session, lead) {
@@ -979,13 +991,20 @@ export function createDialogue(ctx) {
     return interp;
   }
 
+  function settleRepeat(question, interp) {
+    if (interp.kind !== "ambiguous") return interp;
+    if (question.id === "eye_exam_recency") return { kind: "answer", value: "more_than_year" };
+    if (interp.options.length === 2 && interp.options.includes("often") && interp.options.includes("sometimes")) return { kind: "answer", value: "sometimes" };
+    return interp;
+  }
+
   function clarify(session, question, interp, keepPending) {
     const corpus = C(session);
     const names = interp.options.map((v) => optionLabel(question, v));
     const reason = interp.reason ? `Just to check: ${interp.reason}.` : "Just to check.";
     const w = whoFor(session);
     session.state.pending = keepPending && keepPending.type === "reask_for_correction"
-      ? { ...keepPending, clarifyOptions: interp.options, company: interp.company || null }
+      ? { ...keepPending, clarifyOptions: interp.options, year: interp.year || null, company: interp.company || null }
       : { type: "clarify", questionId: question.id, options: interp.options, year: interp.year || null, company: interp.company || null };
     const qp = questionPayload(question, w);
     // Eye exam dates are worked out from today's date; only an answer right
@@ -994,6 +1013,9 @@ export function createDialogue(ctx) {
     if (interp.planName) {
       const line = sayFor(question.plan_names_voice || PLAN_KIND_ASK, w);
       return reply(session, [interp.company ? line.replace(/^Thanks\./, `Okay, ${interp.company}.`) : line], { expect: "answer", question: { ...qp, options: qp.options.filter((o) => interp.options.includes(o.value) || o.value === "not_sure") } });
+    }
+    if (interp.legal) {
+      return reply(session, ["Okay. Is it about a military discharge, a disability service or accommodation that was turned down, or something else?"], { expect: "answer", question: qp });
     }
     return reply(session, [reason, yearLine || `Which is closer: ${joinList(names, "or")}?`], {
       expect: "answer",
@@ -1023,9 +1045,9 @@ export function createDialogue(ctx) {
       if (nq) {
         const w = whoFor(session);
         const interp = interpretAnswer(text, nq, { geography: corpus.geography });
-        if (input && input.action === "answer_section") return reply(session, ["Okay.", askOpen(nq, w)], { expect: "answer", question: questionPayload(nq, w) });
+        if (input && input.action === "answer_section") return reply(session, ["Okay. You can say skip on any of these.", askOpen(nq, w)], { expect: "answer", question: questionPayload(nq, w) });
         if (interp.kind === "answer" && yesNo(text) !== "yes") return handleAnswerText(session, text, input);
-        return reply(session, ["Okay.", askOpen(nq, w)], { expect: "answer", question: questionPayload(nq, w) });
+        return reply(session, ["Okay. You can say skip on any of these.", askOpen(nq, w)], { expect: "answer", question: questionPayload(nq, w) });
       }
       return askNext(session);
     }
@@ -1114,6 +1136,9 @@ export function createDialogue(ctx) {
         if (narrowed.length === 1) interp = { kind: "answer", value: narrowed[0] };
       }
     }
+    // The same "which is it?" twice gets the same answer twice ("it's been a
+    // year"), so take the likelier side, say it back, and move on.
+    if (clarifying) interp = settleRepeat(question, interp);
     const ai = turnAi.interp;
     if (interp.kind === "unclear" && ai && ai.questionId === question.id && ai.kind !== "unclear") {
       // Only the current question, and only what the rules couldn't read.
@@ -1263,13 +1288,24 @@ export function createDialogue(ctx) {
       }
       return confirmRecap(session);
     }
-    const corr = tryCorrection(session, text, { requireCue: false });
+    const corr = tryCorrection(session, withoutLeadingNo(text), { requireCue: false, noteSame: true });
     if (corr && corr.applied) return afterCorrection(session, corr.ack);
+    if (corr && corr.unchanged) {
+      st.recapAwaitingChange = false;
+      return reply(session, [`I already have that ${corr.line}.`, "Is the rest right? Say yes, or tell me what to change."], { expect: "confirm_recap", recap: recapPayload(session) });
+    }
     if (corr) return corr;
     const yn = yesNo(text);
+    // Already asked "what should I change?" and still can't tell: read the
+    // answers out by number, so one number or name picks the one to fix.
+    if (st.recapAwaitingChange) {
+      st.recapAwaitingChange = false;
+      st.pending = { type: "go_back", resumePhase: "recap" };
+      return reply(session, ["Let's find it together.", `Here's what I have. ${stepsSpeech(stepsOf(session))}`, "Which one should I change? Say its number or its name, or say carry on if it's all right."], { expect: "go_back", steps: stepsOf(session) });
+    }
     if (yn === "no" || yn === "mixed") {
       st.recapAwaitingChange = true;
-      return reply(session, ["No problem. What should I change? For example, you could say: change the county to Gaston. You can also use the Change buttons."], { expect: "free", recap: recapPayload(session) });
+      return reply(session, ["No problem. What should I change? Just say it the way it should be, like \"I live in Gaston\" or \"I'm 76\". Or name the part that's wrong, like insurance."], { expect: "free", recap: recapPayload(session) });
     }
     if (isForm(session)) return reply(session, ["I just need a clear yes before I send this. Does the summary sound right? Say yes, or use the Change buttons to fix anything."], { expect: "confirm_recap", recap: recapPayload(session) });
     return reply(session, ["I just need a clear yes before I suggest anything. Does the summary sound right? Say yes, or tell me what to change."], { expect: "confirm_recap", recap: recapPayload(session) });

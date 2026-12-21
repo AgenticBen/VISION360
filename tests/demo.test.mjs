@@ -144,11 +144,7 @@ test("a correction that sounds like yes is applied, not taken as confirmation", 
   assert.equal(r.state.phase, "recap");
   assert.equal(eyeDoctor(r), "none");
   // "I do ..." contains a yes-word, but it names an answer: it is a correction.
-  // The wording isn't a clear yes/no, so the eye-doctor question is asked again.
-  const c = await say("I do have an eye doctor", { revision: r.state.revision });
-  assert.equal(c.state.results, null, "no suggestions from a correction");
-  assert.match(c.turn.text, /eye doctor/i, "it asks about the eye doctor again");
-  const fixed = await say("yes", { revision: c.state.revision });
+  const fixed = await say("I do have an eye doctor", { revision: r.state.revision });
   assert.equal(eyeDoctor(fixed), "has", "the answer was changed");
   assert.equal(fixed.state.phase, "recap", "the new summary is read back");
   assert.equal(fixed.state.results, null, "still nothing suggested until the summary is confirmed");
@@ -161,10 +157,7 @@ test("after 'what should I change?', the same correction is applied too", async 
   const { say, r } = await runPersona(app, NO_EYE_DOCTOR);
   const ask = await say("no", { revision: r.state.revision });
   assert.match(ask.turn.text, /What should I change/);
-  const c = await say("I do have an eye doctor", { revision: ask.state.revision });
-  assert.equal(c.state.results, null, "no suggestions from a correction");
-  assert.match(c.turn.text, /eye doctor/i, "it asks about the eye doctor again");
-  const fixed = await say("yes", { revision: c.state.revision });
+  const fixed = await say("I do have an eye doctor", { revision: ask.state.revision });
   assert.equal(eyeDoctor(fixed), "has", "the answer was changed");
   assert.equal(fixed.state.results, null);
 });
