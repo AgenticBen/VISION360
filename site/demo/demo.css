@@ -220,9 +220,10 @@ kbd { font: inherit; font-weight: 800; font-size: 0.95rem; padding: 0.1rem 0.6re
   .dbar-body { gap: 0.35em; padding-bottom: 0.6em; }
   .dbar-group { flex-direction: row; align-items: center; gap: 0.5em; width: 100%; }
   .dbar-label { flex: 0 0 4.9em; }
-  .seg { flex: 1; flex-wrap: nowrap; }
-  .seg-btn { flex: 1 1 0; padding: 0.25em 0.3em; font-size: 0.9em; }
-  .seg-btn { padding: 0.25em 0.2em; font-size: 0.85em; }
+  /* Buttons wrap onto a second line rather than push the page sideways
+     (WCAG 1.4.10 reflow; "Standard" was cut to "Standar" on a 390px phone). */
+  .seg { flex: 1; flex-wrap: wrap; min-width: 0; }
+  .seg-btn { flex: 1 1 auto; padding: 0.25em 0.3em; font-size: 0.85em; }
   /* Read aloud and More settings share one row. */
   .dbar-read { width: auto; flex: 1 1 0; }
   .dbar-more { width: auto; flex: 0 0 auto; margin-left: auto; }

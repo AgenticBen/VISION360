@@ -97,6 +97,33 @@ export function createSplitStore(mainStore, dataStore) {
 // The admin store the app uses: Supabase for admin-data when configured.
 export function createAdminStore(env = process.env, opts = {}) {
   const main = createGhStore(env, opts);
-  if (env.V360_SUPABASE_URL && env.V360_SUPABASE_SERVICE_KEY && !String(env.V360_SUPABASE_SERVICE_KEY).startsWith("sb_publishable_")) return createSplitStore(main, createSupabaseDocStore(env, opts.fetch));
-  return main;
+  const store = env.V360_SUPABASE_URL && env.V360_SUPABASE_SERVICE_KEY && !String(env.V360_SUPABASE_SERVICE_KEY).startsWith("sb_publishable_")
+    ? createSplitStore(main, createSupabaseDocStore(env, opts.fetch)) : main;
+  // Remote stores only: a local folder is already instant.
+  return store.kind === "local" && (store.dataKind || "local") === "local" ? store : withReadCache(store, Number(env.V360_READ_CACHE_MS) || 20000);
+}
+
+// Every admin page read the same few files (change requests, change log,
+// workflows) from GitHub or Supabase several times per page load. Reads are
+// kept for a few seconds; any write through this store forgets them at once.
+// Read-modify-write (updateJson) always reads fresh inside the store below.
+export function withReadCache(store, ttlMs = 20000) {
+  const cache = new Map();
+  const key = (ref, file) => ref + "\u0000" + file;
+  const forget = (branch, file) => { if (file) cache.delete(key(branch, file)); else for (const k of [...cache.keys()]) if (k.startsWith(branch + "\u0000")) cache.delete(k); };
+  return {
+    ...store,
+    async readText(ref, file) {
+      const k = key(ref, file);
+      const hit = cache.get(k);
+      if (hit && Date.now() - hit.at < ttlMs) return hit.value;
+      const value = await store.readText(ref, file);
+      cache.set(k, { at: Date.now(), value });
+      return value;
+    },
+    async writeText(branch, file, text, sha, message) { forget(branch, file); try { return await store.writeText(branch, file, text, sha, message); } finally { forget(branch, file); } },
+    async updateJson(branch, file, fn, message, fallback) { forget(branch, file); try { return await store.updateJson(branch, file, fn, message, fallback); } finally { forget(branch, file); } },
+    async commitFiles(branch, files, message) { try { return await store.commitFiles(branch, files, message); } finally { forget(branch); } },
+    clearCache() { cache.clear(); },
+  };
 }

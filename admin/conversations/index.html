@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="referrer" content="no-referrer">
-<title>Responses — VISION360 admin</title>
+<title>Conversations — VISION360 admin</title>
 <link rel="icon" type="image/png" href="/brand/favicon.png">
 <link rel="stylesheet" href="/brand/brand.css">
 <link rel="stylesheet" href="/admin/admin.css">
@@ -17,13 +17,22 @@
 <header class="page-head">
   <div>
     <p class="eyebrow">People</p>
-    <h1>Responses</h1>
-    <p class="sub">Every assistant conversation: answers, suggestions, emails and follow-up requests. Newest first; kept until you delete them.</p>
+    <h1>Conversations</h1>
+    <p class="sub">Every Resource Assistant and Vision Assessment conversation: answers, suggestions, emails and follow-up requests. Newest first; kept until you delete them.</p>
   </div>
   <div class="page-actions"></div>
 </header>
 <section id="list" class="card" data-tour="conversation-list">
+  <div class="tool-bar"><span class="fl" id="tool-label">Tool</span>
+    <div class="seg" role="group" aria-labelledby="tool-label" id="tool-toggle">
+      <button type="button" data-tool="all" aria-pressed="true">All tools<span class="tool-n"></span></button>
+      <button type="button" data-tool="assistant" aria-pressed="false">Resource Assistant<span class="tool-n"></span></button>
+      <button type="button" data-tool="assessment" aria-pressed="false">Vision Assessment<span class="tool-n"></span></button>
+    </div>
+  </div>
+  <p class="hint" id="tool-note" hidden>Full-screen test results are kept separately: <a href="/admin/screen-checks/">open Screen checks</a>. This list shows the question version.</p>
   <form class="filters" id="filters" data-tour="conversation-filter" aria-label="Filter conversations">
+    <input type="hidden" id="f-tool" name="tool" value="all">
     <div><label class="fl" for="f-q">Name</label><input class="inp" type="search" id="f-q" name="q" autocomplete="off" placeholder="Search by name"></div>
     <div><label class="fl" for="f-flow">Workflow</label><select class="inp" id="f-flow" name="flow"><option value="all">All conversations</option></select></div>
     <div><label class="fl" for="f-status">Staff status</label><select class="inp" id="f-status" name="status"><option value="all">Any</option><option value="pending">Pending</option><option value="reviewed">Reviewed</option><option value="needs_follow_up">Needs follow-up</option></select></div>
@@ -37,7 +46,7 @@
     <span id="count" class="hint" role="status"></span>
     <button type="button" class="btn danger" id="del-selected" disabled>Delete selected</button>
   </div>
-  <div class="table-wrap"><table class="t"><thead><tr><th class="ck"><input type="checkbox" id="sel-all" aria-label="Select all shown conversations"></th><th>Updated</th><th>Name</th><th>Workflow</th><th>Stage</th><th>Staff status</th><th>Needs attention</th><th>Email</th><th></th></tr></thead><tbody id="rows"><tr class="loading-row"><td colspan="9"><p class="hint" role="status"><span class="v360-loading v360-loading-lg"><span class="v360-eye" aria-hidden="true"></span><span>Loading conversations…</span></span></p></td></tr></tbody></table></div>
+  <div class="table-wrap"><table class="t"><thead><tr><th class="ck"><input type="checkbox" id="sel-all" aria-label="Select all shown conversations"></th><th>Updated</th><th>Name</th><th>Tool and workflow</th><th>Stage</th><th>Staff status</th><th>Needs attention</th><th>Email</th><th></th></tr></thead><tbody id="rows"><tr class="loading-row"><td colspan="9"><p class="hint" role="status"><span class="v360-loading v360-loading-lg"><span class="v360-eye" aria-hidden="true"></span><span>Loading conversations…</span></span></p></td></tr></tbody></table></div>
   <p><button type="button" class="btn" id="more" hidden>Load more</button></p>
 </section>
 <section id="detail" hidden class="card">

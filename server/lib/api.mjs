@@ -18,12 +18,13 @@ import { RETENTION_DAYS } from "./store.mjs";
 import { flowMeta } from "./corpus.mjs";
 import { ttsEnabled, ttsInfo, ttsKeySet, synthesize, synthesizeTimed, DEFAULT_VOICE_ID, DEFAULT_TTS_MODEL } from "./tts.mjs";
 import { voicePlan } from "./voice-plan.mjs";
-import { voicePhrases } from "./phrases.mjs";
+import { voicePhrases, resultsVocabulary, wordsOf } from "./phrases.mjs";
 import { createFeedbackStore, cleanFeedback } from "./feedback-store.mjs";
 import { feedbackMarkdown, feedbackItemMarkdown, TOOL_NAMES } from "./feedback-md.mjs";
 import { aiEnabled, aiMode, aiModel, aiProvider, withAiSetting, aiCredentialSet } from "./ai-understanding.mjs";
 import { createAdminStore } from "./supabase-store.mjs";
 import { createRequests } from "./requests.mjs";
+import { createBuildStatus } from "./build-status.mjs";
 import { createFlowRepo } from "./flow-repo.mjs";
 import { createMcp } from "./mcp.mjs";
 import { createOAuth } from "./oauth.mjs";
@@ -35,14 +36,19 @@ import { createOutreachRoutes } from "./outreach-routes.mjs";
 import { createFormRecipes } from "./form-recipes.mjs";
 import { createFormRunner } from "./form-runner.mjs";
 import { serveAdmin } from "./admin-pages.mjs";
+import { createAiBetaRoutes } from "./ai-beta.mjs";
 import { qrSvg } from "./qr.mjs";
 import * as check from "./screen-check.mjs";
 import { createCheckStore } from "./screen-check-store.mjs";
+import { testFlow } from "./test-flow.mjs";
+import { createTestWording } from "./test-wording.mjs";
 import { readFileSync as readFileSyncCheck } from "node:fs";
 import pathCheck from "node:path";
 import { ROOT_DIR as ROOT_DIR_CHECK } from "./corpus.mjs";
 
 import { randomUUID } from "node:crypto";
+import { REVIEW_STATUSES, reviewKind, emailFailReason, emailNeedsHandling, validEmail } from "./followups.mjs";
+import { interpretAnswer } from "./understand.mjs";
 
 const MAX_BODY = 16 * 1024;
 const ADMIN_USER = "admin";
@@ -68,6 +74,7 @@ export async function createApp(opts = {}) {
   // Admin storage: GitHub when V360_GITHUB_TOKEN is set, otherwise a local folder.
   const gh = opts.ghStore || createAdminStore(env, { dir: env.V360_ADMIN_STORE_DIR, repoRoot: opts.repoRoot });
   const requests = createRequests(gh);
+  const buildStatus = createBuildStatus(gh);
   const settings = opts.settings || createSiteSettings({ gh, env });
   // Staff inboxes and Reply-To in effect (admin Settings page, else Vercel).
   // Refreshed at the start of each request; settings.site() is cached.
@@ -79,6 +86,7 @@ export async function createApp(opts = {}) {
   ctx.settings = settings;
   const editsOn = String(env.V360_FLOW_EDITS || "on").toLowerCase() !== "off";
   const flows = createFlowRepo({ gh, corpus, requests });
+  const testWording = createTestWording({ gh, requests });
   ctx.gh = gh; ctx.requests = requests; ctx.flows = flows;
   const BIG_BODY = 600 * 1024;
   const access = accessRules(env, gh);
@@ -124,7 +132,7 @@ export async function createApp(opts = {}) {
   ctx.liveRows = liveRows;
 
   const mcp = createMcp({
-    flows, requests, corpus, overview: async () => adminOverview(), canWrite: () => editsOn && access.writesAllowed,
+    flows, requests, corpus, overview: async () => { await pullRecent(); return adminOverview(); }, canWrite: () => editsOn && access.writesAllowed,
     site: {
       main: async () => (await settings.site()).mainFlow,
       rows: async () => liveRows(await settings.site()),
@@ -150,6 +158,8 @@ export async function createApp(opts = {}) {
   const ttsCount = new Map();
   const sampleCache = new Map();
   const phraseCache = new Map();
+  // Characters of natural voice used by each check's results read-out.
+  const checkTtsChars = new Map();
 
   // Sessions are loaded once and saved once per request (see session-repo.mjs);
   // the turn service runs the conversation itself, independent of HTTP.
@@ -182,6 +192,14 @@ export async function createApp(opts = {}) {
     dirty.clear();
     await durable.flush(ids);
   }
+  // Checking whether published changes went live asks GitHub about open pull
+  // requests; once a minute per server copy is plenty.
+  let reconciledAt = 0;
+  async function reconcileSoon() {
+    if (Date.now() - reconciledAt < 60000) return;
+    reconciledAt = Date.now();
+    await flows.reconcile(env.VERCEL_GIT_COMMIT_SHA).catch(() => 0);
+  }
   async function pullRecent(days = 30) {
     if (durable) await durable.pullRecent(new Date(Date.now() - days * 864e5).toISOString());
   }
@@ -195,6 +213,8 @@ export async function createApp(opts = {}) {
   const aiEnv = async () => withAiSetting(env, await aiSetting());
   const turns = createTurnService({ corpus, store, repo, dialogue, actions: ctx.actions, env, outreach: outreachDir, aiFetch, aiSetting });
 
+  // All AI beta (admin only): see server/lib/ai-beta.mjs.
+  const aiBetaRoutes = createAiBetaRoutes({ corpus, env, fetchImpl: opts.elevenFetch || globalThis.fetch, h: { requireStaff: (r) => requireStaff(r), requireSameSite: (r) => requireSameSite(r), readJson: (r, m) => readJson(r, m), send: (...a) => send(...a), httpError, limiter } });
   const outreachRoutes = createOutreachRoutes({ store, settings, outreach: outreachDir, recipes, formRunner: ctx.formRunner, actions: ctx.actions, requests, env, h: { requireStaff: (r) => requireStaff(r), requireSameSite: (r) => requireSameSite(r), checkOrigin: (r) => checkOrigin(r), readJson: (r, m) => readJson(r, m), send: (...a) => send(...a), httpError, limiter, maskEmail: (t) => maskEmail(t), loadSession: (r, id) => loadSession(r, id), markDirty: (id) => ctx.markDirty(id), dialogueSnapshot: (s) => dialogue.snapshot(s) } });
 
   const locks = new Map();
@@ -385,13 +405,42 @@ export async function createApp(opts = {}) {
       const plan = check.plan(device);
       return send(res, 200, { id: c.id, token, code: c.code, retake: !!previous_check_id, linked: !!assessment_session_id, plan, device });
     }
-    const m = p.match(/^\/api\/check\/([^/]+)(?:\/(step|trial|details|finish|end|back|skip|setting))?$/);
+    const m = p.match(/^\/api\/check\/([^/]+)(?:\/(step|trial|details|finish|end|back|skip|setting|tts))?$/);
     if (!m || !UUID.test(m[1])) throw httpError(404, "Not found");
     const c = await loadCheck(req, m[1]);
     const sub = m[2] || "";
     if (sub === "" && method === "GET") return send(res, 200, { check: await checkSummary(c) });
     if (method !== "POST") throw httpError(405, "Method not allowed");
     const body = await readJson(req);
+    // The results page reads itself aloud in the same natural voice as the
+    // test (Dec 21: it switched to the device's voice). Only for a finished
+    // check, with its own token, one line at a time, and only lines made of
+    // the results page's words (resultsVocabulary) and this person's results.
+    if (sub === "tts") {
+      if (!ttsEnabled(env, await voiceSwitch())) throw httpError(404, "Natural voice is not set up");
+      if (c.status === "started") throw httpError(409, "The results aren't ready yet.");
+      if (!limiter(ip + ":check-tts", 120)) throw httpError(429, "Too many requests — please wait a moment.");
+      const text = String(body.text || "").trim();
+      if (!text || text.length > 400) throw httpError(400, "That line can't be read aloud.");
+      const own = new Set(wordsOf(JSON.stringify(await checkSummary(c))));
+      const vocab = resultsVocabulary();
+      if (!wordsOf(text).every((w) => vocab.has(w) || own.has(w))) throw httpError(400, "That line can't be read aloud.");
+      const used = (checkTtsChars.get(c.id) || 0) + text.length;
+      if (used > 20000) throw httpError(429, "That's all the reading aloud for this check.");
+      if (checkTtsChars.size > 2000) checkTtsChars.clear();
+      checkTtsChars.set(c.id, used);
+      const rate = [0.7, 0.85, 1, 1.2, 1.4].includes(Number(body.rate)) ? Number(body.rate) : 1;
+      const key = (body.timed === true ? "timed|" : "") + rate + "|" + text;
+      if (!phraseCache.has(key)) {
+        if (phraseCache.size > 400) phraseCache.clear();
+        phraseCache.set(key, body.timed === true ? await synthesizeTimed(env, ttsFetch, { text, rate }) : await synthesize(env, ttsFetch, { text, rate }));
+        store.audit("system", null, "tts", { chars: text.length, timed: body.timed === true, results: true });
+      }
+      if (body.timed === true) return send(res, 200, phraseCache.get(key));
+      const audio = phraseCache.get(key);
+      res.writeHead(200, { "Content-Type": "audio/mpeg", "Cache-Control": "no-store", "Content-Length": audio.length });
+      return res.end(audio);
+    }
     if (sub === "step" || sub === "trial") {
       const setting = String(body.setting || "");
       if (!check.plan(c.device).includes(setting)) throw httpError(400, "That test isn't part of this check.");
@@ -527,10 +576,10 @@ export async function createApp(opts = {}) {
 
   // This calendar month's screen checks: how many, how long people took, and
   // how long staff spent reviewing (the "time saved" numbers).
-  async function screenCheckMonth(site) {
+  async function screenCheckMonth(site, rows) {
     const now = new Date();
     const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString();
-    const all = await checks.listChecks({ limit: 1000 });
+    const all = rows || await checks.listChecks({ limit: 1000 });
     const month = all.filter((c) => c.created_at >= start);
     const finished = month.filter((c) => c.status === "finished" && c.finished_at);
     const mins = finished.map((c) => Math.max(0, (new Date(c.finished_at) - new Date(c.created_at)) / 60000));
@@ -545,6 +594,30 @@ export async function createApp(opts = {}) {
       needsReview: all.filter((c) => c.status === "finished" && c.staff_status === "needs_review").length,
       wantsCall: all.filter((c) => c.wants_call && c.staff_status !== "closed").length,
     };
+  }
+
+  // Which tool a workflow belongs to: "assistant" (Resource Assistant),
+  // "assessment" (Vision Assessment), or null (a deleted workflow).
+  const TOOLS = ["assistant", "assessment"];
+  function toolOfFlow(id) {
+    const F = flowMeta(corpus, id);
+    return F && TOOLS.includes(F.group) ? F.group : null;
+  }
+  const flowsOfTool = (tool) => [...corpus.flows.values()].filter((F) => F.group === tool).map((F) => F.id);
+  // The dashboard's numbers for each tool alone. Full-screen tests are their
+  // own records (not conversations), so they are counted beside the
+  // question-version conversations, never inside them.
+  async function toolUsage(since, rows) {
+    const flowOf = new Map(store.listSessions(100000).map((s) => [s.id, s.flow_id]));
+    const toolOfSession = (id) => (flowOf.has(id) ? toolOfFlow(flowOf.get(id)) : null);
+    const only = (u) => ({ conversations: u.conversations, byMode: u.byMode, byDay: u.byDay, completed: u.completed, summariesConfirmed: u.summariesConfirmed, staffRequests: u.staffRequests });
+    const byTool = {};
+    for (const t of TOOLS) byTool[t] = only(store.adminUsage(since, flowsOfTool(t)));
+    const tests = (rows || await checks.listChecks({ limit: 1000 }).catch(() => [])).filter((c) => c.created_at >= since);
+    const testDays = {};
+    for (const c of tests) { const d = localDay(c.created_at); testDays[d] = (testDays[d] || 0) + 1; }
+    byTool.assessment.fullScreenTests = { started: tests.length, finished: tests.filter((c) => c.status === "finished").length, byDay: testDays };
+    return { byTool, toolOfSession };
   }
 
   // People taking an assessment right now: a conversation started or answered
@@ -564,12 +637,59 @@ export async function createApp(opts = {}) {
     return { minutes: LIVE_MINUTES, count: byTool.assistant + byTool.assessment + byTool.form + byTool.screenCheck, byTool };
   }
 
+  // Emails for the admin: each with its failure in plain words.
+  function emailList(since, toolOfSession) {
+    return store.adminEmails(since).map((e) => ({
+      ...e,
+      reason: e.status === "failed" || e.status === "bounced" ? emailFailReason(e) : null,
+      needsHandling: emailNeedsHandling(e),
+      to: e.to && e.to.split(", ").map(maskEmail).join(", "),
+      tool: toolOfSession ? toolOfSession(e.session_id) : null,
+    }));
+  }
+
+  // The Call backs list. Email failures are left out: the Email log handles
+  // those, so one failure is never counted twice.
+  function followUpList() {
+    const fromForms = store.namesFromAnswers();
+    const items = store.followUps().map((r) => {
+      const kind = reviewKind(r);
+      const c = r.contact || {};
+      const F = flowMeta(corpus, r.flow_id || "referral");
+      return {
+        id: r.id, sessionId: r.session_id, kind, status: r.status || "pending", reason: r.reason,
+        name: c.callerName || r.names.caller || fromForms.get(r.session_id) || null,
+        forName: c.subjectName || r.names.subject || null,
+        method: c.method === "phone" || c.method === "email" ? c.method : null,
+        contact: c.method === "email" ? maskEmail(c.value) : c.method === "phone" ? c.value : null,
+        tool: F && F.group === "assessment" ? "Vision Assessment" : F && F.routing === false ? (r.flow_title || F.title || "Form") : "Resource Assistant",
+        createdAt: r.created_at, updatedAt: r.updated_at, by: r.owner || null, note: r.note || null, attempts: r.attempts || 0,
+        detail: r.detail ? { orgName: r.detail.orgName || null, formUrl: r.detail.formUrl || null } : null,
+      };
+    }).filter((x) => x.kind !== "email");
+    const open = (k) => items.filter((x) => x.kind === k && x.status !== "closed");
+    const oldest = open("callback").map((x) => x.createdAt).sort()[0] || null;
+    return { items, counts: { callbacksWaiting: open("callback").length, tasksOpen: open("task").length, oldestCallback: oldest } };
+  }
+
+  // "Needs you": only things a person has to act on, each cleared by acting.
+  function needsYou(emails) {
+    const f = followUpList().counts;
+    return {
+      callbacks: f.callbacksWaiting, oldestCallback: f.oldestCallback, tasks: f.tasksOpen,
+      failedEmails: emails.filter((e) => e.needsHandling).length,
+    };
+  }
+
   async function adminOverview() {
     const days = 30;
     const site = await settings.site().catch(() => ({ mainFlow: "referral", voice: { elevenlabs: false } }));
     const since = new Date(Date.now() - days * 864e5).toISOString();
     const usage = store.adminUsage(since);
     const ai = aiEnabled(env);
+    // The screen checks are read once and shared by the parts below.
+    const checkRows = await checks.listChecks({ limit: 1000 }).catch(() => null);
+    const tools = await toolUsage(since, checkRows);
     const perCall = Number(env.V360_COST_PER_AI_CALL_USD);
     const tts = ttsInfo(env, site.voice.elevenlabs).provider;
     // The natural voice's price: set directly, or worked out from the plan.
@@ -586,6 +706,7 @@ export async function createApp(opts = {}) {
       return { aiUsd, aiCalls: u.aiCalls || 0, ttsUsd, ttsChars: u.ttsChars || 0, totalUsd: aiUsd == null || ttsUsd == null ? null : +(aiUsd + ttsUsd).toFixed(4) };
     };
     const allTime = store.adminUsage("1970-01-01T00:00:00.000Z");
+    const emails = emailList(since, tools.toolOfSession);
     return {
           generatedAt: new Date().toISOString(), days, since,
           commit: env.VERCEL_GIT_COMMIT_SHA || "local",
@@ -593,6 +714,9 @@ export async function createApp(opts = {}) {
           mainFlow: site.mainFlow,
           signInRequired: !adminOpen,
           usage,
+          // The same numbers for each tool alone: Resource Assistant and
+          // Vision Assessment (question version and full-screen test).
+          byTool: tools.byTool,
           live: await liveNow().catch(() => null),
           spend: { allTime: spendOf(allTime), last30: spendOf(usage), since: store.firstSessionAt(), voicePlanUsd: plan.plan.usd, voicePlanName: plan.plan.name },
           feedback: await feedback.stats(days).catch(() => null),
@@ -606,8 +730,9 @@ export async function createApp(opts = {}) {
             },
             email: { transport: ctx.actions.transportName(), estimateUsd: ctx.actions.transportName() === "outbox" ? 0 : null },
           },
-          emails: store.adminEmails(since).map((e) => ({ ...e, to: e.to && e.to.split(", ").map(maskEmail).join(", ") })),
-          screenChecks: await screenCheckMonth(site).catch(() => null),
+          emails,
+          needs: needsYou(emails),
+          screenChecks: await screenCheckMonth(site, checkRows).catch(() => null),
           settings: {
             corpusVersion: corpus.version, organizations: corpus.organizations.length, policyVersion: POLICY_VERSION,
             emailTransport: ctx.actions.transportName(), tts, aiUnderstanding: ai,
@@ -671,11 +796,13 @@ export async function createApp(opts = {}) {
     // Each conversation's person: the name they gave the assistant, or the
     // name typed into a form-style workflow.
     const formNames = store.namesFromAnswers ? store.namesFromAnswers() : new Map();
-    const all = store.listSessions().map((s) => ({ ...s, name: s.name || formNames.get(s.id) || null, flow_title: s.flow_title || (flowMeta(corpus, s.flow_id) || {}).title || s.flow_id, openReviews: open.get(s.id) || 0, flowLive: flowRunnable(s.flow_id) }));
+    const all = store.listSessions().map((s) => ({ ...s, name: s.name || formNames.get(s.id) || null, flow_title: s.flow_title || (flowMeta(corpus, s.flow_id) || {}).title || s.flow_id, tool: toolOfFlow(s.flow_id), openReviews: open.get(s.id) || 0, flowLive: flowRunnable(s.flow_id) }));
     // Every workflow that has conversations, including deleted ones (by the title they had).
-    const flowsSeen = new Map([...corpus.flows.values()].map((F) => [F.id, { id: F.id, title: F.title, live: true }]));
-    for (const s of all) if (!flowsSeen.has(s.flow_id)) flowsSeen.set(s.flow_id, { id: s.flow_id, title: s.flow_title || s.flow_id, live: false });
-    const rows = all.filter((s) =>
+    const flowsSeen = new Map([...corpus.flows.values()].map((F) => [F.id, { id: F.id, title: F.title, live: true, tool: toolOfFlow(F.id) }]));
+    for (const s of all) if (!flowsSeen.has(s.flow_id)) flowsSeen.set(s.flow_id, { id: s.flow_id, title: s.flow_title || s.flow_id, live: false, tool: null });
+    const tool = TOOLS.includes(f.tool) ? f.tool : null;
+    // Every filter but the tool, so each tool's count can be shown beside the toggle.
+    const others = all.filter((s) =>
       (!f.flow || f.flow === "all" || s.flow_id === f.flow) &&
       (!f.status || f.status === "all" || s.staff_status === f.status) &&
       (!f.stage || f.stage === "all" || (f.stage === "ended" ? s.status === "ended" || s.phase === "closed" : s.phase === f.stage)) &&
@@ -683,9 +810,11 @@ export async function createApp(opts = {}) {
       (!f.from || localDay(s.created_at) >= f.from) &&
       (!f.to || localDay(s.created_at) <= f.to) &&
       (!f.q || s.id.startsWith(String(f.q).trim().toLowerCase()) || (s.name && s.name.toLowerCase().includes(String(f.q).trim().toLowerCase()))));
+    const rows = tool ? others.filter((s) => s.tool === tool) : others;
+    const toolCounts = { all: others.length, assistant: others.filter((s) => s.tool === "assistant").length, assessment: others.filter((s) => s.tool === "assessment").length };
     const limit = Math.min(200, Math.max(1, Number(f.limit) || 50)), offset = Math.max(0, Number(f.offset) || 0);
     const page = rows.slice(offset, offset + limit).map((s) => ({ ...s, actions: store.actionsForSession(s.id).map((a) => ({ type: a.type, status: a.status })) }));
-    return { sessions: page, total: rows.length, totalAll: all.length, offset, limit, flows: [...flowsSeen.values()] };
+    return { sessions: page, total: rows.length, totalAll: all.length, toolCounts, offset, limit, flows: [...flowsSeen.values()] };
   }
 
   function turnResponse(session, turn) {
@@ -722,7 +851,10 @@ export async function createApp(opts = {}) {
         return serveAdmin(req, res, url, adminOpen || !!(await staffUser(req)));
       }
       const signInRoute = /^\/api\/(staff\/login|admin\/(login|setup|password))$/.test(p);
-      if (!limiter(ip, signInRoute ? 10 : 120)) throw httpError(429, "Too many requests — please wait a moment.");
+      // Signed-in staff browsing the admin make many small reads (each page
+      // fills its sidebar badges); they get a bigger allowance of their own.
+      const staffRead = method === "GET" && !signInRoute && (adminOpen || parseCookies(req.headers.cookie)[STAFF_COOKIE]) && !!(await staffUser(req).catch(() => null) || adminOpen);
+      if (!limiter(staffRead ? ip + ":staff" : ip, signInRoute ? 10 : staffRead ? 600 : 120)) throw httpError(429, "Too many requests — please wait a moment.");
       if (method !== "GET") checkOrigin(req);
 
       if (p === "/api/health" && method === "GET") {
@@ -971,6 +1103,18 @@ export async function createApp(opts = {}) {
         await requests.logChange({ title: "Admin password changed", summary: "The admin password was changed. Everyone else was signed out.", kind: "app" }).catch(() => {});
         return send(res, 200, { ok: true, changedAt: out.changedAt }, { "Set-Cookie": staffCookie(signSession(b.secret, ADMIN_USER), isSecure(req)) });
       }
+      // Change requests › Build dashboard. Private data: signed-in admins only.
+      if (p === "/api/admin/build-status" && (method === "GET" || method === "PUT")) {
+        const u = await requireStaff(req);
+        if (method === "GET") return send(res, 200, await buildStatus.get());
+        requireSameSite(req);
+        if (!limiter(ip + ":write", 30)) throw httpError(429, "Too many changes at once — please wait a minute.");
+        const body = await readJson(req, 1024 * 1024);
+        const out = await buildStatus.save(body.text !== undefined ? String(body.text) : body.status, u.username);
+        store.audit("staff:" + u.username, null, "build_status_saved", { phases: out.status.phases.length });
+        return send(res, 200, out);
+      }
+      if (p.startsWith("/api/admin/ai-beta/")) return await aiBetaRoutes(req, res, p, method);
       if (p.startsWith("/api/admin/outreach") || p.startsWith("/api/outreach/") || /^\/api\/session\/[^/]+\/outreach\/run$/.test(p)) return await outreachRoutes(req, res, p, method, ip);
       // ---------------- site settings (main workflow, voice switch) ----------
       if (p === "/api/admin/settings" && (method === "GET" || method === "PUT")) {
@@ -1062,7 +1206,7 @@ export async function createApp(opts = {}) {
           if (!limiter(ip + ":write", 30)) throw httpError(429, "Too many changes at once — please wait a minute.");
         }
         if (p === "/api/changelog" && method === "GET") {
-          await flows.reconcile(env.VERCEL_GIT_COMMIT_SHA).catch(() => 0);
+          await reconcileSoon();
           return send(res, 200, { entries: await requests.changelog() });
         }
         if (p === "/api/requests" && method === "GET") {
@@ -1148,7 +1292,7 @@ export async function createApp(opts = {}) {
           const b = await readJson(req);
           return send(res, 201, await flows.create({ id: b.id, title: b.title, description: b.description, copyFrom: b.copyFrom || null, author: b.author || u.username, group: b.group || undefined }));
         }
-        const fm = p.match(/^\/api\/flows\/([a-z0-9-]{1,40})(?:\/(draft|check|publish|revert|versions)(?:\/([0-9a-z-]{7,40}))?)?$/);
+        const fm = p.match(/^\/api\/flows\/([a-z0-9-]{1,40})(?:\/(draft|check|try|publish|revert|versions)(?:\/([0-9a-z-]{7,40}))?)?$/);
         if (fm) {
           const [, id, action, arg] = fm;
           if (!action && method === "GET") return send(res, 200, await flows.get(id));
@@ -1165,6 +1309,17 @@ export async function createApp(opts = {}) {
           if (action === "draft" && method === "PUT") return send(res, 200, await flows.saveDraft(id, await readJson(req, BIG_BODY)));
           if (action === "draft" && method === "DELETE") return send(res, 200, await flows.discardDraft(id));
           if (action === "check" && method === "POST") { const b = await readJson(req, BIG_BODY); return send(res, 200, await flows.check(id, b.flow)); }
+          // "Try an answer" in the editor: how the live rules read a phrase
+          // for one question (the draft's own wording and phrasings).
+          if (action === "try" && method === "POST") {
+            const b = await readJson(req);
+            const qq = b && b.question;
+            if (!qq || !Array.isArray(qq.options) || typeof b.text !== "string") throw httpError(400, "Send a question and what someone said.");
+            const it = interpretAnswer(String(b.text).slice(0, 300), qq, { geography: corpus.geography });
+            const label = (v) => { const o = qq.options.find((x) => x.value === v); return o ? o.label_screen || o.value : String(v); };
+            const vals = it.kind === "answer" ? [].concat(it.value) : it.kind === "ambiguous" ? (it.options || []) : [];
+            return send(res, 200, { kind: it.kind, understood: it.kind === "answer", values: vals, labels: vals.map(label), note: it.detail || null });
+          }
           if (action === "publish" || action === "revert") {
             if (method !== "POST") throw httpError(405, "Method not allowed");
             requirePublishKey(req);
@@ -1182,6 +1337,54 @@ export async function createApp(opts = {}) {
         // fetched again, so this is quick once a server copy is warm.
         await pullRecent(36500);
         return send(res, 200, await adminOverview());
+      }
+      // Sidebar badges for every admin page, in one call (was four to six).
+      if (p === "/api/admin/nav" && method === "GET") {
+        await requireStaff(req);
+        const [reqs, log, checkRows, fb] = await Promise.all([
+          requests.list().catch(() => []),
+          reconcileSoon().then(() => requests.changelog({ limit: 50 })).catch(() => []),
+          checks.listChecks({ limit: 1000 }).catch(() => []),
+          feedback.list({ limit: 200, offset: 0 }).then((x) => x.items).catch(() => []),
+        ]);
+        await pullRecent(RETENTION_DAYS ? RETENTION_DAYS + 30 : 365).catch(() => {});
+        const f = followUpList().counts;
+        const states = checkRows.map((c) => ({ state: check.checkState(c), staff: c.staff_status }));
+        return send(res, 200, {
+          requestsOpen: reqs.filter((r) => r.status === "open" || r.status === "in_progress" || r.status === "needs_ben").length,
+          checksNeedsReview: states.filter((r) => (r.state === "finished" || r.state === "ended") && r.staff === "needs_review").length,
+          followups: f.callbacksWaiting + f.tasksOpen,
+          feedbackAt: fb.map((x) => x.created_at),
+          changelogAt: log.map((e) => e.at),
+        });
+      }
+      // Email log: its own small call (it used to load the whole dashboard).
+      if (p === "/api/admin/emails" && method === "GET") {
+        await requireStaff(req);
+        await pullRecent(30);
+        const since = new Date(Date.now() - 30 * 864e5).toISOString();
+        return send(res, 200, { emails: emailList(since, null), signInRequired: !adminOpen });
+      }
+      // Call backs: people who asked Lions Services to contact them, plus
+      // other jobs the tool flagged for staff. Staff mark each one done.
+      if (p === "/api/admin/followups" && method === "GET") {
+        await requireStaff(req);
+        await pullRecent(RETENTION_DAYS ? RETENTION_DAYS + 30 : 365);
+        return send(res, 200, followUpList());
+      }
+      m = p.match(/^\/api\/admin\/followups\/([0-9a-f-]{36})$/);
+      if (m && method === "POST") {
+        const u = await requireStaff(req);
+        requireSameSite(req);
+        const body = await readJson(req);
+        if (!REVIEW_STATUSES.includes(body.status)) throw httpError(400, "Pick done, couldn't reach, or waiting.");
+        const r = store.getStaffReview(m[1]);
+        if (!r) throw httpError(404, "Not found");
+        const by = String(body.by || "").trim().slice(0, 60) || u.username;
+        const sid = store.setReviewStatus(m[1], { status: body.status, owner: by, note: body.note == null ? null : String(body.note) });
+        ctx.markDirty(sid);
+        store.audit("staff:" + u.username, sid, "followup_" + body.status, { reviewId: m[1], by });
+        return send(res, 200, { ok: true, item: followUpList().items.find((x) => x.id === m[1]) || null });
       }
       if (p === "/api/staff/sessions" && method === "GET") {
         await requireStaff(req);
@@ -1244,6 +1447,32 @@ export async function createApp(opts = {}) {
         const out = rows.filter(keep);
         const finished = rows.filter((r) => r.minutes != null);
         return send(res, 200, { checks: out, total: rows.length, counts: { needs_review: rows.filter((r) => (r.state === "finished" || r.state === "ended") && r.staff_status === "needs_review").length, ended: rows.filter((r) => r.state === "ended").length, left: rows.filter((r) => r.state === "left").length, unfinished: rows.filter((r) => r.status !== "finished").length, call: rows.filter((r) => r.wants_call).length }, avgMinutes: finished.length ? Math.round(finished.reduce((n, r) => n + r.minutes, 0) / finished.length) : null });
+      }
+      // The full-screen test laid out step by step (Workflows > See the steps). Read-only.
+      if (p === "/api/admin/test-flow" && method === "GET") {
+        await requireStaff(req);
+        return send(res, 200, testFlow(CHECK_CONTENT));
+      }
+      // The full-screen test's wording (spoken lines and reading phrases): read,
+      // check, and publish through the same pull-request path as workflows.
+      if (p === "/api/admin/test-wording" && method === "GET") {
+        await requireStaff(req);
+        return send(res, 200, await testWording.get());
+      }
+      if (p === "/api/admin/test-wording/check" && method === "POST") {
+        await requireStaff(req);
+        requireSameSite(req);
+        const { problems, changed } = await testWording.check(await readJson(req, BIG_BODY));
+        return send(res, 200, { ok: !problems.length, problems, changed });
+      }
+      if (p === "/api/admin/test-wording/publish" && method === "POST") {
+        await requireStaff(req);
+        requireSameSite(req);
+        requirePublishKey(req);
+        if (!limiter(ip + ":publish", 6)) throw httpError(429, "Too many publishes — please wait a minute.");
+        const b = await readJson(req, BIG_BODY);
+        const out = await testWording.publish(b, { name: b.name, note: b.note });
+        return send(res, 200, { ...out, live: liveMessage(out) });
       }
       // Just the numbers for the sidebar badge, polled from every admin page.
       if (p === "/api/admin/checks/counts" && method === "GET") {
@@ -1355,14 +1584,38 @@ export async function createApp(opts = {}) {
           audit: store.auditFor(s.id).map((a) => ({ at: a.at, actor: a.actor, event: a.event })),
         });
       }
+      // A failed email staff dealt with another way: it leaves "Needs you".
+      m = p.match(/^\/api\/staff\/actions\/([0-9a-f-]{36})\/handled$/);
+      if (m && method === "POST") {
+        const u = await requireStaff(req);
+        requireSameSite(req);
+        const act = store.getAction(m[1]);
+        if (!act) throw httpError(404, "Not found");
+        const body = await readJson(req).catch(() => ({}));
+        const by = String((body && body.by) || "").trim().slice(0, 60) || u.username;
+        store.setActionHandled(m[1], by);
+        ctx.markDirty(act.session_id);
+        store.audit("staff:" + u.username, act.session_id, "action_handled", { actionId: m[1], by });
+        return send(res, 200, { ok: true });
+      }
       m = p.match(/^\/api\/staff\/actions\/([0-9a-f-]{36})\/retry$/);
       if (m && method === "POST") {
         const u = await requireStaff(req);
         requireSameSite(req);
         const act = store.getAction(m[1]);
         if (act) ctx.markDirty(act.session_id);
+        // Optional: a corrected address (a spoken address is often misheard).
+        // Only for the person's own plan; organization emails come from the directory.
+        const body = await readJson(req).catch(() => ({}));
+        const to = body && body.to ? String(body.to).trim() : "";
+        if (to) {
+          if (!act || act.type !== "email_plan") throw httpError(400, "Only the plan sent to the person can go to a new address.");
+          if (!validEmail(to)) throw httpError(400, "That doesn't look like an email address.");
+          if (!ctx.actions.recipientAllowed(to).ok) throw httpError(400, "Real email is limited to test addresses right now, so that address would be refused too.");
+          store.setActionRecipient(m[1], to);
+        }
         const ok = ctx.actions.retry(m[1]);
-        store.audit("staff:" + u.username, null, "action_retry", { actionId: m[1], ok });
+        store.audit("staff:" + u.username, act ? act.session_id : null, "action_retry", { actionId: m[1], ok, newAddress: !!to });
         if (ok) await processQueueSoon();
         return send(res, ok ? 200 : 409, { ok });
       }

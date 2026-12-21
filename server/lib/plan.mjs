@@ -86,6 +86,12 @@ export function buildPlan(corpus, results, opts = {}) {
     h.referTo.forEach((r) => lines.push(`   ${r.name}${r.contacts.general_phone ? " — " + r.contacts.general_phone : ""} — ${r.url}`));
     lines.push("");
   });
+  const guides = results.settingsGuides || [];
+  if (guides.length) {
+    lines.push("Settings guides for your phone or computer:");
+    guides.forEach((g) => lines.push(`   ${g.title}: ${g.url}`));
+    lines.push("");
+  }
   lines.push(`Directory: ${results.directoryUrl}`);
   lines.push(`Generated from directory data version ${corpus.version}. Listing details were last verified on the dates shown in the directory.`);
   const text = lines.join("\n");
@@ -135,6 +141,7 @@ export function buildPlan(corpus, results, opts = {}) {
   ${p(`Here are ${results.matches.length} services suggested from the Lions Services directory, best match first. Each organization decides who is eligible, so please contact them to confirm details.`)}
   ${cards.map(card).join("")}
   ${results.handoffs.map(handoff).join("")}
+  ${guides.length ? `<h2 style="font-size:${px.h2}px;line-height:1.3;margin:0 0 6px;color:${c.ink}">Settings guides for your phone or computer</h2>` + p("Each maker's own guide to the built-in settings that make the screen easier to see or read aloud.") + guides.map((g) => p(link(g.url, g.title))).join("") : ""}
   ${p(`Generated from directory data version ${esc(corpus.version)}. ${link(results.directoryUrl, "Open the full directory")}.`, `color:${c.muted};font-size:${px.small}px`)}
 </td></tr></table>
 </td></tr></table>

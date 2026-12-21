@@ -166,6 +166,7 @@ export function createDialogue(ctx) {
   // Optional AI readings for the current turn, passed in explicitly by the
   // turn service (never stored on the session). Empty when AI is off.
   let turnAi = {};
+  let turnText = ""; // this turn's words, for follow-ups answered in the same breath
   // Which organizations can be contacted for the person this turn (and whether
   // for real or via the demo test inbox), passed in by the turn service.
   let turnOutreach = { enabled: false };
@@ -438,12 +439,15 @@ export function createDialogue(ctx) {
     const noContact = !!consentQ && !(consentA && consentA.value === "yes");
     const phone = firstOf("phone"), email = firstOf("email"), name = firstOf("text");
     const people = { callerName: name || st.names.caller || null };
+    // No permission to contact: the phone number and email they gave are not
+    // kept (they were asked before the consent question).
+    if (noContact) for (const x of corpus.assessment.questions) if ((x.type === "phone" || x.type === "email") && answers.some((y) => y.questionId === x.id)) session.work.deleteAnswer(x.id);
     if (noContact) session.work.createStaffReview(`Form submitted: ${f.title} — do not contact`, people, false);
     else session.work.createStaffReview(`Form submitted: ${f.title}`, phone ? { method: "phone", value: phone, ...people } : email ? { method: "email", value: email, ...people } : people, !!(phone || email));
     session.work.audit("caller", "form_submitted", { flow: f.id, revision: session.revision });
     const done = (f.flow.on_complete && f.flow.on_complete.message) || "Thank you — a Lions Services team member will follow up.";
     // "Thank you — that's everything." already thanks them once.
-    const msg = (noContact ? "I've saved your answers, and since you'd rather not be contacted, nobody from Lions Services will reach out about this." : done).replace(/^Thank you[.,!—\s-]*/i, "").replace(/^./, (c) => c.toUpperCase());
+    const msg = (noContact ? "I've saved your answers without your phone number or email, and since you'd rather not be contacted, nobody from Lions Services will reach out about this." : done).replace(/^Thank you[.,!—\s-]*/i, "").replace(/^./, (c) => c.toUpperCase());
     const other = otherToOffer(session);
     if (other) {
       // The form is saved and sent; one last question before the goodbye.
@@ -688,7 +692,8 @@ export function createDialogue(ctx) {
   function handle(session, input) {
     turnAi = (input && input.interpretations) || {};
     turnOutreach = (input && input.outreach) || { enabled: false };
-    try { return handleTurn(session, input); } finally { turnAi = {}; turnOutreach = { enabled: false }; }
+    turnText = (input && typeof input.text === "string" && !input.choice) ? input.text : "";
+    try { return handleTurn(session, input); } finally { turnAi = {}; turnOutreach = { enabled: false }; turnText = ""; }
   }
 
   function handleTurn(session, input) {
@@ -930,6 +935,16 @@ export function createDialogue(ctx) {
       const found = extractMany(text, corpus.assessment, { geography: corpus.geography });
       // Optional AI extraction fills questions the rules didn't catch.
       for (const a of (turnAi.extract || [])) if (!found.some((f) => f.questionId === a.questionId)) found.push({ ...a, phrase: "ai", ai: true });
+      // The opening asks two things: who it's for and what help. A short reply
+      // like "for me", "Myself" or "I need help reading" answers them, even
+      // though those words are too common to count anywhere else in a
+      // sentence. (Testers on Dec 21 typed "Myself" and were asked again.)
+      for (const id of ["actor", "goals"]) {
+        const oq = q(corpus, id);
+        if (!oq || found.some((f) => f.questionId === id)) continue;
+        const it = interpretAnswer(text, oq, { geography: corpus.geography });
+        if (it.kind === "answer" && it.value != null && !(Array.isArray(it.value) && !it.value.length)) found.push({ questionId: id, value: it.value, phrase: "opening reply", detail: it.detail || null });
+      }
       for (const f of found) {
         const est = engineState(corpus, answersOf(session), st.skippedBlocks);
         if (!corpus.engine.shouldAsk(est, q(corpus, f.questionId))) continue;
@@ -1145,6 +1160,19 @@ export function createDialogue(ctx) {
     const st = session.state;
     st.pending = null;
     setAnswer(session, question.id, interp.kind, interp.value ?? null, source, interp.detail || null);
+    // The same words may already answer this question's own follow-up ("an
+    // iPhone" answers both "which devices?" and "which kinds?"), so don't ask it.
+    if (interp.kind === "answer" && turnText && !isForm(session)) {
+      const followUps = new Set((corpus.assessment.questions || []).filter((x) => x.ask_if && x.ask_if.q === question.id).map((x) => x.id));
+      if (followUps.size) {
+        const already = new Set(answersOf(session).map((a) => a.questionId));
+        for (const f of extractMany(turnText, corpus.assessment, { geography: corpus.geography })) {
+          if (!followUps.has(f.questionId) || already.has(f.questionId)) continue;
+          const est = engineState(corpus, answersOf(session), st.skippedBlocks);
+          if (corpus.engine.shouldAsk(est, q(corpus, f.questionId))) setAnswer(session, f.questionId, "answer", f.value, "volunteered", f.detail || null);
+        }
+      }
+    }
     let text = ack(question, interp.kind, interp.value, interp.detail || null, whoFor(session), st.ackN++);
     // An AI reading is always said back by name, so a wrong one is heard and can be fixed.
     if (source === "intake (AI-understood)" && interp.kind === "answer") text = `Okay, I've noted "${optionLabel(question, interp.value)}".`;

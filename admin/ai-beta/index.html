@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow, noarchive">
+<meta name="referrer" content="no-referrer">
+<title>All AI beta — VISION360 admin</title>
+<link rel="icon" type="image/png" href="/brand/favicon.png">
+<link rel="stylesheet" href="/brand/brand.css">
+<link rel="stylesheet" href="/admin/admin.css">
+<link rel="stylesheet" href="/admin/ai-beta/beta.css">
+<script src="/display-settings.js" data-legacy="assistant"></script>
+</head>
+<body class="admin">
+<div class="admin-layout">
+<main class="admin-main" id="main">
+<header class="page-head">
+  <div>
+    <p class="eyebrow">Overview · admins only</p>
+    <h1>All AI beta</h1>
+    <p class="sub">Talk with the assistant like a phone call. It asks the same Resource Assistant questions in its own words, fills the answers in on screen, and can change the colors and text size when you ask. Test version: only signed-in admins can open it, and nothing is emailed or sent to staff.</p>
+  </div>
+</header>
+
+<section class="beta-stage" id="stage" data-look="black_on_white" data-size="150" aria-labelledby="stage-h">
+  <h2 id="stage-h" class="sr-only">Conversation</h2>
+  <div class="beta-controls">
+    <button type="button" class="beta-big" id="start">Start talking</button>
+    <button type="button" class="beta-btn" id="mute" hidden aria-pressed="false">Mute my microphone</button>
+    <p class="beta-state" id="state" role="status">Press Start talking. Your browser will ask to use the microphone.</p>
+  </div>
+
+  <div class="beta-caption" id="caption" aria-live="off">
+    <p class="beta-caption-who" id="caption-who"></p>
+    <p class="beta-caption-text" id="caption-text">The assistant's words show here as it speaks.</p>
+  </div>
+
+  <div class="beta-urgent" id="urgent" role="alert" hidden></div>
+
+  <section class="beta-card" aria-labelledby="card-h">
+    <h3 id="card-h">What I've heard so far</h3>
+    <p class="beta-name" id="name-line" hidden></p>
+    <ul class="beta-answers" id="answers"><li class="beta-empty">Nothing yet.</li></ul>
+    <p class="beta-left" id="left"></p>
+  </section>
+
+  <section class="beta-recap" id="recap" hidden aria-labelledby="recap-h" tabindex="-1">
+    <h3 id="recap-h">Please check your answers</h3>
+    <p>Say "yes, that's right", or tell the assistant what to change. You can also use these buttons.</p>
+    <div class="beta-row">
+      <button type="button" class="beta-big" id="recap-yes">Yes, this is right</button>
+      <button type="button" class="beta-btn" id="recap-change">Change something</button>
+    </div>
+  </section>
+
+  <section class="beta-results" id="results" hidden aria-labelledby="results-h" tabindex="-1">
+    <h3 id="results-h">Suggestions</h3>
+    <p class="beta-shown" id="results-why"></p>
+    <ol class="beta-matches" id="matches"></ol>
+    <div id="handoffs"></div>
+  </section>
+
+  <form class="beta-type" id="type-form" hidden>
+    <label for="type-box">Or type instead</label>
+    <div class="beta-row"><input id="type-box" class="inp" autocomplete="off" maxlength="500"><button type="submit" class="beta-btn">Send</button></div>
+  </form>
+</section>
+
+<section class="card" aria-labelledby="t-h">
+  <h2 id="t-h">Transcript and checks</h2>
+  <p class="hint">Every line said, every answer the AI tried to save, and whether the server accepted it. Lines marked "Check this" contain a phone number or price that did not come from the directory results.</p>
+  <ol class="beta-log" id="log"></ol>
+  <div class="beta-row"><button type="button" class="btn sm" id="download" disabled>Download transcript (JSON)</button><span class="hint" id="flags"></span></div>
+</section>
+
+<section class="card" aria-labelledby="setup-h">
+  <h2 id="setup-h">Setup</h2>
+  <dl class="kv" id="setup"><dt>Status</dt><dd>Loading…</dd></dl>
+  <div class="beta-row"><button type="button" class="btn sm" id="update-agent">Update the agent now</button><span class="hint" id="setup-msg" role="status"></span></div>
+  <p class="hint">The agent lives in ElevenLabs (name "Vision 360 All AI beta", sign-in required, so nobody outside the admin can call it). It's created on first use and updated automatically when the questions change. Its brain is Claude Haiku. The ElevenLabs key never leaves the server.</p>
+</section>
+</main>
+</div>
+<script src="/admin/shell.js"></script>
+<script src="/admin/ai-beta/vendor/elevenlabs-client.js"></script>
+<script src="/admin/ai-beta/beta.js"></script>
+<script src="/request-button.js"></script>
+</body>
+</html>

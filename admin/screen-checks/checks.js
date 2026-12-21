@@ -30,16 +30,16 @@
       b.className = "review-banner needs";
       b.appendChild(el("span", { class: "rb-icon", "aria-hidden": "true", text: "!" }));
       b.appendChild(el("div", { class: "rb-text" }, [
-        el("strong", { text: n === 1 ? "1 request needs review" : n + " requests need review" }),
+        el("strong", { text: n === 1 ? "1 vision test needs review" : n + " vision tests need review" }),
         el("span", { text: oldest ? "The oldest has been waiting " + waited(oldest) + "." : "Open each one, check the recommendations, then save the review." })
       ]));
       b.appendChild(show === "needs_review"
-        ? el("button", { type: "button", class: "btn", text: "Show all requests", onclick: function () { setShow("all"); } })
+        ? el("button", { type: "button", class: "btn", text: "Show all results", onclick: function () { setShow("all"); } })
         : el("button", { type: "button", class: "btn primary", text: n === 1 ? "Show it" : "Show only these", onclick: function () { setShow("needs_review"); } }));
     } else {
       b.className = "review-banner done";
       b.appendChild(el("span", { class: "rb-icon", "aria-hidden": "true", text: "✓" }));
-      b.appendChild(el("div", { class: "rb-text" }, [el("strong", { text: "All caught up" }), el("span", { text: "Every finished request has been reviewed." })]));
+      b.appendChild(el("div", { class: "rb-text" }, [el("strong", { text: "All caught up" }), el("span", { text: "Every finished vision test has been reviewed." })]));
     }
   }
   function setShow(v) { $("f-show").value = v; history.replaceState(null, "", "?show=" + v); loadList(); }
@@ -48,7 +48,7 @@
   function loadList() {
     $("detail").hidden = true; $("list").hidden = false;
     var show = $("f-show").value;
-    A.loadingRow($("rows"), 9, "Loading requests…");
+    A.loadingRow($("rows"), 8, "Loading results…");
     api("GET", "/api/admin/checks?filter=" + encodeURIComponent(show)).then(function (j) {
       var tb = $("rows"); tb.textContent = "";
       selected.clear(); syncBulk();
@@ -57,7 +57,7 @@
         var st = reviewState(r.state, r.staff_status);
         if (st.key === "needs" && (!oldest || r.created_at < oldest)) oldest = r.created_at;
         var who = r.name || "Name not given";
-        var ck = el("input", { type: "checkbox", "aria-label": "Select the request from " + who + ", started " + A.when(r.created_at) });
+        var ck = el("input", { type: "checkbox", "aria-label": "Select the result from " + who + ", started " + A.when(r.created_at) });
         ck.addEventListener("change", function () { if (ck.checked) selected.add(r.id); else selected.delete(r.id); syncBulk(); });
         var tags = [];
         if (r.attention) tags.push(el("span", { class: "chip bad", text: "Needs attention" }));
@@ -74,11 +74,11 @@
           el("td", { text: r.settings.magnification ? r.settings.magnification + "%" : "—" }),
           el("td", { text: r.settings.contrast ? THEMES[r.settings.contrast] || r.settings.contrast : "—" }),
           el("td", null, tags.length ? [el("div", { class: "tag-row" }, tags)] : [el("span", { class: "hint", text: "—" })]),
-          el("td", null, [el("button", { type: "button", class: "btn" + (st.key === "needs" ? " primary" : ""), text: st.key === "needs" ? "Review" : "Open", "aria-label": (st.key === "needs" ? "Review" : "Open") + " the request from " + who + ", started " + A.when(r.created_at), onclick: function () { openCheck(r.id); } })]),
+          el("td", null, [el("button", { type: "button", class: "btn" + (st.key === "needs" ? " primary" : ""), text: st.key === "needs" ? "Review" : "Open", "aria-label": (st.key === "needs" ? "Review" : "Open") + " the result from " + who + ", started " + A.when(r.created_at), onclick: function () { openCheck(r.id); } })]),
         ]));
       });
-      if (!j.checks.length) tb.appendChild(el("tr", null, [el("td", { colspan: "8", class: "hint", text: j.total ? (show === "needs_review" ? "Nothing waiting for review." : "No requests match this filter.") : "No screen checks yet." })]));
-      $("totals").textContent = j.total + " request" + (j.total === 1 ? "" : "s") + " in all · " + j.counts.needs_review + " to review · " + j.counts.unfinished + " not finished (" + (j.counts.ended || 0) + " ended early, " + (j.counts.left || 0) + " left without ending) · " + j.counts.call + " asked for a call" + (j.avgMinutes != null ? " · about " + j.avgMinutes + " min to finish on average" : "");
+      if (!j.checks.length) tb.appendChild(el("tr", null, [el("td", { colspan: "8", class: "hint", text: j.total ? (show === "needs_review" ? "Nothing waiting for review." : "No results match this filter.") : "No screen checks yet." })]));
+      $("totals").textContent = j.total + " test" + (j.total === 1 ? "" : "s") + " in all · " + j.counts.needs_review + " to review · " + j.counts.unfinished + " not finished (" + (j.counts.ended || 0) + " ended early, " + (j.counts.left || 0) + " left without ending) · " + j.counts.call + " asked for a call" + (j.avgMinutes != null ? " · about " + j.avgMinutes + " min to finish on average" : "");
       banner(j.counts.needs_review, show === "all" || show === "needs_review" ? oldest : null, show);
       A.setBadge("/admin/screen-checks/", j.counts.needs_review);
       if (A.refreshCheckBadge) A.refreshCheckBadge();
@@ -102,7 +102,7 @@
     $("list").hidden = true; $("detail").hidden = false;
     $("detail-h").textContent = "Screen check";
     $("detail-body").textContent = "";
-    $("detail-body").appendChild(A.loading("Loading this request…", true));
+    $("detail-body").appendChild(A.loading("Loading this result…", true));
     api("GET", "/api/admin/checks/" + id).then(render).catch(function (e) { alert(e.message); });
   }
   // The colored box at the top of one request: reviewed or not, and by whom.
@@ -128,7 +128,7 @@
     var c = j.check;
     $("list").hidden = true; $("detail").hidden = false;
     var name = c.consent_contact && c.contact && c.contact.first_name ? c.contact.first_name : null;
-    $("detail-h").textContent = (name ? "Request from " + name : "Request (name not given)") + (c.previous_check_id ? " · retake" : "");
+    $("detail-h").textContent = (name ? "Vision test: " + name : "Vision test (name not given)") + (c.previous_check_id ? " · retake" : "");
     var body = $("detail-body"); body.textContent = "";
     body.appendChild(el("p", { class: "detail-sub", text: "Screen settings check started " + A.when(c.created_at) + (c.state === "finished" ? ", finished " + A.when(c.finished_at) : "") + "." }));
     body.appendChild(stateBox(c, j.reviews[0] || null));

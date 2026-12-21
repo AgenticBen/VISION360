@@ -110,10 +110,39 @@
       for (var k = 0; k < spans.length; k++) { if (spans[k].i <= charIndex) hit = spans[k]; else break; }
       if (hit === cur) return;
       if (cur) cur.el.classList.remove("hl");
-      cur = hit; if (cur) cur.el.classList.add("hl");
+      cur = hit; if (cur) { cur.el.classList.add("hl"); followWord(cur.el); }
     };
     f.clear = function () { if (cur) cur.el.classList.remove("hl"); cur = null; };
     return f;
+  }
+  // The screen follows the word being said (Dec 21: a lit word that is off
+  // the screen doesn't help). The "What I'm saying" box shows about three
+  // lines, so it scrolls inside itself to the word. A word lit on the page
+  // itself (the highlight sample) also brings the page along if it sits
+  // outside the window or under the bar. Words in the bar never move the
+  // page, so the phrase or picture being tested stays put. Nothing moves
+  // while the word is already visible.
+  function followWord(w) {
+    try {
+      var box = w.parentNode;
+      while (box && box !== document.body) {
+        var oy = getComputedStyle(box).overflowY;
+        if ((oy === "auto" || oy === "scroll") && box.scrollHeight > box.clientHeight + 1) break;
+        box = box.parentNode;
+      }
+      if (box && box !== document.body) {
+        var bt = box.getBoundingClientRect(), wt = w.getBoundingClientRect();
+        if (wt.top < bt.top || wt.bottom > bt.bottom) box.scrollTop += wt.top - bt.top - (box.clientHeight - wt.height) / 2;
+      }
+      var bar = $("voice-row");
+      if (bar && bar.contains(w)) return;
+      var r = w.getBoundingClientRect();
+      var bottom = window.innerHeight;
+      if (bar && !bar.hidden && getComputedStyle(bar).position === "sticky") bottom = Math.min(bottom, bar.getBoundingClientRect().top);
+      if (r.top >= 8 && r.bottom <= bottom - 8) return;
+      var still = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      window.scrollBy({ top: r.top - (bottom - r.height) / 2, behavior: still ? "auto" : "smooth" });
+    } catch (e) {}
   }
   function pushHistory(text) {
     st.history = (st.history || []).concat([text]).slice(-10);
@@ -142,6 +171,7 @@
     }
     if (st.sr || !text) return Promise.resolve(false);
     stopListening();
+    if (MIC_RESTARTS) micOff();
     stopSpeaking();
     var my = speakToken;
     var r = String(rate || st.rate);
@@ -188,8 +218,14 @@
       });
     }
     var p;
-    if (natural && !o.device) {
-      p = fetch("/api/tts-phrase", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: text, rate: Number(r), timed: !!light }) })
+    // results: a line of the results page, voiced for this finished check
+    // only (/api/check/:id/tts), so the read-out keeps the same voice.
+    var useNatural = natural && (!o.device || (o.results && st.id && st.token));
+    if (useNatural) {
+      var url = o.results ? "/api/check/" + st.id + "/tts" : "/api/tts-phrase";
+      var hdr = { "Content-Type": "application/json" };
+      if (o.results) { hdr.Authorization = "Bearer " + st.token; if (PREVIEW) hdr["X-V360-Preview"] = "1"; }
+      p = fetch(url, { method: "POST", headers: hdr, body: JSON.stringify({ text: text, rate: Number(r), timed: !!light }) })
         .then(function (res) { if (!res.ok) throw new Error("tts"); return light ? res.json() : res.blob(); })
         .then(function (x) {
           if (light) return play({ url: "data:audio/mpeg;base64," + x.audio }, x.words || []);
@@ -238,13 +274,34 @@
   // Turn the microphone off (listening switched off, screen reader, leaving).
   function micOff() {
     armed = false;
+    pendingLive = null; clearTimeout(liveTimer);
     if (rec) { var old = rec; rec = null; try { old.onend = null; old.abort(); } catch (e) {} }
+  }
+  // iPhone and iPad (echo-filter.js): the microphone closes while the voice
+  // talks and opens fresh for each answer, one phrase at a time, because iOS
+  // silently stops hearing when audio plays with the microphone open. iOS
+  // also often never marks words final, so words that stop changing for a
+  // moment, or are left when a capture ends, count as the answer.
+  var MIC_RESTARTS = window.V360Mic ? window.V360Mic.restarts : false;
+  var pendingLive = null, liveTimer = null;
+  // Began just after the voice stopped and is only the voice's own words.
+  function lateEcho(i, t) {
+    var E = window.V360Echo;
+    return !!(E && seen[i] && !seen[i].mixed && seen[i].at - lastTalk < E.ECHO_MS && E.isEcho(t, st.lastSay));
+  }
+  function takeLive() {
+    clearTimeout(liveTimer); liveTimer = null;
+    var p = pendingLive; pendingLive = null;
+    if (!p || !armed || !seen[p.i] || seen[p.i].used) return;
+    seen[p.i].used = true;
+    if (lateEcho(p.i, p.text)) return;
+    heard(p.text, []);
   }
   function micOn() {
     if (rec || !micWanted()) return;
     var r = new SR();
-    r.lang = "en-US"; r.interimResults = true; r.continuous = true; r.maxAlternatives = 5;
-    seen = {};
+    r.lang = "en-US"; r.interimResults = true; r.continuous = !MIC_RESTARTS; r.maxAlternatives = 5;
+    seen = {}; pendingLive = null; clearTimeout(liveTimer);
     r.onresult = function (ev) {
       if (rec !== r) return;
       netErrors = 0;
@@ -254,13 +311,19 @@
       for (var i = ev.resultIndex; i < ev.results.length; i++) {
         // Began during the voice: kept later, minus the echo. Began while not
         // taking answers for another reason (saving, between screens): dropped.
-        if (!(i in seen)) seen[i] = { mixed: talkingNow, used: now && !talkingNow };
+        if (!(i in seen)) seen[i] = { mixed: talkingNow, used: now && !talkingNow, at: Date.now() };
         if (seen[i].used || now) continue;
         var res = ev.results[i];
-        if (!res.isFinal) { live += " " + own(i, res[0].transcript); continue; }
+        if (!res.isFinal) {
+          var lt = own(i, res[0].transcript);
+          live += " " + lt;
+          if (MIC_RESTARTS && lt && armed) { pendingLive = { i: i, text: lt }; clearTimeout(liveTimer); liveTimer = setTimeout(takeLive, 1500); }
+          continue;
+        }
+        if (pendingLive && pendingLive.i === i) { pendingLive = null; clearTimeout(liveTimer); }
         var t = own(i, res[0].transcript);
         seen[i].used = true;
-        if (!t) continue;
+        if (!t || lateEcho(i, t)) continue;
         var alts = [];
         for (var j = 1; j < res.length; j++) { var a = res[j] && own(i, res[j].transcript); if (a && a.toLowerCase() !== t.toLowerCase()) alts.push(a); }
         heard(t, alts.slice(0, 4));
@@ -277,7 +340,8 @@
     r.onend = function () {
       if (rec !== r) return;
       rec = null;
-      if (micWanted()) setTimeout(function () { if (!rec && micWanted()) micOn(); }, 150);
+      if (pendingLive) takeLive();
+      if (micWanted() && (!MIC_RESTARTS || armed)) setTimeout(function () { if (!rec && micWanted() && (!MIC_RESTARTS || armed)) micOn(); }, MIC_RESTARTS ? 300 : 150);
     };
     try { r.start(); rec = r; } catch (e) { rec = null; }
   }
@@ -331,6 +395,9 @@
     $("stage-h").textContent = o.title;
     $("stage-sub").textContent = o.sub || "";
     $("stage-sub").hidden = !o.sub;
+    // During the tests the small line under the heading is for screen
+    // readers only: the people taking them often can't read it (Dec 21).
+    $("stage-sub").classList.toggle("visually-hidden", st.phase === "test" || st.phase === "pre");
     var body = $("stage-body"); body.textContent = "";
     (o.body || []).forEach(function (n) { if (n) body.appendChild(n); });
     var acts = $("stage-actions"); acts.textContent = "";
@@ -346,8 +413,17 @@
     st.sides = halves.length === 2 ? [halves[0], halves[1]] : null;
     renderDots();
     setTimeout(syncSide, 60);
+    // A phrase or picture to read goes to the middle of the window, not the
+    // top of the page with the menu (Dec 21: on the picture test the screen
+    // sat on the menu bar).
+    var shown = body.querySelector(".word-box");
+    var fits = !!body.querySelector(":scope > .pair, :scope > .pick-grid");
+    if (o.focus !== false) { try { (o.focusEl || $("stage")).focus({ preventScroll: !!shown || fits }); } catch (e) {} }
+    if (shown) { try { shown.scrollIntoView({ block: "center" }); } catch (e) { shown.scrollIntoView(); } }
+    fitTest(true);
+    setTimeout(function () { fitTest(true); }, 80);
+    setTimeout(function () { fitTest(true); }, 400);
     setTimeout(keepTestInView, 80);
-    if (o.focus !== false) { try { (o.focusEl || $("stage")).focus({ preventScroll: false }); } catch (e) {} }
     st.trialStart = Date.now();
     st.repeats = 0;
     var p = o.speak ? say(o.speak, o.rate) : Promise.resolve();
@@ -358,6 +434,7 @@
   // under the "What I'm saying" bar, which stays at the bottom of the window:
   // on a 1024x768 screen it covered the picture. Scroll just enough to show it.
   function keepTestInView() {
+    if (document.body.classList.contains("fit-test")) return;
     var item = $("stage-body").querySelector(".word-box, .pair, .pick-grid");
     var bar = $("voice-row");
     if (!item || !bar || bar.hidden || getComputedStyle(bar).position !== "sticky") return;
@@ -369,7 +446,56 @@
   }
   // The bar grows when it fills with what is being said (and when Stop talking
   // shows), after the screen is drawn, so check again whenever it changes size.
-  if (window.ResizeObserver) new ResizeObserver(function () { keepTestInView(); }).observe($("voice-row"));
+  if (window.ResizeObserver) new ResizeObserver(function () { fitTest(false); keepTestInView(); }).observe($("voice-row"));
+  window.addEventListener("resize", function () { fitTest(false); });
+
+  // Choice screens (left or right, the four pointers) fit in one window, with
+  // nothing to scroll (Dec 21: the sample text was too small to read, the
+  // labels crowded it, and the bottom two pointer boxes were cut off). The
+  // heading goes to the top, the choices fill the space down to the
+  // "What I'm saying" bar with their buttons below, and the words in the
+  // boxes grow as big as both boxes allow, the same size on both sides.
+  function fitTest(first) {
+    var item = $("stage-body").querySelector(":scope > .pair, :scope > .pick-grid");
+    document.body.classList.toggle("fit-test", !!item);
+    if (!item) return;
+    var bar = $("voice-row");
+    var barH = bar && !bar.hidden && getComputedStyle(bar).position === "sticky" ? bar.offsetHeight : 0;
+    var head = $("stage-h");
+    var y = window.scrollY || 0;
+    var top = head.getBoundingClientRect().top + y - 8;
+    var acts = $("stage-actions");
+    var ir = item.getBoundingClientRect();
+    var actsH = acts.children.length ? Math.max(0, acts.getBoundingClientRect().bottom - ir.bottom) : 0;
+    var itemTop = ir.top + y;
+    var h = Math.max(200, Math.floor(window.innerHeight - barH - (itemTop - top) - actsH - 12));
+    item.style.height = h + "px";
+    fitWords(item, h);
+    if (first) window.scrollTo(0, Math.max(0, top));
+  }
+  function fitWords(item, h) {
+    var boxes = [].slice.call(item.children);
+    var pick = item.classList.contains("pick-grid");
+    var set = function (px) {
+      boxes.forEach(function (b) {
+        [].forEach.call(b.querySelectorAll(".pair-text, .pick-num"), function (n) { n.style.fontSize = px + "px"; });
+        [].forEach.call(b.querySelectorAll(".pair-label"), function (n) { n.style.fontSize = Math.max(16, Math.round(px * 0.45)) + "px"; });
+        [].forEach.call(b.querySelectorAll(".pick-name"), function (n) { n.style.fontSize = Math.max(16, Math.round(px * 0.7)) + "px"; });
+      });
+    };
+    // A pointer must show whole, at its real size.
+    var artFits = function (b) {
+      var art = b.querySelector(".pointer-art"), svg = art && art.querySelector("svg");
+      if (!svg) return true;
+      var need = Number(svg.getAttribute("height")) || svg.getBoundingClientRect().height;
+      return art.clientHeight + 1 >= need;
+    };
+    var fits = function () { return boxes.every(function (b) { return b.scrollHeight <= b.clientHeight + 1 && b.scrollWidth <= b.clientWidth + 1 && artFits(b); }); };
+    var quad = item.classList.contains("quad");
+    var lo = 14, hi = Math.max(lo, Math.min(quad ? 40 : pick ? 64 : 120, Math.floor(h * (pick ? 0.18 : 0.3))));
+    while (hi - lo > 1) { var mid = Math.floor((lo + hi) / 2); set(mid); if (fits()) lo = mid; else hi = mid; }
+    set(lo);
+  }
 
   // Space presses the main button (unless typing or on another control).
   document.addEventListener("keydown", function (e) {
@@ -441,7 +567,7 @@
     function welcome() { if (started || st.id || st.sr || st.leftStart) return; started = true; say(ASSESS && C.say.assessIntro ? C.say.assessIntro : C.say.intro).then(function (ok) { if (!ok && st.blocked) { started = false; } else listen(function (t, n) { if (/\b(ready|start|yes|begin|go)\b/.test(n)) begin(); }); }); }
     st.leftStart = false;
     clearTimeout(st.welcomeTimer);
-    st.welcomeTimer = setTimeout(welcome, 5000);
+    st.welcomeTimer = setTimeout(welcome, 2500);
     function first(e) { if (e.target && e.target.closest && e.target.closest(".stage-actions")) return; if (st.blocked || !started) { st.blocked = false; started = false; setTimeout(welcome, 50); } document.removeEventListener("pointerdown", first, true); }
     document.addEventListener("pointerdown", first, true);
   }
@@ -629,7 +755,7 @@
     var go = function (answer, alts) { send("magnification", alts && alts.length ? { answer: answer, alts: alts } : { answer: answer }); };
     var cant = function () { send("magnification", { cant_tell: true }); };
     var box = el("div", { class: "word-box" + (phrase ? " phrase-box" : ""), "aria-hidden": "true" }, [el("span", { class: "word", style: "font-size:" + p.px + "px", text: p.word })]);
-    screen({ title: phrase ? "Read this out loud" : "What word do you see?", sub: (phrase ? "Read the phrase out loud, or type it." : "Say the word, or type it.") + " If you can't read it, that's fine: choose \"I can't tell\".", progress: progressText(st.stepIdx) + " — " + what + " " + p.n,
+    screen({ title: phrase ? "Read this out loud" : "What word do you see?", sub: "Sit about two feet from the screen. " + (phrase ? "Read the phrase out loud, or type it." : "Say the word, or type it.") + " If you can't read it, that's fine: choose \"I can't tell\".", progress: progressText(st.stepIdx) + " — " + what + " " + p.n,
       body: [box, el("form", { class: "answer-row", onsubmit: function (e) { e.preventDefault(); if (input.value.trim()) go(input.value); } }, [el("label", { for: "word-in", text: "Type the " + what }), input, el("button", { type: "submit", class: "btn btn-primary", text: "Done" })])],
       actions: [{ label: "I can't tell", onClick: cant }],
       speak: phrase ? (firstTime ? C.say.readIntro : C.say.readNext) : (firstTime ? C.say.magIntro + " " + C.say.magWord : C.say.magWord),
@@ -663,7 +789,7 @@
     var box = el("div", { class: "word-box pic-box" }, [pictureSvg(p.picture, p.px)]);
     var acts = (p.choices || ["house", "apple", "circle", "square"]).map(function (c, i) { return { label: PIC_LABEL[c] || c, keyHint: String(i + 1), onClick: function () { go(c); } }; });
     acts.push({ label: "I can't tell", onClick: cant });
-    screen({ title: "What picture do you see?", sub: "A house, an apple, a circle or a square. Say it, or press its button. If you can't tell, that's fine: choose \"I can't tell\".", progress: progressText(st.stepIdx) + " — picture " + p.n,
+    screen({ title: "What picture do you see?", sub: "Sit about two feet from the screen. A house, an apple, a circle or a square. Say it, or press its button. If you can't tell, that's fine: choose \"I can't tell\".", progress: progressText(st.stepIdx) + " — picture " + p.n,
       body: [box], actions: acts,
       onDigit: function (k) { var c = (p.choices || [])[k - 1]; if (c) go(c); },
       speak: firstTime ? C.say.picIntro : C.say.picNext,
@@ -673,7 +799,8 @@
       } });
   }
 
-  var SAMPLE = "Lions Services helps people in the Charlotte area live well with vision loss.";
+  // Short, so it can be shown big in both boxes at once (Dec 21).
+  var SAMPLE = "Lions Services helps people live well.";
   // What each side of a left-or-right choice is, shown under "Left" and
   // "Right" so the person (and a screen reader) knows what they're comparing.
   var PAIR_LABELS = {
@@ -763,15 +890,20 @@
       var size = sizes ? c : p.size, color = sizes ? (dark ? "white" : "black") : c;
       var art = el("span", { class: "pointer-art", "aria-hidden": "true" });
       var px = Core.CURSOR_PX[size] || 32;
-      art.innerHTML = Core.cursorSvg(Math.min(px, 128), color);
+      // Sizes: each pointer at its real size. Colors: big enough to judge
+      // the color, at least 96px (Dec 21).
+      art.innerHTML = Core.cursorSvg(sizes ? Math.min(px, 128) : Math.max(96, Math.min(px, 160)), color);
+      art.appendChild(art.firstChild ? el("span", { class: "pointer-move" }, [art.firstChild]) : null);
       return el("button", { type: "button", class: "cursor-try pick-tile" + (sizes ? "" : " pick-color-" + c), "data-size": size, "data-color": color, onclick: function () { go(c); } },
-        [el("span", { class: "pick-num", text: String(i + 1) }), el("span", { class: "pick-name", text: POINTER_NAMES[c] || c }), art]);
+        [el("span", { class: "pick-label" }, [el("span", { class: "pick-num", text: String(i + 1) }), " ", el("span", { class: "pick-name", text: POINTER_NAMES[c] || c })]), art]);
     });
     var acts = sizes ? [{ label: "I can't see any of them", keyHint: "N", onClick: function () { go("none"); } }] : [];
-    screen({ title: sizes ? "Which pointer size is easiest to see?" : "Which pointer color is easiest to see?",
+    screen({ title: sizes ? "Which is the smallest pointer you can see well?" : "Which pointer color is easiest to see?",
       sub: "Move the mouse over each box: the pointer changes to that one. Then click the one you like, press its number, or say it.",
       progress: progressText(st.stepIdx),
-      body: [el("div", { class: "pick-grid" }, tiles)], actions: acts,
+      // Four quarters of the screen, split by one line across and one down,
+      // each with its pointer moving slowly (Dec 21).
+      body: [el("div", { class: "pick-grid quad" }, tiles)], actions: acts,
       onN: sizes ? function () { go("none"); } : null,
       onDigit: function (k) { if (choices[k - 1]) go(choices[k - 1]); },
       speak: sizes ? C.say.cursorSizeIntro : C.say.cursorColorIntro,
@@ -1033,8 +1165,8 @@
     return el("div", { class: "pair" }, ["left", "right"].map(function (which) {
       var o = make(which) || {};
       return el("button", { type: "button", class: "pair-side " + (o.cls || ""), "data-side": which, onclick: function () { onPick(which); } },
-        [el("span", { class: "pair-tag" }, [el("span", { class: "tag-wide", text: which === "left" ? "Left" : "Right" }), el("span", { class: "tag-narrow", text: which === "left" ? "Top" : "Bottom" })])]
-          .concat(o.desc ? [el("span", { class: "pair-desc", text: o.desc })] : []).concat(o.kids || []));
+        [el("span", { class: "pair-label" }, [el("span", { class: "pair-tag" }, [el("span", { class: "tag-wide", text: which === "left" ? "Left" : "Right" }), el("span", { class: "tag-narrow", text: which === "left" ? "Top" : "Bottom" })])]
+          .concat(o.desc ? [el("span", { class: "pair-desc", text: o.desc })] : []))].concat(o.kids || []));
     }));
   }
 
@@ -1208,9 +1340,11 @@
   }
   function syncSide() {
     var side = $("a-side"); if (!side) return;
-    var root = document.scrollingElement || document.documentElement;
-    var long = root.scrollHeight > window.innerHeight + 40;
-    side.hidden = !(long || st.reader);
+    // Dec 21: the Up and Down buttons at the side weren't clear (Ben), and
+    // the choice screens now fit the window, so only Read/Pause is left,
+    // on the results. "Scroll down" and "scroll up" still work by voice.
+    side.hidden = !st.reader;
+    $("side-up").style.display = $("side-down").style.display = "none";
     var rd = $("side-read");
     rd.hidden = !st.reader;
     if (st.reader) {
@@ -1238,9 +1372,22 @@
       var k = n.querySelector && n.querySelector(":scope > .k");
       if (k) { var name = k.textContent.trim(); t = name + ". " + t.slice(name.length).trim(); }
       if (!t) return;
-      t.split(/(?<=[.!?])\s+(?=[A-Z0-9])/).forEach(function (x) { if (x.trim()) out.push(x.trim()); });
+      t.split(/(?<=[.!?])\s+(?=[A-Z0-9])/).forEach(function (x) { if (x.trim()) out.push({ t: x.trim(), el: n }); });
     });
     return out;
+  }
+  function showPart(node) {
+    try {
+      var r = node.getBoundingClientRect();
+      var bottom = window.innerHeight;
+      var bar = $("voice-row");
+      if (bar && !bar.hidden && getComputedStyle(bar).position === "sticky") bottom = Math.min(bottom, bar.getBoundingClientRect().top);
+      if (r.top >= 8 && r.bottom <= bottom - 8) return;
+      var still = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      // Taller than the window: its top at the top. Otherwise: in the middle.
+      var by = r.height > bottom - 16 ? r.top - 12 : r.top - (bottom - r.height) / 2;
+      window.scrollBy({ top: by, behavior: still ? "auto" : "smooth" });
+    } catch (e) {}
   }
   function setReading(node) {
     [].forEach.call(document.querySelectorAll(".reading"), function (n) { n.classList.remove("reading"); });
@@ -1270,9 +1417,13 @@
       var sec = R.sections[R.si];
       if (!sec.lines) sec.lines = linesOf(sec.el);
       if (R.li >= sec.lines.length) { R.si++; R.li = 0; R.manual = false; return next(); }
-      if (R.li === 0 && !R.manual) { try { sec.el.scrollIntoView({ block: "start", behavior: "smooth" }); } catch (e) {} }
-      setReading(sec.el);
-      say(sec.lines[R.li], null, { device: true }).then(function () {
+      // Dec 21: the box around a whole section was mostly off the screen, so
+      // the part being read is lit and brought into view, line by line.
+      var line = sec.lines[R.li];
+      var part = (line && line.el) || sec.el;
+      setReading(part);
+      if (!R.manual) showPart(part);
+      say(line && line.t != null ? line.t : line, null, { device: true, results: true }).then(function () {
         if (st.reader !== R || R.paused || my !== R.token) return;
         R.li++;
         next();
@@ -1412,9 +1563,11 @@
     PREVIEW ? fetch("/api/admin/settings", { cache: "no-store", credentials: "same-origin" }).then(function (r) { return r.ok; }).catch(function () { return false; }) : Promise.resolve(false),
   ]).then(function (all) {
     C = all[0];
-    // The script (what the voice is saying) shows on every screen.
+    // The bar with Listening, Repeat and Stop listening shows on every screen.
+    // The script (what the voice is saying) is off unless turned on in the
+    // menu (Dec 21, Ben: it took room and wasn't helping).
     $("voice-row").hidden = false;
-    try { if (localStorage.getItem("v360-script") === "off") document.body.classList.add("script-off"); } catch (e) {}
+    try { if (localStorage.getItem("v360-script") !== "on") document.body.classList.add("script-off"); } catch (e) { document.body.classList.add("script-off"); }
     listCommands();
     syncMenu();
     natural = !!(all[2].tts && all[2].tts.provider === "elevenlabs");

@@ -34,6 +34,9 @@
   // video may autoplay without a tap; playing video keeps many browsers awake.
   function fallback() {
     if (!wanted) return;
+    // Not on iPhone or iPad: playing media there can take the microphone away
+    // from speech recognition, and Safari 16.4+ has the Wake Lock API anyway.
+    if (window.V360Mic && window.V360Mic.ios) return;
     try {
       if (!video) {
         var c = document.createElement("canvas");

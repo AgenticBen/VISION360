@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow, noarchive">
+<meta name="referrer" content="no-referrer">
+<title>Full-screen test steps — VISION360 admin</title>
+<link rel="icon" type="image/png" href="/brand/favicon.png">
+<link rel="stylesheet" href="/brand/brand.css">
+<link rel="stylesheet" href="/admin/admin.css">
+<link rel="stylesheet" href="/whats-new.css">
+<style>
+  .tf-jump { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+  .tf-jump a { display: inline-block; padding: 4px 10px; border-radius: 999px; background: var(--panel-2); color: inherit; font-size: 14px; text-decoration: none; }
+  .tf-jump a:hover, .tf-jump a:focus-visible { text-decoration: underline; }
+  .tf-devices { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+  .tf-devices ol { margin: 6px 0 0; padding-left: 22px; }
+  .tf-steps { list-style: none; margin: 0; padding: 0; }
+  .tf-step { margin-top: 14px; }
+  .tf-step h3 { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 8px; font-size: 18px; }
+  .tf-n { display: inline-grid; place-items: center; min-width: 30px; height: 30px; border-radius: 50%; background: var(--sky-wash); color: var(--sky-ink); font-size: 15px; }
+  .tf-part { margin: 26px 0 0; font-size: 15px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+  .tf-step h4 { margin: 14px 0 4px; font-size: 15px; }
+  .tf-step ul { margin: 4px 0; padding-left: 22px; }
+  .tf-lines { width: 100%; border-collapse: collapse; font-size: 15px; }
+  .tf-lines th, .tf-lines td { text-align: left; vertical-align: top; padding: 6px 8px; border-top: 1px solid var(--line); }
+  .tf-lines th { width: 30%; font-weight: 600; }
+  .tf-lines code { display: block; font-size: 12px; color: var(--muted); font-weight: 400; }
+  .tf-sizes { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0; }
+  .tf-sizes .chip { font-size: 13px; }
+  .tf-run { margin: 8px 0; }
+  .tf-run p { margin: 0 0 4px; }
+  .tf-real { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; }
+  .tf-real p { margin: 6px 0; line-height: 1.1; white-space: nowrap; }
+  .tf-real span.hint { display: inline-block; min-width: 56px; }
+  .tf-ta { width: 100%; font: inherit; line-height: 1.4; resize: vertical; }
+  .tf-ta.changed { border-color: var(--sky-ink); box-shadow: 0 0 0 2px var(--sky-wash); }
+  .tf-phr { list-style: none; padding: 0; margin: 6px 0; }
+  .tf-phr li { display: flex; gap: 6px; margin: 4px 0; }
+  .tf-phr .inp { flex: 1; min-width: 0; }
+  .tf-bar { position: sticky; bottom: 0; z-index: 5; margin-top: 18px; border-color: var(--sky-ink); }
+  .tf-bar-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; margin-top: 8px; }
+  .tf-edit dt { font-weight: 700; margin-top: 8px; }
+  .tf-edit dd { margin: 2px 0 0; }
+</style>
+</head>
+<body class="admin">
+<div class="admin-layout">
+<main class="admin-main" id="main">
+<header class="page-head">
+  <div>
+    <p class="eyebrow">Build › <a href="/admin/workflows/">Workflows</a></p>
+    <h1>Full-screen test: the steps</h1>
+    <p class="sub">Every screen of the Vision Assessment's full-screen test, in order: what the person sees, what the voice says word for word, and how each test decides. Built from the files the live test runs, so it always matches the site. Edit wording changes what the voice says and the reading phrases.</p>
+  </div>
+  <div class="page-actions"><a class="btn primary" href="/assessment/?preview=1" target="_blank" rel="noopener">Try it</a></div>
+</header>
+<div id="flow"><p class="hint" role="status"><span class="v360-loading v360-loading-lg"><span class="v360-eye" aria-hidden="true"></span><span>Loading the steps…</span></span></p></div>
+</main>
+</div>
+<script src="/admin/shell.js"></script>
+<script src="/admin/workflows/test/test.js"></script>
+<script src="/request-button.js"></script>
+<script src="/whats-new.js" data-page="admin-test-flow" defer></script>
+</body>
+</html>

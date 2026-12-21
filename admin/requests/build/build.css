@@ -1,0 +1,55 @@
+/* Admin › Change requests › Build dashboard. Colors are the admin palette,
+   darkened where needed so every status text meets WCAG AA (4.5:1). */
+.bd-file:focus-visible + label { outline: 3px solid #1a5fb4; outline-offset: 2px; }
+.bd-file { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.bd-live { color: var(--muted); font-size: 14px; margin: 0 0 12px; }
+
+.bd-alert { border: 3px solid #b42318; background: #fde8e5; border-radius: var(--radius); padding: 16px 18px; margin-bottom: 18px; }
+.bd-alert.soft { border-color: #b45309; background: var(--amber-wash); }
+.bd-alert > h2 { margin: 0 0 4px; color: #8a1a12; font-size: 22px; }
+.bd-alert.soft > h2 { color: var(--amber-ink); }
+.bd-alert > p { margin: 0 0 8px; font-weight: 600; }
+.bd-need { background: var(--panel); border: 1px solid var(--line); border-left: 6px solid #b42318; border-radius: 10px; padding: 12px 14px; margin-top: 10px; }
+.bd-need.soft { border-left-color: #b45309; }
+.bd-need h3 { margin: 0 0 4px; font-size: 17px; }
+.bd-need .why { color: var(--muted); margin: 0 0 6px; }
+.bd-need ol { margin: 4px 0 6px 1.2em; padding: 0; }
+.bd-need .then { background: var(--sky-wash); color: var(--sky-ink); border-radius: 8px; padding: 7px 10px; margin-top: 6px; }
+.bd-clear { border: 2px solid var(--ok); background: var(--ok-wash); color: var(--ok); border-radius: var(--radius); padding: 10px 14px; margin-bottom: 18px; font-weight: 700; }
+.bd-now { background: var(--sky-wash); color: var(--sky-ink); border-radius: var(--radius); padding: 10px 14px; margin-bottom: 18px; }
+
+.bd-stats { margin-bottom: 18px; }
+.bd-bar { display: flex; height: 10px; border-radius: 5px; overflow: hidden; background: var(--panel-2); margin-top: 6px; }
+.bd-bar span { display: block; height: 100%; }
+
+.bd-panel { margin-bottom: 16px; }
+.bd-panel .src { color: var(--muted); font-size: 13px; margin: -6px 0 8px; }
+.bd-panel td.st { width: 128px; white-space: nowrap; }
+.bd-panel .upd { color: var(--muted); font-size: 12.5px; }
+
+.bd-chip { display: inline-block; font-size: 12.5px; font-weight: 700; padding: 2px 10px; border-radius: 999px; border: 1px solid currentColor; white-space: nowrap; }
+.bd-chip.done { background: #e3f1e5; color: #0f5d1a; }
+.bd-chip.partial { background: #fef3c7; color: #92400e; }
+.bd-chip.in_progress { background: #e0f2fe; color: #10509c; }
+.bd-chip.pending { background: #f1f5f9; color: #475467; }
+.bd-chip.blocked { background: #fde8e5; color: #8a1a12; }
+.bd-chip.mocked { background: #eee8fa; color: #5b3fa0; }
+.bd-chip.deferred { background: #f1f5f9; color: #475467; border-style: dashed; }
+
+ol.bd-log { list-style: none; margin: 0; padding: 0; max-height: 560px; overflow: auto; }
+ol.bd-log li { padding: 7px 4px; border-top: 1px solid var(--line); display: grid; grid-template-columns: 110px 1fr; gap: 10px; }
+ol.bd-log time { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 13px; }
+ol.bd-log li.error { color: #8a1a12; font-weight: 600; }
+ol.bd-log li.warn { color: #92400e; }
+ol.bd-log li.success { color: #0f5d1a; }
+.bd-legend { color: var(--muted); font-size: 13px; }
+.bd-legend .bd-chip { margin: 2px 4px 2px 0; }
+
+@media (max-width: 640px) {
+  .bd-panel table, .bd-panel tbody, .bd-panel tr, .bd-panel td { display: block; }
+  .bd-panel thead { display: none; }
+  .bd-panel tr { border-top: 1px solid var(--line); padding: 6px 0; }
+  .bd-panel td { border: 0; padding: 3px 0; }
+  ol.bd-log li { grid-template-columns: 1fr; gap: 0; }
+  dl.kv { grid-template-columns: 1fr; }
+}
