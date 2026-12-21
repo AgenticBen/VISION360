@@ -1,7 +1,7 @@
 // Optional natural voice through ElevenLabs.
 //
 // ON when ELEVENLABS_API_KEY is set (server-side only — never sent to the
-// browser) AND the admin has switched it on (Money › Estimated costs, kept in
+// browser) AND the admin has switched it on (Usage › API, kept in
 // settings/site.json as voice.elevenlabs). The server only ever voices the assistant's own last reply for
 // that session, so this can't be used to turn arbitrary text into speech.
 // If it fails, the page falls back to the device's built-in voice.

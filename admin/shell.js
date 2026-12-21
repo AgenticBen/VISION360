@@ -24,7 +24,7 @@
     { title: "Overview", items: [["/admin/", "Dashboard", "dashboard"]] },
     { title: "People", items: [["/admin/conversations/", "Responses", "chat"], ["/admin/screen-checks/", "Requests", "eye"], ["/admin/emails/", "Email log", "mail"], ["/admin/outreach/", "Outreach", "send"], ["/admin/feedback/", "Feedback", "star"]] },
     { title: "Build", items: [["/admin/workflows/", "Workflows", "flow"], ["/admin/data/", "Raw data", "data"]] },
-    { title: "Money", items: [["/admin/costs/", "Estimated costs", "money"]] },
+    { title: "Usage", items: [["/admin/costs/", "API", "money"]] },
     { title: "Settings", items: [["/admin/requests/", "Change requests", "target"], ["/admin/changelog/", "Change log", "log"], ["/admin/settings/", "Settings & connectors", "plug"]] }
   ];
 
@@ -191,7 +191,16 @@
     }).catch(function () {});
   }
 
+  /* The loading eye with visible text, announced politely. lg = a whole
+     empty panel. row(tbody, cols) fills a table body with one loading row. */
+  function loading(text, lg) {
+    return el("p", { class: "hint", role: "status" }, [el("span", { class: "v360-loading" + (lg ? " v360-loading-lg" : "") }, [el("span", { class: "v360-eye", "aria-hidden": "true" }), el("span", { text: text || "Loading…" })])]);
+  }
+  function loadingRow(tbody, cols, text) {
+    tbody.textContent = "";
+    tbody.appendChild(el("tr", { class: "loading-row" }, [el("td", { colspan: String(cols) }, [loading(text, true)])]));
+  }
   function setPublishKey(k) { try { if (k) sessionStorage.setItem(KEY, k.trim()); } catch (e) {} }
-  window.V360Admin = { el: el, api: api, publishKey: publishKey, setPublishKey: setPublishKey, when: when, ago: ago, svg: svg, confirm2: confirm2, setBadge: setBadge, pageLabel: pageLabel, NAV: NAV };
+  window.V360Admin = { el: el, api: api, loading: loading, loadingRow: loadingRow, publishKey: publishKey, setPublishKey: setPublishKey, when: when, ago: ago, svg: svg, confirm2: confirm2, setBadge: setBadge, pageLabel: pageLabel, NAV: NAV };
   if (document.body) mount(); else document.addEventListener("DOMContentLoaded", mount);
 })();

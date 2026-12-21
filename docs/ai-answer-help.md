@@ -4,7 +4,7 @@ When the rules in `server/lib/understand.mjs` can't tell which choice a spoken o
 
 ## The switch
 
-Admin › Estimated costs › **AI answer help**: Off, Shadow or On. It takes effect within a minute with no redeploy, and it wins over `V360_AI_UNDERSTANDING`. It can't be switched on until `ANTHROPIC_API_KEY` is set in Vercel. Each change is written to the change log.
+Admin › API › **AI answer help**: Off, Shadow or On. It takes effect within a minute with no redeploy, and it wins over `V360_AI_UNDERSTANDING`. It can't be switched on until `ANTHROPIC_API_KEY` is set in Vercel. Each change is written to the change log.
 
 ## Vercel environment variables
 
@@ -32,7 +32,7 @@ Never eligible: free-text answers (name, email, phone, address, date, consent), 
 
 ## Cost
 
-Admin › Estimated costs shows calls, tokens, measured dollars, cost per conversation, average reply time and failures for the last 30 days. Dollars come from each reply's own token counts and the price table in `ai-understanding.mjs` (Haiku 5.5: $0.10 in / $0.50 out per million tokens). The Anthropic Console is the bill of record; set a workspace spend limit there as the hard cap.
+Admin › API shows calls, tokens, measured dollars, cost per conversation, average reply time and failures for the last 30 days. Dollars come from each reply's own token counts and the price table in `ai-understanding.mjs` (Haiku 5.5: $0.10 in / $0.50 out per million tokens). The Anthropic Console is the bill of record; set a workspace spend limit there as the hard cap.
 
 Known limit: the costs page reads the same counters as the dashboard, which undercount on Vercel until P0-08e (dashboard counts) is fixed.
 

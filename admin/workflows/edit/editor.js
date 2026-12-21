@@ -587,7 +587,7 @@
       insp.appendChild(box);
       return;
     }
-    box.appendChild(el("p", { class: "hint", text: "Only when the rules can't tell which choice someone meant. Haiku picks from this question's own choices or says it's unsure. It never changes the wording, the order or what's suggested. Unsure picks are read back for a yes. The site-wide switch is on Admin › Estimated costs." }));
+    box.appendChild(el("p", { class: "hint", text: "Only when the rules can't tell which choice someone meant. Haiku picks from this question's own choices or says it's unsure. It never changes the wording, the order or what's suggested. Unsure picks are read back for a yes. The site-wide switch is on Admin › API." }));
     var cb = el("input", { type: "checkbox" }); cb.checked = q.ai_assist !== false;
     cb.addEventListener("change", function () { edit("Change AI help", function () { if (cb.checked) delete q.ai_assist; else q.ai_assist = false; }); });
     box.appendChild(el("div", { class: "checks" }, [el("label", null, [cb, " Let AI help understand answers to this question"])]));

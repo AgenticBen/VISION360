@@ -65,8 +65,10 @@
 
   function loadList(offset) {
     offset = offset || 0;
-    if (!offset) { shown = []; selected.clear(); }
+    if (!offset) { shown = []; selected.clear(); A.loadingRow($("rows"), 9, "Loading conversations…"); $("count").textContent = ""; }
+    else { $("more").disabled = true; $("more").textContent = "Loading…"; }
     api("GET", query(offset)).then(function (j) {
+      $("more").disabled = false; $("more").textContent = "Load more";
       show("list");
       if (!flowsKnown || !offset) fillFlows(j.flows || []);
       total = j.total;
@@ -140,6 +142,10 @@
   function section(title, kids) { return el("section", { class: "card" }, [el("h3", { text: title })].concat(kids)); }
 
   function openDetail(id) {
+    show("detail");
+    $("detail-h").textContent = "Conversation";
+    $("detail-body").textContent = "";
+    $("detail-body").appendChild(A.loading("Loading the conversation…", true));
     api("GET", "/api/staff/sessions/" + id).then(function (j) {
       show("detail");
       current = id;
