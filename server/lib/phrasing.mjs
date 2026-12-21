@@ -46,7 +46,7 @@ const ASK = {
   legal_matter: "Some people need legal help, for example when a disability service or accommodation was turned down, or when a military discharge needs reviewing. {Do} {S} need help with anything like that?",
   loneliness: "How often {do} {S} feel lonely or cut off from people?",
   broadband: "{Do} {S} have internet at home?",
-  devices: "{Do} {S} have a smartphone, a computer or tablet, or neither?",
+  devices: "{Do} {S} have a phone, a computer or tablet, or neither?",
 };
 
 // The workflow's own spoken wording wins (editable in the admin workflow
@@ -193,7 +193,7 @@ export function recapLine(question, a, w, label) {
     case "legal_matter": return `a legal matter: ${joinList([].concat(v).map(L))}`;
     case "loneliness": return t(`{S} feel{s} lonely or cut off ${v === "often" ? "often" : "sometimes"}`);
     case "broadband": return v === "yes" ? t("{S} {have} internet at home") : v === "no" ? "no internet at home" : "not sure about internet at home";
-    case "devices": return [].concat(v).includes("neither") ? "no smartphone or computer" : t(`{S} {have} ${joinList([].concat(v).map(L))}`);
+    case "devices": return [].concat(v).includes("neither") ? "no phone or computer" : t(`{S} {have} ${joinList([].concat(v).map(L))}`);
     default: return `${label.toLowerCase()}: ${[].concat(v).map(L).join(", ")}`;
   }
 }

@@ -81,7 +81,7 @@ test("workflow API: draft with revision guard, impact preview, publish, version 
   assert.deepEqual(Object.keys(pub.files).sort(), ["data/corpus.lock.json", "site/data/assessment.json", "tests/fixtures/golden-personas.json"]);
   assert.match(pub.message, /Published by Tester/);
   const lock = JSON.parse(pub.files["data/corpus.lock.json"]);
-  assert.equal(lock.counts.questions, 20);
+  assert.equal(lock.counts.questions, 21);
 
   r = await call(app, "GET", "/api/flows/referral");
   assert.equal(r.json.version, 2);

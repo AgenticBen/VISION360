@@ -64,7 +64,8 @@
         "loneliness",
         "broadband",
         "devices",
-        "device_kind"
+        "phone_kind",
+        "computer_kind"
       ]
     }
   ],
@@ -3821,8 +3822,8 @@
       "domain": "social_needs",
       "type": "multi",
       "prompt_screen": "What does the person have to use? Choose any that apply.",
-      "prompt_voice": "Does the person have a smartphone, a computer or tablet, both, or neither?",
-      "voice_template": "{Do} {S} have a smartphone, a computer or tablet, or neither?",
+      "prompt_voice": "Does the person have a phone, a computer or tablet, both, or neither?",
+      "voice_template": "{Do} {S} have a phone, a computer or tablet, or neither?",
       "recap_label": "Devices",
       "topic_words": [
         "smartphone",
@@ -3839,13 +3840,17 @@
       "options": [
         {
           "value": "smartphone",
-          "label_screen": "A smartphone",
-          "label_voice": "a smartphone",
+          "label_screen": "A phone",
+          "label_voice": "a phone",
           "aliases": [
             "iphone",
             "android",
             "mobile",
-            "cell phone"
+            "cell phone",
+            "phone",
+            "smartphone",
+            "smart phone",
+            "cellphone"
           ],
           "effects": [
             {
@@ -3996,21 +4001,19 @@
       ]
     },
     {
-      "id": "device_kind",
+      "id": "phone_kind",
       "domain": "social_needs",
-      "type": "multi",
-      "prompt_screen": "Which kinds? Choose any that apply. We'll link the settings guide for each one.",
-      "prompt_voice": "Which kinds does the person have? For example an iPhone, an Android phone, an iPad, or a Windows, Mac or Chromebook computer. I'll point to the settings guide for each one.",
-      "voice_template": "Which kinds {do} {S} have? For example an iPhone, an Android phone, an iPad, or a Windows, Mac or Chromebook computer. I'll point to the settings guide for each one.",
-      "recap_label": "Phone and computer types",
-      "screen_label": "Phone and computer types",
+      "type": "single",
+      "prompt_screen": "What kind of phone? We'll link its settings guide.",
+      "prompt_voice": "What kind of phone is it?",
+      "voice_template": "What kind of phone is it?",
+      "recap_label": "Kind of phone",
+      "screen_label": "Kind of phone",
       "topic_words": [
         "iphone",
         "android",
-        "ipad",
-        "windows",
-        "mac",
-        "chromebook"
+        "samsung",
+        "pixel"
       ],
       "help": "Every phone and computer has built-in settings that make the screen easier to see or read aloud. Knowing which ones are in use lets us link the maker's own guide.",
       "sensitive": false,
@@ -4018,8 +4021,7 @@
       "ask_if": {
         "q": "devices",
         "in": [
-          "smartphone",
-          "computer_tablet"
+          "smartphone"
         ]
       },
       "options": [
@@ -4040,7 +4042,7 @@
         },
         {
           "value": "android",
-          "label_screen": "An Android phone or tablet",
+          "label_screen": "An Android phone",
           "label_voice": "an Android phone",
           "aliases": [
             "android",
@@ -4055,6 +4057,57 @@
           },
           "effects": []
         },
+        {
+          "value": "other",
+          "label_screen": "Something else",
+          "label_voice": "something else",
+          "aliases": [
+            "flip phone",
+            "something else",
+            "other",
+            "jitterbug",
+            "lively"
+          ],
+          "effects": []
+        },
+        {
+          "value": "not_sure",
+          "label_screen": "Not sure",
+          "label_voice": "not sure",
+          "aliases": [
+            "dunno",
+            "don't know"
+          ],
+          "effects": []
+        }
+      ]
+    },
+    {
+      "id": "computer_kind",
+      "domain": "social_needs",
+      "type": "multi",
+      "prompt_screen": "What kind of computer or tablet? Choose any that apply. We'll link the settings guide for each one.",
+      "prompt_voice": "And what kind of computer or tablet is it?",
+      "voice_template": "And what kind of computer or tablet is it?",
+      "recap_label": "Kind of computer or tablet",
+      "screen_label": "Kind of computer or tablet",
+      "topic_words": [
+        "ipad",
+        "windows",
+        "mac",
+        "chromebook",
+        "laptop"
+      ],
+      "help": "Every phone and computer has built-in settings that make the screen easier to see or read aloud. Knowing which ones are in use lets us link the maker's own guide.",
+      "sensitive": false,
+      "skippable": true,
+      "ask_if": {
+        "q": "devices",
+        "in": [
+          "computer_tablet"
+        ]
+      },
+      "options": [
         {
           "value": "ipad",
           "label_screen": "An iPad",
@@ -4119,13 +4172,27 @@
           "effects": []
         },
         {
+          "value": "android_tablet",
+          "label_screen": "An Android tablet",
+          "label_voice": "an Android tablet",
+          "aliases": [
+            "android tablet",
+            "samsung tablet",
+            "galaxy tab"
+          ],
+          "settings_guide": {
+            "title": "Android: use accessibility features (Google)",
+            "url": "https://support.google.com/accessibility/android/answer/16323943?hl=en"
+          },
+          "effects": []
+        },
+        {
           "value": "other",
           "label_screen": "Something else",
           "label_voice": "something else",
           "aliases": [
             "kindle",
             "fire tablet",
-            "flip phone",
             "something else",
             "other"
           ],

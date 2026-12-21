@@ -29,7 +29,7 @@ const PERSONAS = {
   C_diabetic_worker: {
     opening: "I work full time, I'm diabetic and losing my sight, I can't drive to work any more and I want to keep my job",
     answers: { actor: "myself", county: "Charlotte", goals: "work and technology", age_band: "38", hearing_loss: "no", eye_doctor: "yes", eye_exam_recency: "more than a year ago", insurance: "private insurance", veteran: "no",
-      housing_stable: "yes", food_worry: "never", utilities: "never", transport_barrier: "often", legal_matter: "none", loneliness: "never", broadband: "yes", devices: "a smartphone", device_kind: "an iPhone" },
+      housing_stable: "yes", food_worry: "never", utilities: "never", transport_barrier: "often", legal_matter: "none", loneliness: "never", broadband: "yes", devices: "a smartphone", phone_kind: "an iPhone" },
     section: "answer them",
   },
 };
