@@ -142,6 +142,7 @@
     }
     if (st.sr || !text) return Promise.resolve(false);
     stopListening();
+    if (MIC_RESTARTS) micOff();
     stopSpeaking();
     var my = speakToken;
     var r = String(rate || st.rate);
@@ -188,8 +189,14 @@
       });
     }
     var p;
-    if (natural && !o.device) {
-      p = fetch("/api/tts-phrase", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: text, rate: Number(r), timed: !!light }) })
+    // results: a line of the results page, voiced for this finished check
+    // only (/api/check/:id/tts), so the read-out keeps the same voice.
+    var useNatural = natural && (!o.device || (o.results && st.id && st.token));
+    if (useNatural) {
+      var url = o.results ? "/api/check/" + st.id + "/tts" : "/api/tts-phrase";
+      var hdr = { "Content-Type": "application/json" };
+      if (o.results) { hdr.Authorization = "Bearer " + st.token; if (PREVIEW) hdr["X-V360-Preview"] = "1"; }
+      p = fetch(url, { method: "POST", headers: hdr, body: JSON.stringify({ text: text, rate: Number(r), timed: !!light }) })
         .then(function (res) { if (!res.ok) throw new Error("tts"); return light ? res.json() : res.blob(); })
         .then(function (x) {
           if (light) return play({ url: "data:audio/mpeg;base64," + x.audio }, x.words || []);
@@ -238,13 +245,34 @@
   // Turn the microphone off (listening switched off, screen reader, leaving).
   function micOff() {
     armed = false;
+    pendingLive = null; clearTimeout(liveTimer);
     if (rec) { var old = rec; rec = null; try { old.onend = null; old.abort(); } catch (e) {} }
+  }
+  // iPhone and iPad (echo-filter.js): the microphone closes while the voice
+  // talks and opens fresh for each answer, one phrase at a time, because iOS
+  // silently stops hearing when audio plays with the microphone open. iOS
+  // also often never marks words final, so words that stop changing for a
+  // moment, or are left when a capture ends, count as the answer.
+  var MIC_RESTARTS = window.V360Mic ? window.V360Mic.restarts : false;
+  var pendingLive = null, liveTimer = null;
+  // Began just after the voice stopped and is only the voice's own words.
+  function lateEcho(i, t) {
+    var E = window.V360Echo;
+    return !!(E && seen[i] && !seen[i].mixed && seen[i].at - lastTalk < E.ECHO_MS && E.isEcho(t, st.lastSay));
+  }
+  function takeLive() {
+    clearTimeout(liveTimer); liveTimer = null;
+    var p = pendingLive; pendingLive = null;
+    if (!p || !armed || !seen[p.i] || seen[p.i].used) return;
+    seen[p.i].used = true;
+    if (lateEcho(p.i, p.text)) return;
+    heard(p.text, []);
   }
   function micOn() {
     if (rec || !micWanted()) return;
     var r = new SR();
-    r.lang = "en-US"; r.interimResults = true; r.continuous = true; r.maxAlternatives = 5;
-    seen = {};
+    r.lang = "en-US"; r.interimResults = true; r.continuous = !MIC_RESTARTS; r.maxAlternatives = 5;
+    seen = {}; pendingLive = null; clearTimeout(liveTimer);
     r.onresult = function (ev) {
       if (rec !== r) return;
       netErrors = 0;
@@ -254,13 +282,19 @@
       for (var i = ev.resultIndex; i < ev.results.length; i++) {
         // Began during the voice: kept later, minus the echo. Began while not
         // taking answers for another reason (saving, between screens): dropped.
-        if (!(i in seen)) seen[i] = { mixed: talkingNow, used: now && !talkingNow };
+        if (!(i in seen)) seen[i] = { mixed: talkingNow, used: now && !talkingNow, at: Date.now() };
         if (seen[i].used || now) continue;
         var res = ev.results[i];
-        if (!res.isFinal) { live += " " + own(i, res[0].transcript); continue; }
+        if (!res.isFinal) {
+          var lt = own(i, res[0].transcript);
+          live += " " + lt;
+          if (MIC_RESTARTS && lt && armed) { pendingLive = { i: i, text: lt }; clearTimeout(liveTimer); liveTimer = setTimeout(takeLive, 1500); }
+          continue;
+        }
+        if (pendingLive && pendingLive.i === i) { pendingLive = null; clearTimeout(liveTimer); }
         var t = own(i, res[0].transcript);
         seen[i].used = true;
-        if (!t) continue;
+        if (!t || lateEcho(i, t)) continue;
         var alts = [];
         for (var j = 1; j < res.length; j++) { var a = res[j] && own(i, res[j].transcript); if (a && a.toLowerCase() !== t.toLowerCase()) alts.push(a); }
         heard(t, alts.slice(0, 4));
@@ -277,7 +311,8 @@
     r.onend = function () {
       if (rec !== r) return;
       rec = null;
-      if (micWanted()) setTimeout(function () { if (!rec && micWanted()) micOn(); }, 150);
+      if (pendingLive) takeLive();
+      if (micWanted() && (!MIC_RESTARTS || armed)) setTimeout(function () { if (!rec && micWanted() && (!MIC_RESTARTS || armed)) micOn(); }, MIC_RESTARTS ? 300 : 150);
     };
     try { r.start(); rec = r; } catch (e) { rec = null; }
   }
@@ -346,8 +381,13 @@
     st.sides = halves.length === 2 ? [halves[0], halves[1]] : null;
     renderDots();
     setTimeout(syncSide, 60);
+    // A phrase or picture to read goes to the middle of the window, not the
+    // top of the page with the menu (Dec 21: on the picture test the screen
+    // sat on the menu bar).
+    var shown = body.querySelector(".word-box");
+    if (o.focus !== false) { try { (o.focusEl || $("stage")).focus({ preventScroll: !!shown }); } catch (e) {} }
+    if (shown) { try { shown.scrollIntoView({ block: "center" }); } catch (e) { shown.scrollIntoView(); } }
     setTimeout(keepTestInView, 80);
-    if (o.focus !== false) { try { (o.focusEl || $("stage")).focus({ preventScroll: false }); } catch (e) {} }
     st.trialStart = Date.now();
     st.repeats = 0;
     var p = o.speak ? say(o.speak, o.rate) : Promise.resolve();
@@ -629,7 +669,7 @@
     var go = function (answer, alts) { send("magnification", alts && alts.length ? { answer: answer, alts: alts } : { answer: answer }); };
     var cant = function () { send("magnification", { cant_tell: true }); };
     var box = el("div", { class: "word-box" + (phrase ? " phrase-box" : ""), "aria-hidden": "true" }, [el("span", { class: "word", style: "font-size:" + p.px + "px", text: p.word })]);
-    screen({ title: phrase ? "Read this out loud" : "What word do you see?", sub: (phrase ? "Read the phrase out loud, or type it." : "Say the word, or type it.") + " If you can't read it, that's fine: choose \"I can't tell\".", progress: progressText(st.stepIdx) + " — " + what + " " + p.n,
+    screen({ title: phrase ? "Read this out loud" : "What word do you see?", sub: "Sit about two feet from the screen. " + (phrase ? "Read the phrase out loud, or type it." : "Say the word, or type it.") + " If you can't read it, that's fine: choose \"I can't tell\".", progress: progressText(st.stepIdx) + " — " + what + " " + p.n,
       body: [box, el("form", { class: "answer-row", onsubmit: function (e) { e.preventDefault(); if (input.value.trim()) go(input.value); } }, [el("label", { for: "word-in", text: "Type the " + what }), input, el("button", { type: "submit", class: "btn btn-primary", text: "Done" })])],
       actions: [{ label: "I can't tell", onClick: cant }],
       speak: phrase ? (firstTime ? C.say.readIntro : C.say.readNext) : (firstTime ? C.say.magIntro + " " + C.say.magWord : C.say.magWord),
@@ -663,7 +703,7 @@
     var box = el("div", { class: "word-box pic-box" }, [pictureSvg(p.picture, p.px)]);
     var acts = (p.choices || ["house", "apple", "circle", "square"]).map(function (c, i) { return { label: PIC_LABEL[c] || c, keyHint: String(i + 1), onClick: function () { go(c); } }; });
     acts.push({ label: "I can't tell", onClick: cant });
-    screen({ title: "What picture do you see?", sub: "A house, an apple, a circle or a square. Say it, or press its button. If you can't tell, that's fine: choose \"I can't tell\".", progress: progressText(st.stepIdx) + " — picture " + p.n,
+    screen({ title: "What picture do you see?", sub: "Sit about two feet from the screen. A house, an apple, a circle or a square. Say it, or press its button. If you can't tell, that's fine: choose \"I can't tell\".", progress: progressText(st.stepIdx) + " — picture " + p.n,
       body: [box], actions: acts,
       onDigit: function (k) { var c = (p.choices || [])[k - 1]; if (c) go(c); },
       speak: firstTime ? C.say.picIntro : C.say.picNext,
@@ -1272,7 +1312,7 @@
       if (R.li >= sec.lines.length) { R.si++; R.li = 0; R.manual = false; return next(); }
       if (R.li === 0 && !R.manual) { try { sec.el.scrollIntoView({ block: "start", behavior: "smooth" }); } catch (e) {} }
       setReading(sec.el);
-      say(sec.lines[R.li], null, { device: true }).then(function () {
+      say(sec.lines[R.li], null, { device: true, results: true }).then(function () {
         if (st.reader !== R || R.paused || my !== R.token) return;
         R.li++;
         next();

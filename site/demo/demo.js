@@ -648,6 +648,13 @@
   // assistant's own words at the front (echo-filter.js), so an answer that
   // runs straight on from its voice through speakers isn't lost. Speech that
   // begins after it stops counts in full, with no waiting time.
+  // iPhone and iPad (every browser there is Safari underneath): playing the
+  // assistant's voice while the microphone is open makes iOS stop sending
+  // the microphone to speech recognition, silently (Dec 21: the iPad heard
+  // nothing after the first answer). There the microphone closes while the
+  // assistant talks or thinks and opens fresh, with a new recognizer, when it
+  // stops, as before Dec 21.
+  var MIC_RESTARTS = window.V360Mic ? window.V360Mic.restarts : false;
   function micGated() {
     return (voice.speaking && !settings.bargeIn) || app.busy;
   }
@@ -655,7 +662,7 @@
   function hushListening() {
     discardSpeech();
     $("done-talking").hidden = true;
-    startListening();
+    if (MIC_RESTARTS) stopListening(true); else startListening();
   }
   function applyTurn(turn, state) {
     if (state) { app.state = state; app.revision = state.revision; }
@@ -697,6 +704,7 @@
 
   function afterAssistant() {
     if (app.ended) return;
+    voice.talkEnd = Date.now();
     if (app.endAfterSpeech) { app.endAfterSpeech = false; finishSession(false); return; }
     if (app.mode === "voice" && voice.on && !voice.muted) startListening();
     else if (app.mode === "voice" && voice.muted) setStatus("paused");
@@ -1132,12 +1140,15 @@
       for (var i = ev.resultIndex; i < ev.results.length; i++) {
         // Began while it was talking: kept later, minus the echo. Began while
         // it was thinking: dropped (those words answered the last question).
-        if (!(i in seen)) seen[i] = { mixed: gatedNow && voice.speaking, drop: gatedNow && !voice.speaking };
+        if (!(i in seen)) seen[i] = { mixed: gatedNow && voice.speaking, drop: gatedNow && !voice.speaking, at: Date.now() };
         if (seen[i].drop || gatedNow) continue;  // left over, or the assistant is talking or thinking
         var t = ev.results[i][0].transcript;
         // Began while the assistant was talking: keep only the person's words.
         if (seen[i].mixed && window.V360Echo) t = window.V360Echo.strip(t, voice.lastSpoken || "");
         if (!t.trim()) continue;
+        // Began just after the assistant stopped and is only its own words:
+        // its voice heard late through speakers.
+        if (!seen[i].mixed && window.V360Echo && seen[i].at - (voice.talkEnd || 0) < window.V360Echo.ECHO_MS && window.V360Echo.isEcho(t, voice.lastSpoken || "")) { if (ev.results[i].isFinal) seen[i].drop = true; continue; }
         if (ev.results[i].isFinal) fin += " " + t; else interim += " " + t;
       }
       fin = fin.trim(); interim = interim.trim();
@@ -1190,8 +1201,8 @@
       } else clearPending();
       // Keep the microphone on for the whole voice session; micGated() decides
       // which words count.
-      if (voice.on && !voice.muted && app.mode === "voice" && !app.ended) {
-        setTimeout(function () { if (voice.on && !voice.muted && app.mode === "voice" && !app.ended && !voice.listening) startListening(); }, 150);
+      if (voice.on && !voice.muted && app.mode === "voice" && !app.ended && !(MIC_RESTARTS && (voice.speaking || app.busy))) {
+        setTimeout(function () { if (voice.on && !voice.muted && app.mode === "voice" && !app.ended && !voice.listening && !(MIC_RESTARTS && (voice.speaking || app.busy))) startListening(); }, MIC_RESTARTS ? 300 : 150);
       }
     };
     return r;
@@ -1231,7 +1242,10 @@
   function startListening(resume) {
     if (!voice.on || voice.muted || app.ended) return;
     if (voice.listening) { if (!voice.speaking && !app.busy) setStatus("listening"); return; }
+    if (MIC_RESTARTS && ((voice.speaking && !settings.bargeIn) || app.busy)) return;
     try {
+      // iOS: a recognizer that was stopped doesn't always start again, so use a new one.
+      if (MIC_RESTARTS && voice.rec) { voice.rec.onend = null; voice.rec.onresult = null; voice.rec.onerror = null; voice.rec = null; }
       voice.rec = voice.rec || makeRecognizer();
       if (!resume) { voice.finalText = ""; voice.interimText = ""; voice.turnOver = false; }
       voice.seen = {};  // a new capture numbers its pieces of speech from 0 again

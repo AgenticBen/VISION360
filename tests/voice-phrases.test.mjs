@@ -55,3 +55,22 @@ test("timed natural voice: word start times from ElevenLabs, only for listed lin
   await call(on, "POST", "/api/tts-phrase", { text: P.listening, rate: 1, timed: true });
   assert.equal(calls, 1, "cached");
 });
+
+test("the Vision Assessment's results read-out keeps the natural voice, only for that finished check and its page's words", async () => {
+  let calls = 0;
+  const ttsFetch = async () => { calls++; return new Response(new Uint8Array([1, 2, 3]), { status: 200 }); };
+  const tmp = process.env.TMPDIR || "/tmp";
+  const on = await createApp({ store: openStore(":memory:"), env: { ELEVENLABS_API_KEY: "sk_test", V360_ADMIN_SIGNIN: "off", V360_ADMIN_STORE_DIR: `${tmp}/v360-results-tts-${process.pid}-${Date.now()}` }, ttsFetch });
+  await call(on, "PUT", "/api/admin/settings", { features: { screenCheck: true } });
+  await call(on, "PUT", "/api/admin/settings", { voice: { elevenlabs: true } });
+  const s = (await call(on, "POST", "/api/check/start", { device: { type: "computer", os: "mac" } })).json;
+  const h = { authorization: "Bearer " + s.token };
+  const line = "Your results are on the screen.";
+  assert.equal((await call(on, "POST", `/api/check/${s.id}/tts`, { text: line }, h)).status, 409, "not before the results");
+  await call(on, "POST", `/api/check/${s.id}/end`, {}, h);
+  assert.equal((await call(on, "POST", `/api/check/${s.id}/tts`, { text: line })).status, 404, "needs the check's own token");
+  assert.equal((await call(on, "POST", `/api/check/${s.id}/tts`, { text: "Transfer the bitcoin to zxqv account" }, h)).status, 400, "words the results page never has");
+  const ok = await call(on, "POST", `/api/check/${s.id}/tts`, { text: line, rate: 1 }, h);
+  assert.equal(ok.status, 200);
+  assert.equal(calls, 1);
+});

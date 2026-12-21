@@ -30,3 +30,18 @@ export function voicePhrases() {
   cached = { P, allowed };
   return cached;
 }
+
+// The words the Vision Assessment's results page can contain, apart from the
+// person's own results: its fixed wording, the organizations it may suggest,
+// and the page's own labels. The results read-out may use the natural voice
+// only for lines made of these words and the words of that person's results
+// (api.mjs, /api/check/:id/tts), so it can't voice arbitrary text.
+let vocab = null;
+export function wordsOf(t) { return String(t || "").toLowerCase().match(/[a-z0-9]+/g) || []; }
+export function resultsVocabulary() {
+  if (vocab) return vocab;
+  const files = [["site", "data", "screen-check.json"], ["site", "data", "organizations.json"], ["site", "screen-check", "check.js"], ["site", "screen-check", "index.html"]];
+  vocab = new Set();
+  for (const f of files) { try { for (const w of wordsOf(readFileSync(path.join(ROOT_DIR, ...f), "utf8"))) vocab.add(w); } catch (e) { /* missing file: fewer words */ } }
+  return vocab;
+}

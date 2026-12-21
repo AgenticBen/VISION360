@@ -18,7 +18,7 @@ import { RETENTION_DAYS } from "./store.mjs";
 import { flowMeta } from "./corpus.mjs";
 import { ttsEnabled, ttsInfo, ttsKeySet, synthesize, synthesizeTimed, DEFAULT_VOICE_ID, DEFAULT_TTS_MODEL } from "./tts.mjs";
 import { voicePlan } from "./voice-plan.mjs";
-import { voicePhrases } from "./phrases.mjs";
+import { voicePhrases, resultsVocabulary, wordsOf } from "./phrases.mjs";
 import { createFeedbackStore, cleanFeedback } from "./feedback-store.mjs";
 import { feedbackMarkdown, feedbackItemMarkdown, TOOL_NAMES } from "./feedback-md.mjs";
 import { aiEnabled, aiMode, aiModel, aiProvider, withAiSetting, aiCredentialSet } from "./ai-understanding.mjs";
@@ -150,6 +150,8 @@ export async function createApp(opts = {}) {
   const ttsCount = new Map();
   const sampleCache = new Map();
   const phraseCache = new Map();
+  // Characters of natural voice used by each check's results read-out.
+  const checkTtsChars = new Map();
 
   // Sessions are loaded once and saved once per request (see session-repo.mjs);
   // the turn service runs the conversation itself, independent of HTTP.
@@ -385,13 +387,42 @@ export async function createApp(opts = {}) {
       const plan = check.plan(device);
       return send(res, 200, { id: c.id, token, code: c.code, retake: !!previous_check_id, linked: !!assessment_session_id, plan, device });
     }
-    const m = p.match(/^\/api\/check\/([^/]+)(?:\/(step|trial|details|finish|end|back|skip|setting))?$/);
+    const m = p.match(/^\/api\/check\/([^/]+)(?:\/(step|trial|details|finish|end|back|skip|setting|tts))?$/);
     if (!m || !UUID.test(m[1])) throw httpError(404, "Not found");
     const c = await loadCheck(req, m[1]);
     const sub = m[2] || "";
     if (sub === "" && method === "GET") return send(res, 200, { check: await checkSummary(c) });
     if (method !== "POST") throw httpError(405, "Method not allowed");
     const body = await readJson(req);
+    // The results page reads itself aloud in the same natural voice as the
+    // test (Dec 21: it switched to the device's voice). Only for a finished
+    // check, with its own token, one line at a time, and only lines made of
+    // the results page's words (resultsVocabulary) and this person's results.
+    if (sub === "tts") {
+      if (!ttsEnabled(env, await voiceSwitch())) throw httpError(404, "Natural voice is not set up");
+      if (c.status === "started") throw httpError(409, "The results aren't ready yet.");
+      if (!limiter(ip + ":check-tts", 120)) throw httpError(429, "Too many requests — please wait a moment.");
+      const text = String(body.text || "").trim();
+      if (!text || text.length > 400) throw httpError(400, "That line can't be read aloud.");
+      const own = new Set(wordsOf(JSON.stringify(await checkSummary(c))));
+      const vocab = resultsVocabulary();
+      if (!wordsOf(text).every((w) => vocab.has(w) || own.has(w))) throw httpError(400, "That line can't be read aloud.");
+      const used = (checkTtsChars.get(c.id) || 0) + text.length;
+      if (used > 20000) throw httpError(429, "That's all the reading aloud for this check.");
+      if (checkTtsChars.size > 2000) checkTtsChars.clear();
+      checkTtsChars.set(c.id, used);
+      const rate = [0.7, 0.85, 1, 1.2, 1.4].includes(Number(body.rate)) ? Number(body.rate) : 1;
+      const key = (body.timed === true ? "timed|" : "") + rate + "|" + text;
+      if (!phraseCache.has(key)) {
+        if (phraseCache.size > 400) phraseCache.clear();
+        phraseCache.set(key, body.timed === true ? await synthesizeTimed(env, ttsFetch, { text, rate }) : await synthesize(env, ttsFetch, { text, rate }));
+        store.audit("system", null, "tts", { chars: text.length, timed: body.timed === true, results: true });
+      }
+      if (body.timed === true) return send(res, 200, phraseCache.get(key));
+      const audio = phraseCache.get(key);
+      res.writeHead(200, { "Content-Type": "audio/mpeg", "Cache-Control": "no-store", "Content-Length": audio.length });
+      return res.end(audio);
+    }
     if (sub === "step" || sub === "trial") {
       const setting = String(body.setting || "");
       if (!check.plan(c.device).includes(setting)) throw httpError(400, "That test isn't part of this check.");

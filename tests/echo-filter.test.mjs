@@ -19,3 +19,12 @@ test("a short answer that is also in the question is never lost", () => {
   assert.equal(strip("pay the bill", "Read this out loud."), "pay the bill");
   assert.equal(strip("I live in Charlotte", "Do you live in Charlotte?"), "I live in Charlotte");
 });
+
+test("the tail of the app's own line, heard late, is recognized as echo", () => {
+  const E = globalThis.V360Echo;
+  assert.ok(E.isEcho("skip", "What would you like to do on this device? You can also say skip."));
+  assert.ok(E.isEcho("left or right", q));
+  assert.ok(!E.isEcho("read email", "You can also say skip."));
+  assert.ok(!E.isEcho("", q));
+  assert.ok(E.ECHO_MS > 0 && E.ECHO_MS <= 1000, "short: a real answer starts later than this");
+});
