@@ -193,8 +193,10 @@ function isDistinctive(p) {
   return p.length >= 4 && !GENERIC.has(p);
 }
 
-function ordinalChoice(n, q) {
-  const opts = q.options || [];
+function ordinalChoice(n, q, clarify) {
+  // "The first one" after "is it A, B or C?" means A, not the question's first option.
+  const offered = clarify && !clarify.listed && clarify.options;
+  const opts = offered ? offered.map((v) => ({ value: v })) : q.options || [];
   const m = n.match(/ (?:option|number|choice) (\d|one|two|three|four|five|six|seven|eight) /);
   let idx = null;
   if (m) idx = /\d/.test(m[1]) ? Number(m[1]) : NUMBER_WORDS[m[1]];
@@ -204,6 +206,64 @@ function ordinalChoice(n, q) {
   if (idx === null || idx === undefined) return null;
   if (idx === -1) idx = opts.length;
   return opts[idx - 1] ? opts[idx - 1].value : null;
+}
+
+// Insurance companies people name instead of a kind of plan, as speech
+// recognition writes them. Like the how-often words above, this is shared
+// vocabulary that adds to the workflow's own plan_names. A company that sells
+// only one kind of plan here carries that kind; the others sell work,
+// Medicare and Medicaid plans under one name, so the kind is asked once.
+const INSURERS = [
+  { name: "UnitedHealthcare", re: / (united ?health ?care|united ?health|united|uhc) / },
+  { name: "Healthy Blue", re: / healthy blue /, kind: "medicaid" },
+  { name: "Carolina Complete Health", re: / carolina complete /, kind: "medicaid" },
+  { name: "Blue Cross", re: / (blue ?cross|blue ?shield|bcbs) / },
+  { name: "Aetna", re: / (aetna|etna) / },
+  { name: "Cigna", re: / (cigna|signa) / },
+  { name: "Humana", re: / humana / },
+  { name: "Ambetter", re: / (ambetter|am better) / },
+  { name: "WellCare", re: / well ?care / },
+  { name: "AmeriHealth", re: / ameri ?health / },
+  { name: "Kaiser", re: / kaiser / },
+  { name: "Anthem", re: / anthem / },
+  { name: "Oscar", re: / oscar / },
+  { name: "Devoted Health", re: / devoted /, kind: "medicare" },
+  { name: "AARP", re: / (aarp|a a r p) /, kind: "medicare" },
+  { name: "TRICARE", re: / tri ?care /, kind: "private" }, // cover through a military job
+];
+
+// Keep the company with the answer, so the summary says what the person said.
+function withInsurer(it, n, q) {
+  const co = INSURERS.find((c) => c.re.test(n));
+  if (!co) return it;
+  if (it.kind === "answer") return ["private", "medicare", "medicaid"].includes(it.value) ? { ...it, detail: co.name } : it;
+  if (it.kind === "unknown") return co.kind ? { kind: "answer", value: co.kind, phrase: "insurer", detail: co.name } : { ...it, detail: co.name };
+  if (it.kind !== "unclear" && !it.planName) return it;
+  if (co.kind) return { kind: "answer", value: co.kind, phrase: "insurer", detail: co.name };
+  return { kind: "ambiguous", options: q.plan_names_options || ["private", "medicare", "medicaid"], reason: null, planName: true, company: co.name };
+}
+
+// "Phone and computer", "a phone but no computer", "I don't have a computer,
+// just a phone": which kinds of device the person says they have, and which
+// they say they don't. A "no" covers the devices after it until the person
+// starts a new statement ("just", "but", "I have").
+const PHONE_WORDS = /^(phones?|smartphones?|cellphones?|cell|mobile|iphones?|android)$/;
+const COMPUTER_WORDS = /^(computers?|laptops?|tablets?|ipads?|desktops?|pcs?|macs?|macbooks?|chromebooks?)$/;
+function devicesNamed(text) {
+  const have = new Set(), lack = new Set();
+  for (const clause of String(text || "").split(/[,.;!?]+/)) {
+    const words = normalize(clause).trim().split(" ");
+    let neg = false;
+    words.forEach((w, i) => {
+      const prev = words[i - 1] || "";
+      if (/^(no|not|don't|dont|doesn't|doesnt|without|neither|never|nor|ain't)$/.test(w)) neg = true;
+      else if (/^(just|only|but|except|yes|yeah)$/.test(w)) neg = false;
+      else if (/^(have|has|got|use|own)$/.test(w) && /^(i|i've|we|she|he|they|do|does|also)$/.test(prev) && !/^(not|don't|doesn't)$/.test(words[i - 2] || "")) neg = false;
+      const kind = w === "android" && words[i + 1] === "tablet" ? null : PHONE_WORDS.test(w) ? "smartphone" : COMPUTER_WORDS.test(w) ? "computer_tablet" : null;
+      if (kind) (neg ? lack : have).add(kind);
+    });
+  }
+  return { have: [...have], lack: [...lack].filter((k) => !have.has(k)) };
 }
 
 // Special handling for questions where people answer with a number or a date.
@@ -366,6 +426,11 @@ function countyFromGeography(n, geography) {
 //   {kind:"unclear"}
 export function interpretAnswer(text, q, ctx = {}) {
   if (TYPED.has(q.type)) return interpretTyped(text, q, ctx);
+  const it = interpretChoice(text, q, ctx);
+  return q.id === "insurance" ? withInsurer(it, normalize(text), q) : it;
+}
+
+function interpretChoice(text, q, ctx) {
   const n = normalize(text);
   const g = detectGlobal(text);
   const today = ctx.today || new Date();
@@ -404,7 +469,15 @@ export function interpretAnswer(text, q, ctx = {}) {
     }
   }
 
-  const ord = ordinalChoice(n, q);
+  if (q.id === "devices" && !has(n, "both") && !has(n, "all of them")) {
+    const d = devicesNamed(text);
+    if (d.have.length) return { kind: "answer", value: ["smartphone", "computer_tablet"].filter((v) => d.have.includes(v)), phrase: "devices" };
+    // Only one of the two was ruled out: ask about the other, don't assume.
+    if (d.lack.length === 1 && !has(n, "neither")) return { kind: "ambiguous", options: [d.lack[0] === "smartphone" ? "computer_tablet" : "smartphone", "neither"], reason: d.lack[0] === "smartphone" ? "you don't have a phone" : "you don't have a computer or tablet" };
+    if (d.lack.length === 2) return { kind: "answer", value: ["neither"], phrase: "devices" };
+  }
+
+  const ord = ordinalChoice(n, q, ctx.clarify);
   if (ord) return { kind: "answer", value: q.type === "multi" ? [ord] : ord, phrase: "ordinal" };
   // After a miss the choices are read as a numbered list, so a bare number counts.
   if (ctx.attempts >= 1) {
@@ -676,21 +749,52 @@ function tidy(s) {
   return String(s).replace(/\s+/g, " ").replace(/^[\s,.;:]+|[\s,;:]+$/g, "").trim();
 }
 
+// The digits in a spoken or typed number, in order: "seven oh four", "double
+// five", "nineteen", "sixty two", "five hundred". Words that only sound like a
+// digit ("to", "for", "oh") count only when they sit between other digits, so
+// "704 555 0142 for calls" doesn't gain a 4.
+const SOUNDS_LIKE_DIGIT = new Set(["to", "too", "for", "o", "oh"]);
+export function spokenDigits(text) {
+  const words = String(text || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim().split(" ");
+  const read = [];
+  for (let i = 0; i < words.length; i++) {
+    const w = words[i];
+    const nx = words[i + 1];
+    if (/^\d+$/.test(w)) { read.push({ d: w }); continue; }
+    if (w === "double" || w === "triple") {
+      const d = /^\d$/.test(nx || "") ? nx : DIGIT_WORDS[nx];
+      if (d) { read.push({ d: d.repeat(w === "double" ? 2 : 3) }); i++; continue; }
+    }
+    if (w === "hundred" || w === "thousand") { read.push(read.length && read[read.length - 1].d ? { d: w === "hundred" ? "00" : "000" } : {}); continue; }
+    if (SOUNDS_LIKE_DIGIT.has(w)) { read.push({ maybe: DIGIT_WORDS[w] }); continue; }
+    if (w === "one" && /^(the|that|this|which|only)$/.test(words[i - 1] || "")) { read.push({}); continue; } // "that's the one"
+    if (DIGIT_WORDS[w]) { read.push({ d: DIGIT_WORDS[w] }); continue; }
+    const v = NUMBER_WORDS[w];
+    if (v >= 10 && v < 100) {
+      const unit = NUMBER_WORDS[nx];
+      if (v >= 20 && unit >= 1 && unit <= 9) { read.push({ d: String(v + unit) }); i++; } else read.push({ d: String(v) });
+      continue;
+    }
+    read.push({});
+  }
+  let digits = "";
+  read.forEach((r, i) => {
+    if (r.d) digits += r.d;
+    else if (r.maybe) {
+      let after = i + 1;
+      while (read[after] && read[after].maybe) after++;
+      let before = i - 1;
+      while (read[before] && read[before].maybe) before--;
+      if (read[before] && read[before].d && ((read[after] && read[after].d) || digits.length === 9)) digits += r.maybe;
+    }
+  });
+  return digits;
+}
+
 // "704 555 1212", "(704) 555-1212", "seven oh four, five five five, one two one two",
 // "double five" -> 704-555-1212. US numbers only.
 export function parsePhone(text) {
-  const words = String(text || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim().split(" ");
-  let digits = "";
-  for (let i = 0; i < words.length; i++) {
-    const w = words[i];
-    if (/^\d+$/.test(w)) { digits += w; continue; }
-    if ((w === "double" || w === "triple") && i + 1 < words.length) {
-      const nx = words[i + 1];
-      const d = /^\d$/.test(nx) ? nx : DIGIT_WORDS[nx];
-      if (d) { digits += d.repeat(w === "double" ? 2 : 3); i++; continue; }
-    }
-    if (DIGIT_WORDS[w] && !(["to", "too", "for", "o"].includes(w) && !digits)) digits += DIGIT_WORDS[w];
-  }
+  let digits = spokenDigits(text);
   if (digits.length === 11 && digits[0] === "1") digits = digits.slice(1);
   if (digits.length !== 10) return null;
   return digits.replace(/(\d{3})(\d{3})(\d{4})/, "$1-$2-$3");

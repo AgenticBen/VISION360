@@ -152,6 +152,7 @@ export function ack(question, kind, value, detail, w, n = 0) {
       if (value === "yes") return w.self ? "Thank you for your service." : "Okay, noted that they served.";
       return filler;
     case "insurance":
+      if (detail) return `Okay, ${detail}, ${optLabel(question, value)}.`;
       return `${optLabel(question, value).replace(/^V A/, "VA")}, got it.`.replace(/^./, (c) => c.toUpperCase());
     default:
       // Say back the choice that was understood ("A little — got it."), so a
@@ -190,7 +191,9 @@ export function recapLine(question, a, w, label) {
     case "hearing_loss": return v === "yes" ? t("{S} {have} some hearing loss") : v === "sometimes" ? t("{S} sometimes {have} trouble hearing") : v === "no" ? "no trouble with hearing" : "not sure about hearing";
     case "eye_doctor": return v === "has" ? t("{S} {have} an eye doctor") : v === "none" ? "no eye doctor right now" : "not sure about an eye doctor";
     case "eye_exam_recency": return v === "never_or_unknown" ? t("{pos} last eye exam: never, or not remembered") : t(`{pos} last eye exam was ${L(v)}`);
-    case "insurance": return v === "uninsured" ? "no health insurance" : v === "not_sure" ? "not sure about insurance" : t(`{S} {have} ${L(v).replace(/^V A/, "VA")}`);
+    case "insurance":
+      if (a.detail) return a.kind === "answer" ? t(`{S} {have} ${L(v)} with ${a.detail}`) : t(`{S} {have} ${a.detail}, not sure which type`);
+      return v === "uninsured" ? "no health insurance" : v === "not_sure" ? "not sure about insurance" : t(`{S} {have} ${L(v).replace(/^V A/, "VA")}`);
     case "veteran": return v === "yes" ? t("{S} served in the military") : t("{S} {nt_have} served in the military");
     case "va_enrolled": return v === "yes" ? t("{S} {be} signed up for VA health care") : v === "no" ? t("{S} {nt_be} signed up for VA health care") : "not sure about VA health care";
     case "housing_stable": return v === "yes" ? t("{pos} housing is steady") : v === "no" ? t("{pos} housing isn't steady right now") : t("{S} {be} worried {pos} housing may not last");
