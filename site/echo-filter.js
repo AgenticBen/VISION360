@@ -28,7 +28,20 @@
     if (matched < 2) return raw.join(" ");
     return raw.slice(i).join(" ");
   }
-  root.V360Echo = { strip: strip };
+  // Every word heard is a word the app just said: on speakers, the tail of
+  // its own line heard late (Dec 21: "...you can also say skip" was heard
+  // as "skip" just after the voice stopped, and skipped a test).
+  function isEcho(heard, spoken) {
+    var hw = words(heard), sw = words(spoken);
+    if (!hw.length) return false;
+    for (var i = 0; i < hw.length; i++) if (sw.indexOf(hw[i]) === -1) return false;
+    return true;
+  }
+  // Speech that starts this soon after the app stops talking can't be the
+  // person (they'd have had to start before it finished): if it is only the
+  // app's words, it's the app's own voice.
+  var ECHO_MS = 800;
+  root.V360Echo = { strip: strip, isEcho: isEcho, ECHO_MS: ECHO_MS };
 
   // Whether the microphone must close while the app talks and open fresh
   // after: true on iPhone and iPad (every browser there runs on Safari's
