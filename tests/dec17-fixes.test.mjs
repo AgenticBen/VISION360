@@ -13,13 +13,14 @@ const flow = JSON.parse(readFileSync(new URL("../site/data/assessment.json", imp
 const Q = (id) => flow.questions.find((q) => q.id === id);
 const value = (text, id, ctx = {}) => { const r = interpretAnswer(text, Q(id), ctx); return r.kind === "answer" ? r.value : r.kind; };
 
-test("the assistant pages open in standard colors at 150%, and an old untouched default resets once", () => {
+test("the assistant pages open in standard colors at 100% (Dec 21), and an old untouched default resets once", () => {
   for (const f of ["site/demo/index.html", "site/index.html"]) {
     const html = readFileSync(new URL("../" + f, import.meta.url), "utf8");
-    assert.match(html, /data-default-size="150" data-default-theme="standard"/, f);
+    assert.match(html, /data-default-size="100" data-default-theme="standard"/, f);
+    assert.match(html, /<html lang="en" data-textsize="100"/, f);
     assert.doesNotMatch(html, /data-theme="high"/, f);
   }
-  assert.match(readFileSync(new URL("../site/demo/demo.js", import.meta.url), "utf8"), /textSize: "150", theme: "standard"/);
+  assert.match(readFileSync(new URL("../site/demo/demo.js", import.meta.url), "utf8"), /textSize: "100", theme: "standard"/);
   const D = globalThis.V360DisplayCore;
   assert.equal(D.isOldAssistantDefault({ textSize: "150", theme: "high" }), true);
   assert.equal(D.isOldAssistantDefault({ textSize: "150", theme: "high", cursor: "default", cursorColor: "black", bold: "off", highlight: "off" }), true);
