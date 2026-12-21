@@ -32,10 +32,16 @@ export function createTurnService({ corpus, store, repo, dialogue, actions, env:
     if (g.repeat || g.help || g.staff || g.end || g.startOver || g.skipSection) return out;
     try {
       const emailQuestion = c.phase === "intake" && c.currentQuestion && c.currentQuestion.type === "email";
-      if ((c.phase === "email_address" || c.phase === "staff_contact" || emailQuestion || c.pending === "confirm_typed") && /@| at /i.test(input.text) && !parseEmail(input.text)) {
+      // When AI help is on, the AI reads EVERY spoken or typed address first,
+      // including a correction during the read-back. The rules only step in
+      // when the AI finds nothing or fails. The read-back, the yes/no and the
+      // correction loop stay on the rules (dialogue.mjs).
+      const emailStep = c.phase === "email_address" || c.phase === "email_confirm_address" || c.phase === "staff_contact" || (emailQuestion && c.pending !== "confirm_typed") || (c.pending === "confirm_typed" && c.pendingType === "email");
+      if (emailStep && /@| at /i.test(input.text)) {
         if (env.V360_AI_EMAIL === "off") return out;
         const r = await extractEmailWithAI(env, aiFetch, { utterance: input.text });
-        session.work.audit("system", "ai_email", { found: !!r.email, shadow, ...usageDetail(r.usage) });
+        const rules = parseEmail(input.text);
+        session.work.audit("system", "ai_email", { found: !!r.email, rulesFound: !!rules, agree: !!r.email && r.email === rules, shadow, ...usageDetail(r.usage) });
         if (!shadow) out.email = r.email;
       } else if (c.phase === "opening") {
         if (env.V360_AI_OPENING !== "on") return out;
