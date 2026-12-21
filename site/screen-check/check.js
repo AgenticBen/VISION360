@@ -110,10 +110,39 @@
       for (var k = 0; k < spans.length; k++) { if (spans[k].i <= charIndex) hit = spans[k]; else break; }
       if (hit === cur) return;
       if (cur) cur.el.classList.remove("hl");
-      cur = hit; if (cur) cur.el.classList.add("hl");
+      cur = hit; if (cur) { cur.el.classList.add("hl"); followWord(cur.el); }
     };
     f.clear = function () { if (cur) cur.el.classList.remove("hl"); cur = null; };
     return f;
+  }
+  // The screen follows the word being said (Dec 21: a lit word that is off
+  // the screen doesn't help). The "What I'm saying" box shows about three
+  // lines, so it scrolls inside itself to the word. A word lit on the page
+  // itself (the highlight sample) also brings the page along if it sits
+  // outside the window or under the bar. Words in the bar never move the
+  // page, so the phrase or picture being tested stays put. Nothing moves
+  // while the word is already visible.
+  function followWord(w) {
+    try {
+      var box = w.parentNode;
+      while (box && box !== document.body) {
+        var oy = getComputedStyle(box).overflowY;
+        if ((oy === "auto" || oy === "scroll") && box.scrollHeight > box.clientHeight + 1) break;
+        box = box.parentNode;
+      }
+      if (box && box !== document.body) {
+        var bt = box.getBoundingClientRect(), wt = w.getBoundingClientRect();
+        if (wt.top < bt.top || wt.bottom > bt.bottom) box.scrollTop += wt.top - bt.top - (box.clientHeight - wt.height) / 2;
+      }
+      var bar = $("voice-row");
+      if (bar && bar.contains(w)) return;
+      var r = w.getBoundingClientRect();
+      var bottom = window.innerHeight;
+      if (bar && !bar.hidden && getComputedStyle(bar).position === "sticky") bottom = Math.min(bottom, bar.getBoundingClientRect().top);
+      if (r.top >= 8 && r.bottom <= bottom - 8) return;
+      var still = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      window.scrollBy({ top: r.top - (bottom - r.height) / 2, behavior: still ? "auto" : "smooth" });
+    } catch (e) {}
   }
   function pushHistory(text) {
     st.history = (st.history || []).concat([text]).slice(-10);
