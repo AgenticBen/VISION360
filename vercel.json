@@ -181,11 +181,11 @@
   ],
   "functions": {
     "api/v360.mjs": {
-      "includeFiles": "{site/data/**,site/quiz-engine.js,site/voice-phrases.js,server/**,admin/**}",
+      "includeFiles": "{site/data/**,site/quiz-engine.js,site/voice-phrases.js,site/voice-commands.js,server/**,admin/**}",
       "maxDuration": 30
     },
     "api/outreach.mjs": {
-      "includeFiles": "{site/data/**,site/quiz-engine.js,site/voice-phrases.js,server/**,admin/**,runner/**}",
+      "includeFiles": "{site/data/**,site/quiz-engine.js,site/voice-phrases.js,site/voice-commands.js,server/**,admin/**,runner/**}",
       "maxDuration": 120
     }
   },

@@ -39,6 +39,7 @@ import { qrSvg } from "./qr.mjs";
 import * as check from "./screen-check.mjs";
 import { createCheckStore } from "./screen-check-store.mjs";
 import { testFlow } from "./test-flow.mjs";
+import { createTestWording } from "./test-wording.mjs";
 import { readFileSync as readFileSyncCheck } from "node:fs";
 import pathCheck from "node:path";
 import { ROOT_DIR as ROOT_DIR_CHECK } from "./corpus.mjs";
@@ -80,6 +81,7 @@ export async function createApp(opts = {}) {
   ctx.settings = settings;
   const editsOn = String(env.V360_FLOW_EDITS || "on").toLowerCase() !== "off";
   const flows = createFlowRepo({ gh, corpus, requests });
+  const testWording = createTestWording({ gh, requests });
   ctx.gh = gh; ctx.requests = requests; ctx.flows = flows;
   const BIG_BODY = 600 * 1024;
   const access = accessRules(env, gh);
@@ -1306,6 +1308,27 @@ export async function createApp(opts = {}) {
       if (p === "/api/admin/test-flow" && method === "GET") {
         await requireStaff(req);
         return send(res, 200, testFlow(CHECK_CONTENT));
+      }
+      // The full-screen test's wording (spoken lines and reading phrases): read,
+      // check, and publish through the same pull-request path as workflows.
+      if (p === "/api/admin/test-wording" && method === "GET") {
+        await requireStaff(req);
+        return send(res, 200, await testWording.get());
+      }
+      if (p === "/api/admin/test-wording/check" && method === "POST") {
+        await requireStaff(req);
+        requireSameSite(req);
+        const { problems, changed } = await testWording.check(await readJson(req, BIG_BODY));
+        return send(res, 200, { ok: !problems.length, problems, changed });
+      }
+      if (p === "/api/admin/test-wording/publish" && method === "POST") {
+        await requireStaff(req);
+        requireSameSite(req);
+        requirePublishKey(req);
+        if (!limiter(ip + ":publish", 6)) throw httpError(429, "Too many publishes — please wait a minute.");
+        const b = await readJson(req, BIG_BODY);
+        const out = await testWording.publish(b, { name: b.name, note: b.note });
+        return send(res, 200, { ...out, live: liveMessage(out) });
       }
       // Just the numbers for the sidebar badge, polled from every admin page.
       if (p === "/api/admin/checks/counts" && method === "GET") {

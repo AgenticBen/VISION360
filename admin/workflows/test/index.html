@@ -34,6 +34,13 @@
   .tf-real { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; }
   .tf-real p { margin: 6px 0; line-height: 1.1; white-space: nowrap; }
   .tf-real span.hint { display: inline-block; min-width: 56px; }
+  .tf-ta { width: 100%; font: inherit; line-height: 1.4; resize: vertical; }
+  .tf-ta.changed { border-color: var(--sky-ink); box-shadow: 0 0 0 2px var(--sky-wash); }
+  .tf-phr { list-style: none; padding: 0; margin: 6px 0; }
+  .tf-phr li { display: flex; gap: 6px; margin: 4px 0; }
+  .tf-phr .inp { flex: 1; min-width: 0; }
+  .tf-bar { position: sticky; bottom: 0; z-index: 5; margin-top: 18px; border-color: var(--sky-ink); }
+  .tf-bar-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; margin-top: 8px; }
   .tf-edit dt { font-weight: 700; margin-top: 8px; }
   .tf-edit dd { margin: 2px 0 0; }
 </style>
@@ -45,7 +52,7 @@
   <div>
     <p class="eyebrow">Build › <a href="/admin/workflows/">Workflows</a></p>
     <h1>Full-screen test: the steps</h1>
-    <p class="sub">Every screen of the Vision Assessment's full-screen test, in order: what the person sees, what the voice says word for word, and how each test decides. Built from the files the live test runs, so it always matches the site. You can't edit here yet.</p>
+    <p class="sub">Every screen of the Vision Assessment's full-screen test, in order: what the person sees, what the voice says word for word, and how each test decides. Built from the files the live test runs, so it always matches the site. Edit wording changes what the voice says and the reading phrases.</p>
   </div>
   <div class="page-actions"><a class="btn primary" href="/assessment/?preview=1" target="_blank" rel="noopener">Try it</a></div>
 </header>
