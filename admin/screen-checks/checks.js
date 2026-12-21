@@ -99,7 +99,7 @@
   function openCheck(id) {
     current = id; openedAt = Date.now();
     history.replaceState(null, "", location.pathname + location.search + "#" + id);
-    $("list").hidden = true; $("detail").hidden = false;
+    $("list").hidden = true; $("detail").hidden = false; $("review-banner").hidden = true;
     $("detail-h").textContent = "Screen check";
     $("detail-body").textContent = "";
     $("detail-body").appendChild(A.loading("Loading this result…", true));
@@ -126,7 +126,7 @@
 
   function render(j) {
     var c = j.check;
-    $("list").hidden = true; $("detail").hidden = false;
+    $("list").hidden = true; $("detail").hidden = false; $("review-banner").hidden = true;
     var name = c.consent_contact && c.contact && c.contact.first_name ? c.contact.first_name : null;
     $("detail-h").textContent = (name ? "Vision test: " + name : "Vision test (name not given)") + (c.previous_check_id ? " · retake" : "");
     var body = $("detail-body"); body.textContent = "";
