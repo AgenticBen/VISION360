@@ -1,0 +1,55 @@
+/* All AI beta: the conversation area looks like the public tools, not the
+   admin. Colors and text size are set by the assistant (data-look, data-size)
+   or by the person. All pairs meet WCAG AA contrast (most are AAA). */
+.beta-stage {
+  --b-bg: #ffffff; --b-ink: #000000; --b-muted: #2b2b2b; --b-line: #000000; --b-btn: #0f5d1a; --b-btn-ink: #ffffff; --b-soft: #f2f4f7; --b-focus: #051362;
+  background: var(--b-bg); color: var(--b-ink); border: 2px solid var(--b-line); border-radius: 14px;
+  padding: 1.2em 1.4em 1.6em; margin-bottom: 18px; font-size: 18px; line-height: 1.45;
+}
+.beta-stage[data-size="125"] { font-size: 22.5px; }
+.beta-stage[data-size="150"] { font-size: 27px; }
+.beta-stage[data-size="200"] { font-size: 36px; }
+.beta-stage[data-size="300"] { font-size: 54px; }
+.beta-stage[data-size="400"] { font-size: 72px; }
+.beta-stage[data-look="white_on_black"] { --b-bg: #000000; --b-ink: #ffffff; --b-muted: #e6e6e6; --b-line: #ffffff; --b-btn: #ffffff; --b-btn-ink: #000000; --b-soft: #1a1a1a; --b-focus: #ffd24a; }
+.beta-stage[data-look="yellow_on_black"] { --b-bg: #000000; --b-ink: #ffd24a; --b-muted: #ffe58a; --b-line: #ffd24a; --b-btn: #ffd24a; --b-btn-ink: #000000; --b-soft: #1c1700; --b-focus: #ffffff; }
+.beta-stage[data-look="black_on_yellow"] { --b-bg: #ffd24a; --b-ink: #000000; --b-muted: #1a1a1a; --b-line: #000000; --b-btn: #000000; --b-btn-ink: #ffd24a; --b-soft: #ffe07a; --b-focus: #051362; }
+.beta-stage[data-look="white_on_blue"] { --b-bg: #0b2560; --b-ink: #ffffff; --b-muted: #dbe3f3; --b-line: #c9d4ec; --b-btn: #ffd24a; --b-btn-ink: #0b2560; --b-soft: #17377f; --b-focus: #ffd24a; }
+.beta-stage h3 { font-size: 1.1em; margin: 0 0 .4em; color: var(--b-ink); }
+.beta-stage a { color: var(--b-ink); text-decoration: underline; }
+.beta-stage :focus-visible { outline: 4px solid var(--b-focus); outline-offset: 3px; }
+.beta-controls { display: flex; flex-wrap: wrap; align-items: center; gap: .6em; margin-bottom: .8em; }
+.beta-row { display: flex; flex-wrap: wrap; gap: .5em; align-items: center; }
+.beta-big, .beta-btn { font: inherit; font-weight: 700; border-radius: 12px; cursor: pointer; min-height: 2.4em; padding: .35em 1em; }
+.beta-big { background: var(--b-btn); color: var(--b-btn-ink); border: 3px solid var(--b-btn); }
+.beta-btn { background: transparent; color: var(--b-ink); border: 3px solid var(--b-line); }
+.beta-big[aria-pressed="true"], .beta-btn[aria-pressed="true"] { box-shadow: inset 0 0 0 4px var(--b-bg); }
+.beta-state { margin: 0; font-weight: 700; color: var(--b-muted); }
+.beta-stage[data-mode="speaking"] .beta-state::before { content: "● "; }
+.beta-caption { background: var(--b-soft); border-radius: 12px; padding: .6em .8em; margin-bottom: .8em; min-height: 3em; }
+.beta-caption-who { margin: 0; font-size: .7em; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--b-muted); }
+.beta-caption-text { margin: .1em 0 0; font-size: 1.1em; }
+.beta-urgent { border: 4px solid #b3261e; background: #fdecea; color: #5c0f0a; border-radius: 12px; padding: .6em .8em; margin-bottom: .8em; font-weight: 700; }
+.beta-card, .beta-recap, .beta-results { border-top: 2px solid var(--b-line); padding-top: .7em; margin-top: .7em; }
+.beta-answers { list-style: none; padding: 0; margin: 0; }
+.beta-answers li { padding: .3em 0; border-bottom: 1px solid var(--b-soft); }
+.beta-answers li.just-saved { background: var(--b-soft); }
+.beta-answers .q { display: block; font-size: .72em; font-weight: 700; color: var(--b-muted); }
+.beta-answers .v { font-weight: 700; }
+.beta-answers .heard { display: block; font-size: .65em; color: var(--b-muted); font-style: italic; }
+.beta-empty { color: var(--b-muted); }
+.beta-left, .beta-shown, .beta-name { color: var(--b-muted); font-size: .8em; margin: .4em 0 0; }
+.beta-matches { padding-left: 1.4em; }
+.beta-matches li { margin-bottom: .8em; }
+.beta-matches .m-name { font-weight: 700; display: block; }
+.beta-matches .m-why, .beta-matches .m-step, .beta-matches .m-contact { display: block; font-size: .8em; }
+.beta-type { margin-top: .8em; font-size: .8em; }
+.beta-type label { display: block; font-weight: 700; margin-bottom: .2em; }
+.beta-type .inp { font-size: 1em; flex: 1 1 12em; width: auto; }
+.beta-log { padding-left: 1.4em; max-height: 420px; overflow: auto; font-size: 14px; }
+.beta-log li { margin-bottom: 4px; }
+.beta-log .who { font-weight: 700; }
+.beta-log .tool { color: var(--muted); font-family: var(--mono); font-size: 12.5px; }
+.beta-log .flag { background: var(--amber-wash); color: var(--amber-ink); font-weight: 700; border-radius: 6px; padding: 0 6px; margin-left: 6px; }
+.beta-log .bad { color: var(--bad); }
+@media (prefers-reduced-motion: no-preference) { .beta-answers li.just-saved { transition: background 1.2s; } }

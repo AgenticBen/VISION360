@@ -35,6 +35,7 @@ import { createOutreachRoutes } from "./outreach-routes.mjs";
 import { createFormRecipes } from "./form-recipes.mjs";
 import { createFormRunner } from "./form-runner.mjs";
 import { serveAdmin } from "./admin-pages.mjs";
+import { createAiBetaRoutes } from "./ai-beta.mjs";
 import { qrSvg } from "./qr.mjs";
 import * as check from "./screen-check.mjs";
 import { createCheckStore } from "./screen-check-store.mjs";
@@ -197,6 +198,8 @@ export async function createApp(opts = {}) {
   const aiEnv = async () => withAiSetting(env, await aiSetting());
   const turns = createTurnService({ corpus, store, repo, dialogue, actions: ctx.actions, env, outreach: outreachDir, aiFetch, aiSetting });
 
+  // All AI beta (admin only): see server/lib/ai-beta.mjs.
+  const aiBetaRoutes = createAiBetaRoutes({ corpus, env, fetchImpl: opts.elevenFetch || globalThis.fetch, h: { requireStaff: (r) => requireStaff(r), requireSameSite: (r) => requireSameSite(r), readJson: (r, m) => readJson(r, m), send: (...a) => send(...a), httpError, limiter } });
   const outreachRoutes = createOutreachRoutes({ store, settings, outreach: outreachDir, recipes, formRunner: ctx.formRunner, actions: ctx.actions, requests, env, h: { requireStaff: (r) => requireStaff(r), requireSameSite: (r) => requireSameSite(r), checkOrigin: (r) => checkOrigin(r), readJson: (r, m) => readJson(r, m), send: (...a) => send(...a), httpError, limiter, maskEmail: (t) => maskEmail(t), loadSession: (r, id) => loadSession(r, id), markDirty: (id) => ctx.markDirty(id), dialogueSnapshot: (s) => dialogue.snapshot(s) } });
 
   const locks = new Map();
@@ -1034,6 +1037,7 @@ export async function createApp(opts = {}) {
         await requests.logChange({ title: "Admin password changed", summary: "The admin password was changed. Everyone else was signed out.", kind: "app" }).catch(() => {});
         return send(res, 200, { ok: true, changedAt: out.changedAt }, { "Set-Cookie": staffCookie(signSession(b.secret, ADMIN_USER), isSecure(req)) });
       }
+      if (p.startsWith("/api/admin/ai-beta/")) return await aiBetaRoutes(req, res, p, method);
       if (p.startsWith("/api/admin/outreach") || p.startsWith("/api/outreach/") || /^\/api\/session\/[^/]+\/outreach\/run$/.test(p)) return await outreachRoutes(req, res, p, method, ip);
       // ---------------- site settings (main workflow, voice switch) ----------
       if (p === "/api/admin/settings" && (method === "GET" || method === "PUT")) {
