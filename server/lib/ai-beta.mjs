@@ -280,7 +280,9 @@ export function createElevenClient(env, fetchImpl) {
     if (!res.ok) {
       const d = j && j.detail;
       const why = typeof d === "string" ? d : d && d.message ? d.message : d ? JSON.stringify(d).slice(0, 400) : "";
-      const e = new Error(`ElevenLabs ${method} ${path.split("?")[0]} ${res.status}${why ? ": " + why : ""}`);
+      const hint = /permission/i.test(why) || res.status === 401 || res.status === 403 ? " The ElevenLabs key may not allow Agents: in ElevenLabs, Developers, API keys, edit this key and give it access to ElevenAgents (read and write)." : "";
+      const e = new Error(`ElevenLabs ${method} ${path.split("?")[0]} ${res.status}${why ? ": " + why : ""}.${hint}`);
+      console.error("[ai-beta] " + e.message);
       e.status = 502; // our caller sees a gateway error, never ElevenLabs' 401 as an admin sign-out
       e.upstream = res.status;
       throw e;

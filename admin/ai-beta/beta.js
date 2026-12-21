@@ -230,14 +230,39 @@
     setState(msg || "Stopped.");
   }
 
+  // Three steps, each with its own message, so a failure says which one it was:
+  // 1 the microphone (asked here first, then released), 2 our server and
+  // ElevenLabs setup, 3 the voice connection itself. The raw error text is
+  // always shown and kept in the transcript.
+  function fail(step, err) {
+    var raw = String((err && (err.message || err.name)) || err || "unknown error");
+    var name = err && err.name ? err.name : "";
+    var msg = raw;
+    if (step === "mic") {
+      if (name === "NotAllowedError" || name === "SecurityError") msg = "The browser said no to the microphone (" + name + "). If the address bar shows it allowed, this browser may block it for this page: try Chrome or Safari.";
+      else if (name === "NotFoundError") msg = "No microphone was found (" + name + ").";
+      else if (name === "NotReadableError") msg = "The microphone is busy in another app or tab (" + name + ").";
+      else msg = "The microphone didn't start: " + raw;
+    } else if (step === "server") msg = "Setup failed on the server: " + raw;
+    else msg = "The voice connection failed: " + raw;
+    stopped("Couldn't start. " + msg);
+    addLog("tool", "\u26a0 start failed (" + step + ")", raw + (name ? " [" + name + "]" : ""), { bad: true });
+  }
+
   function start() {
     if (!window.ElevenLabsClient) { setState("The voice library didn't load. Reload the page."); return; }
     $("start").disabled = true;
-    setState("Connecting\u2026");
     answers = []; name = ""; confirmed = false; lastResults = "";
     renderCard([], null, null); $("left").textContent = ""; $("results").hidden = true; $("recap").hidden = true; $("urgent").hidden = true; $("name-line").hidden = true;
-    addLog("tool", "\u25b6 start", new Date().toLocaleString());
-    post("session").then(function (s) {
+    addLog("tool", "\u25b6 start", new Date().toLocaleString() + " \u00b7 " + navigator.userAgent);
+    setState("Checking the microphone\u2026");
+    var md = navigator.mediaDevices;
+    var micCheck = md && md.getUserMedia ? md.getUserMedia({ audio: true }).then(function (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); })
+      : Promise.reject(Object.assign(new Error("This browser has no microphone access here (navigator.mediaDevices is missing)."), { name: "Unsupported" }));
+    micCheck.then(function () {
+      setState("Connecting\u2026");
+      return post("session").catch(function (e) { e.step = "server"; throw e; });
+    }, function (e) { e.step = "mic"; throw e; }).then(function (s) {
       var C = window.ElevenLabsClient.Conversation;
       var base = callbacks();
       function withWebSocket(err) {
@@ -245,19 +270,14 @@
         addLog("tool", "\u2139 fallback", "WebRTC didn't connect (" + (err && err.message || err) + "), trying a websocket");
         return C.startSession(Object.assign({ signedUrl: s.signedUrl, connectionType: "websocket" }, base));
       }
-      var p = s.token ? C.startSession(Object.assign({ conversationToken: s.token, connectionType: "webrtc" }, base)).catch(withWebSocket) : withWebSocket(new Error("no token"));
+      var p = s.token ? C.startSession(Object.assign({ conversationToken: s.token, connectionType: "webrtc" }, base)).catch(withWebSocket) : withWebSocket(new Error("no WebRTC token"));
       return p.then(function (c) {
         conv = c;
         $("start").textContent = "End conversation";
         $("start").disabled = false;
         addLog("tool", "\u2139 agent", s.agentId + " \u00b7 " + (s.llm || ""));
-      });
-    }).catch(function (e) {
-      var msg = String((e && e.message) || e);
-      if (/permission|NotAllowed/i.test(msg)) msg = "The microphone is blocked. Allow it in the browser's address bar, then try again.";
-      stopped("Couldn't start: " + msg);
-      addLog("tool", "\u26a0 start failed", msg, { bad: true });
-    });
+      }, function (e) { if (e && typeof e === "object") e.step = "voice"; throw e; });
+    }).catch(function (e) { fail((e && e.step) || "voice", e); });
   }
 
   $("start").addEventListener("click", function () {
