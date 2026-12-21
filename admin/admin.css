@@ -325,6 +325,11 @@ a.stat-link:focus-visible { outline: 3px solid var(--focus, #1a56db); outline-of
 .cb-note-row .inp { width: 100%; max-width: 32rem; }
 .cb-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .cb-actions .btn { min-height: 44px; font-size: 15px; }
+.cb-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; width: 100%; padding: 10px 12px; border: 1px solid var(--line, #d0d5dd); border-radius: 8px; background: #fffaf0; }
+.cb-confirm p { flex-basis: 100%; margin: 0 0 4px; }
+.cb-confirm label { font-weight: 600; }
+.cb-confirm .inp { max-width: 10rem; min-height: 44px; }
+.cb-actions .cb-del { margin-left: auto; }
 .cb-contact { font-size: 16px; }
 .cb-contact-text { align-self: center; font-weight: 700; }
 .needs-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }

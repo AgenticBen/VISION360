@@ -78,3 +78,40 @@ test("a failed email leaves Needs you when fixed or handled, not when viewed", a
   o = await call(app, "GET", "/api/admin/overview");
   assert.equal(o.json.needs.failedEmails, 0);
 });
+
+test("staff can remove someone from call backs, put them back, or delete their data", async () => {
+  const app = await makeApp();
+  const s = await startSession(app, "text");
+  const s2 = await startSession(app, "text");
+  app.store.createStaffReview(s.id, "Requested by the person during the conversation", { method: "phone", value: "704-555-0100", callerName: "Test entry" }, true);
+  app.store.createStaffReview(s2.id, "Requested by the person during the conversation", { method: "phone", value: "704-555-0101", callerName: "Pat" }, true);
+  let r = await call(app, "GET", "/api/admin/followups");
+  const test1 = r.json.items.find((x) => x.name === "Test entry");
+  const pat = r.json.items.find((x) => x.name === "Pat");
+  assert.equal(r.json.counts.callbacksWaiting, 2);
+
+  const rm = await call(app, "POST", "/api/admin/followups/" + test1.id, { status: "removed", by: "Ben" }, H);
+  assert.equal(rm.status, 200);
+  assert.equal(rm.json.item.status, "removed");
+  assert.equal(rm.json.item.by, "Ben");
+  r = await call(app, "GET", "/api/admin/followups");
+  assert.equal(r.json.counts.callbacksWaiting, 1, "removed people leave the waiting count");
+  let o = await call(app, "GET", "/api/admin/overview");
+  assert.equal(o.json.usage.staffRequests, 1, "and the dashboard count");
+  assert.equal(o.json.needs.callbacks, 1);
+  assert.ok(app.store.getSession(s.id), "removing keeps the conversation");
+  const audit = app.store.db.prepare(`SELECT * FROM audit_events WHERE event='followup_removed'`).all();
+  assert.equal(audit.length, 1, "who removed it is logged");
+
+  await call(app, "POST", "/api/admin/followups/" + test1.id, { status: "pending", by: "Ben" }, H);
+  r = await call(app, "GET", "/api/admin/followups");
+  assert.equal(r.json.counts.callbacksWaiting, 2, "put back on the list");
+
+  const noConfirm = await call(app, "POST", "/api/admin/conversations/delete", { ids: [s2.id] }, H);
+  assert.equal(noConfirm.status, 400);
+  const del = await call(app, "POST", "/api/admin/conversations/delete", { ids: [s2.id], confirm: "DELETE", by: "Ben" }, H);
+  assert.equal(del.status, 200);
+  r = await call(app, "GET", "/api/admin/followups");
+  assert.ok(!r.json.items.some((x) => x.id === pat.id), "deleted data is gone from the list");
+  assert.equal(r.json.counts.callbacksWaiting, 1);
+});

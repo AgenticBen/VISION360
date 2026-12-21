@@ -10,7 +10,9 @@
 //   task      anything else the tool flagged for staff (an online form it
 //             couldn't fill, a need the directory doesn't cover, and so on)
 
-export const REVIEW_STATUSES = ["pending", "tried", "closed"];
+// removed: staff took it off the list (for example a test entry). The
+// conversation is kept; only "Delete this person's data" erases it.
+export const REVIEW_STATUSES = ["pending", "tried", "closed", "removed"];
 
 export function reviewKind(r) {
   const reason = String((r && r.reason) || "");
@@ -22,7 +24,7 @@ export function reviewKind(r) {
 }
 
 // SQL condition for "a person asked to be contacted" (the dashboard number).
-export const CALLBACK_SQL = "((reason LIKE 'Requested%' OR reason LIKE 'Form submitted%') AND callback_ok = 1 AND reason NOT LIKE '%do not contact%')";
+export const CALLBACK_SQL = "((reason LIKE 'Requested%' OR reason LIKE 'Form submitted%') AND callback_ok = 1 AND reason NOT LIKE '%do not contact%' AND COALESCE(status, '') <> 'removed')";
 
 // What went wrong with an email, in words staff can act on. The raw message
 // from the email service stays available beside it.

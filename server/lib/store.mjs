@@ -380,7 +380,8 @@ export function openStore(file) {
     getStaffReview(id) {
       return q(`SELECT * FROM staff_reviews WHERE id=?`).get(id) || null;
     },
-    // status: pending (waiting), tried (couldn't reach yet), closed (done).
+    // status: pending (waiting), tried (couldn't reach yet), closed (done),
+    // removed (taken off the list by staff; the conversation is kept).
     setReviewStatus(id, { status, owner, note }) {
       const r = q(`SELECT session_id, attempts FROM staff_reviews WHERE id=?`).get(id);
       if (!r) return false;
@@ -405,7 +406,7 @@ export function openStore(file) {
       return true;
     },
     allOpenReviews() {
-      return q(`SELECT session_id, COUNT(*) n FROM staff_reviews WHERE status != 'closed' GROUP BY session_id`).all();
+      return q(`SELECT session_id, COUNT(*) n FROM staff_reviews WHERE status NOT IN ('closed', 'removed') GROUP BY session_id`).all();
     },
 
     // admin overview: read-only counts and lists for the last N days ---------

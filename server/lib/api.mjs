@@ -667,7 +667,7 @@ export async function createApp(opts = {}) {
         detail: r.detail ? { orgName: r.detail.orgName || null, formUrl: r.detail.formUrl || null } : null,
       };
     }).filter((x) => x.kind !== "email");
-    const open = (k) => items.filter((x) => x.kind === k && x.status !== "closed");
+    const open = (k) => items.filter((x) => x.kind === k && x.status !== "closed" && x.status !== "removed");
     const oldest = open("callback").map((x) => x.createdAt).sort()[0] || null;
     return { items, counts: { callbacksWaiting: open("callback").length, tasksOpen: open("task").length, oldestCallback: oldest } };
   }
@@ -1372,7 +1372,7 @@ export async function createApp(opts = {}) {
         const u = await requireStaff(req);
         requireSameSite(req);
         const body = await readJson(req);
-        if (!REVIEW_STATUSES.includes(body.status)) throw httpError(400, "Pick done, couldn't reach, or waiting.");
+        if (!REVIEW_STATUSES.includes(body.status)) throw httpError(400, "Pick done, couldn't reach, waiting or remove.");
         const r = store.getStaffReview(m[1]);
         if (!r) throw httpError(404, "Not found");
         const by = String(body.by || "").trim().slice(0, 60) || u.username;
@@ -1401,7 +1401,8 @@ export async function createApp(opts = {}) {
         const remote = durable ? await durable.remove(ids) : 0;
         const local = store.deleteSessions(ids);
         for (const id of ids) dirty.delete(id);
-        store.audit("staff:" + u.username, null, "conversations_deleted", { count: Math.max(local, remote) });
+        const by = String(body.by || "").trim().slice(0, 60) || null;
+        store.audit("staff:" + u.username, null, "conversations_deleted", { count: Math.max(local, remote), by });
         await requests.logChange({ title: "Conversations deleted", summary: `${Math.max(local, remote)} conversation(s) were permanently deleted.`, kind: "content" }).catch(() => {});
         return send(res, 200, { ok: true, deleted: Math.max(local, remote) });
       }
