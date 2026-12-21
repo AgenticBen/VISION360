@@ -161,41 +161,32 @@
     document.body.appendChild(scrim);
     document.addEventListener("keydown", function (e) { if (e.key === "Escape" && document.body.classList.contains("nav-open")) scrim.click(); });
 
-    // Badges: open requests and unread change-log entries.
-    api("GET", "/api/requests").then(function (j) {
-      var open = j.requests.filter(function (r) { return r.status === "open" || r.status === "in_progress" || r.status === "needs_ben"; }).length;
-      setBadge("/admin/requests/", open);
-    }).catch(function () {});
-    function followupBadge() {
-      api("GET", "/api/admin/followups").then(function (j) { setBadge("/admin/callbacks/", j.counts.callbacksWaiting + j.counts.tasksOpen); }).catch(function () {});
-    }
-    followupBadge();
-    window.V360Admin.refreshFollowupBadge = followupBadge;
-    api("GET", "/api/admin/feedback?limit=200").then(function (j) {
-      var seen = ""; try { seen = localStorage.getItem("v360-feedback-seen") || ""; } catch (e) {}
-      setBadge("/admin/feedback/", j.items.filter(function (f) { return f.created_at > seen; }).length, "sky");
-    }).catch(function () {});
-    // Screen checks waiting for review: shown on every admin page, refreshed
-    // every minute and whenever the browser tab comes back, and counted in the
-    // tab's title so it shows even while the tab is in the background.
+    // Badges, all from one call: call backs waiting, open change requests,
+    // unseen feedback, vision tests to review, unread change-log entries.
+    // Refreshed every minute and when the tab comes back; the review count
+    // also goes in the tab's title so it shows while the tab is in the background.
     var baseTitle = document.title.replace(/^\(\d+\+?\) /, "");
-    function checkBadge() {
-      api("GET", "/api/admin/checks/counts").then(function (j) {
-        var n = j.needs_review || 0;
+    var navBusy = false;
+    function refreshNav() {
+      if (navBusy) return;
+      navBusy = true;
+      api("GET", "/api/admin/nav").then(function (j) {
+        setBadge("/admin/callbacks/", j.followups);
+        setBadge("/admin/requests/", j.requestsOpen);
+        var fseen = "", cseen = "";
+        try { fseen = localStorage.getItem("v360-feedback-seen") || ""; cseen = localStorage.getItem("v360-changelog-seen") || ""; } catch (e) {}
+        setBadge("/admin/feedback/", j.feedbackAt.filter(function (t) { return t > fseen; }).length, "sky");
+        setBadge("/admin/changelog/", j.changelogAt.filter(function (t) { return t > cseen; }).length, "sky");
+        var n = j.checksNeedsReview || 0;
         setBadge("/admin/screen-checks/", n);
         document.title = (n ? "(" + (n > 99 ? "99+" : n) + ") " : "") + baseTitle;
-      }).catch(function () {});
+      }).catch(function () {}).then(function () { navBusy = false; });
     }
-    checkBadge();
-    setInterval(checkBadge, 60000);
-    document.addEventListener("visibilitychange", function () { if (!document.hidden) checkBadge(); });
-    window.addEventListener("focus", checkBadge);
-    window.V360Admin.refreshCheckBadge = checkBadge;
-    api("GET", "/api/changelog").then(function (j) {
-      var seen = ""; try { seen = localStorage.getItem("v360-changelog-seen") || ""; } catch (e) {}
-      var unread = j.entries.filter(function (e) { return e.at > seen; }).length;
-      setBadge("/admin/changelog/", unread, "sky");
-    }).catch(function () {});
+    refreshNav();
+    setInterval(function () { if (!document.hidden) refreshNav(); }, 60000);
+    document.addEventListener("visibilitychange", function () { if (!document.hidden) refreshNav(); });
+    window.V360Admin.refreshCheckBadge = refreshNav;
+    window.V360Admin.refreshFollowupBadge = refreshNav;
   }
 
   /* The loading eye with visible text, announced politely. lg = a whole

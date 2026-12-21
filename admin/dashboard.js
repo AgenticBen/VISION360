@@ -19,14 +19,19 @@
       if (shownO) drawTool(shownO, tool);
     });
   });
-  Promise.all([A.api("GET", "/api/admin/overview"), A.api("GET", "/api/requests").catch(function () { return { requests: [] }; }), A.api("GET", "/api/changelog").catch(function () { return { entries: [] }; })])
-    .then(function (r) { last = r; render(r[0], r[1].requests, r[2].entries); })
-    .catch(function (e) { $("updated").textContent = "Couldn't load: " + e.message; $("needs").textContent = "Couldn't load: " + e.message; $("stats").textContent = ""; });
+  // Each panel draws as soon as its own data arrives; the slow GitHub reads
+  // (change requests, change log) no longer hold up the numbers.
+  last = [null, { requests: [] }, { entries: null }];
+  A.api("GET", "/api/admin/overview").then(function (o) { last[0] = o; redraw(); })
+    .catch(function (e) { $("updated").textContent = "Couldn't load: " + e.message; $("needs").textContent = "Couldn't load: " + e.message + ". Try reloading the page."; $("stats").textContent = ""; });
+  A.api("GET", "/api/requests").then(function (j) { last[1] = j; redraw(); }).catch(function () {});
+  A.api("GET", "/api/changelog").then(function (j) { last[2] = j; drawRecent(j.entries); }).catch(function () { drawRecent([]); });
+  function redraw() { if (last[0]) render(last[0], last[1].requests, last[2].entries); }
   // The "taking an assessment now" number goes stale fast: refresh it every
   // minute while the tab is visible.
   setInterval(function () {
-    if (document.hidden || !last) return;
-    A.api("GET", "/api/admin/overview").then(function (o) { last[0] = o; render(o, last[1].requests, last[2].entries); }).catch(function () {});
+    if (document.hidden || !last[0]) return;
+    A.api("GET", "/api/admin/overview").then(function (o) { last[0] = o; redraw(); }).catch(function () {});
   }, 60000);
 
   function money(x) { return x == null ? "Needs a price" : x === 0 ? "$0.00" : x < 0.01 ? "$" + x.toFixed(4) : "$" + x.toFixed(2); }
@@ -78,6 +83,10 @@
 
     $("storage-note").textContent = o.storage === "ephemeral" ? "The demo server keeps conversations in temporary storage, so these counts reset whenever it restarts or a new version is published." : (o.retentionDays ? "Conversations are kept for " + o.retentionDays + " days." : "Conversations are kept until an admin deletes them.");
 
+    if (log) drawRecent(log);
+  }
+
+  function drawRecent(log) {
     var recent = $("recent"); recent.textContent = "";
     if (!log.length) recent.appendChild(el("li", { class: "muted", text: "No changes logged yet." }));
     log.slice(0, 4).forEach(function (e) {

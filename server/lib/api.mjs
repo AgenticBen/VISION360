@@ -189,6 +189,14 @@ export async function createApp(opts = {}) {
     dirty.clear();
     await durable.flush(ids);
   }
+  // Checking whether published changes went live asks GitHub about open pull
+  // requests; once a minute per server copy is plenty.
+  let reconciledAt = 0;
+  async function reconcileSoon() {
+    if (Date.now() - reconciledAt < 60000) return;
+    reconciledAt = Date.now();
+    await flows.reconcile(env.VERCEL_GIT_COMMIT_SHA).catch(() => 0);
+  }
   async function pullRecent(days = 30) {
     if (durable) await durable.pullRecent(new Date(Date.now() - days * 864e5).toISOString());
   }
@@ -565,10 +573,10 @@ export async function createApp(opts = {}) {
 
   // This calendar month's screen checks: how many, how long people took, and
   // how long staff spent reviewing (the "time saved" numbers).
-  async function screenCheckMonth(site) {
+  async function screenCheckMonth(site, rows) {
     const now = new Date();
     const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString();
-    const all = await checks.listChecks({ limit: 1000 });
+    const all = rows || await checks.listChecks({ limit: 1000 });
     const month = all.filter((c) => c.created_at >= start);
     const finished = month.filter((c) => c.status === "finished" && c.finished_at);
     const mins = finished.map((c) => Math.max(0, (new Date(c.finished_at) - new Date(c.created_at)) / 60000));
@@ -596,13 +604,13 @@ export async function createApp(opts = {}) {
   // The dashboard's numbers for each tool alone. Full-screen tests are their
   // own records (not conversations), so they are counted beside the
   // question-version conversations, never inside them.
-  async function toolUsage(since) {
+  async function toolUsage(since, rows) {
     const flowOf = new Map(store.listSessions(100000).map((s) => [s.id, s.flow_id]));
     const toolOfSession = (id) => (flowOf.has(id) ? toolOfFlow(flowOf.get(id)) : null);
     const only = (u) => ({ conversations: u.conversations, byMode: u.byMode, byDay: u.byDay, completed: u.completed, summariesConfirmed: u.summariesConfirmed, staffRequests: u.staffRequests });
     const byTool = {};
     for (const t of TOOLS) byTool[t] = only(store.adminUsage(since, flowsOfTool(t)));
-    const tests = (await checks.listChecks({ limit: 1000 }).catch(() => [])).filter((c) => c.created_at >= since);
+    const tests = (rows || await checks.listChecks({ limit: 1000 }).catch(() => [])).filter((c) => c.created_at >= since);
     const testDays = {};
     for (const c of tests) { const d = localDay(c.created_at); testDays[d] = (testDays[d] || 0) + 1; }
     byTool.assessment.fullScreenTests = { started: tests.length, finished: tests.filter((c) => c.status === "finished").length, byDay: testDays };
@@ -676,7 +684,9 @@ export async function createApp(opts = {}) {
     const since = new Date(Date.now() - days * 864e5).toISOString();
     const usage = store.adminUsage(since);
     const ai = aiEnabled(env);
-    const tools = await toolUsage(since);
+    // The screen checks are read once and shared by the parts below.
+    const checkRows = await checks.listChecks({ limit: 1000 }).catch(() => null);
+    const tools = await toolUsage(since, checkRows);
     const perCall = Number(env.V360_COST_PER_AI_CALL_USD);
     const tts = ttsInfo(env, site.voice.elevenlabs).provider;
     // The natural voice's price: set directly, or worked out from the plan.
@@ -719,7 +729,7 @@ export async function createApp(opts = {}) {
           },
           emails,
           needs: needsYou(emails),
-          screenChecks: await screenCheckMonth(site).catch(() => null),
+          screenChecks: await screenCheckMonth(site, checkRows).catch(() => null),
           settings: {
             corpusVersion: corpus.version, organizations: corpus.organizations.length, policyVersion: POLICY_VERSION,
             emailTransport: ctx.actions.transportName(), tts, aiUnderstanding: ai,
@@ -838,7 +848,10 @@ export async function createApp(opts = {}) {
         return serveAdmin(req, res, url, adminOpen || !!(await staffUser(req)));
       }
       const signInRoute = /^\/api\/(staff\/login|admin\/(login|setup|password))$/.test(p);
-      if (!limiter(ip, signInRoute ? 10 : 120)) throw httpError(429, "Too many requests — please wait a moment.");
+      // Signed-in staff browsing the admin make many small reads (each page
+      // fills its sidebar badges); they get a bigger allowance of their own.
+      const staffRead = method === "GET" && !signInRoute && (adminOpen || parseCookies(req.headers.cookie)[STAFF_COOKIE]) && !!(await staffUser(req).catch(() => null) || adminOpen);
+      if (!limiter(staffRead ? ip + ":staff" : ip, signInRoute ? 10 : staffRead ? 600 : 120)) throw httpError(429, "Too many requests — please wait a moment.");
       if (method !== "GET") checkOrigin(req);
 
       if (p === "/api/health" && method === "GET") {
@@ -1179,7 +1192,7 @@ export async function createApp(opts = {}) {
           if (!limiter(ip + ":write", 30)) throw httpError(429, "Too many changes at once — please wait a minute.");
         }
         if (p === "/api/changelog" && method === "GET") {
-          await flows.reconcile(env.VERCEL_GIT_COMMIT_SHA).catch(() => 0);
+          await reconcileSoon();
           return send(res, 200, { entries: await requests.changelog() });
         }
         if (p === "/api/requests" && method === "GET") {
@@ -1299,6 +1312,26 @@ export async function createApp(opts = {}) {
         // fetched again, so this is quick once a server copy is warm.
         await pullRecent(36500);
         return send(res, 200, await adminOverview());
+      }
+      // Sidebar badges for every admin page, in one call (was four to six).
+      if (p === "/api/admin/nav" && method === "GET") {
+        await requireStaff(req);
+        const [reqs, log, checkRows, fb] = await Promise.all([
+          requests.list().catch(() => []),
+          reconcileSoon().then(() => requests.changelog({ limit: 50 })).catch(() => []),
+          checks.listChecks({ limit: 1000 }).catch(() => []),
+          feedback.list({ limit: 200, offset: 0 }).then((x) => x.items).catch(() => []),
+        ]);
+        await pullRecent(RETENTION_DAYS ? RETENTION_DAYS + 30 : 365).catch(() => {});
+        const f = followUpList().counts;
+        const states = checkRows.map((c) => ({ state: check.checkState(c), staff: c.staff_status }));
+        return send(res, 200, {
+          requestsOpen: reqs.filter((r) => r.status === "open" || r.status === "in_progress" || r.status === "needs_ben").length,
+          checksNeedsReview: states.filter((r) => (r.state === "finished" || r.state === "ended") && r.staff === "needs_review").length,
+          followups: f.callbacksWaiting + f.tasksOpen,
+          feedbackAt: fb.map((x) => x.created_at),
+          changelogAt: log.map((e) => e.at),
+        });
       }
       // Email log: its own small call (it used to load the whole dashboard).
       if (p === "/api/admin/emails" && method === "GET") {
