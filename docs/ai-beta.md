@@ -54,3 +54,12 @@ The same password opens a voice version of the full-screen Vision Assessment, ev
 - The agent is never given the phrase or picture being tested, so it can't give the answer away or mark it right. Its prompt also tells it not to guess, hint or confirm.
 - The page doesn't speak or listen itself in this mode. It skips the speaking-speed and "words lit up" tests, which need the page's own voice; the agent's captions light up each word anyway.
 - The check API accepts these requests only with the `X-V360-AI: 1` header plus a valid password cookie or an admin sign-in.
+
+## Face distance from the camera (voice Vision Assessment)
+
+The reading and picture tests assume the person sits about two feet (61 cm) from the screen. In the voice version the agent offers, once, to check this with the front camera, and only turns it on after a yes. There's also a "Check my distance with the camera" button.
+
+- How: the iris is about 11.7 mm across in almost all adults. MediaPipe Face Landmarker (iris points) measures it in the picture, and the distance follows from the camera's angle of view. A web page can't know that angle, so it assumes about 60 degrees, a typical laptop or tablet front camera. Expect it to be off by up to about a fifth. Good means about 18 to 33 inches.
+- Privacy: frames are read in the browser and thrown away. No video or picture is recorded or sent. Only the distance in centimetres goes with each answer (`distance_cm` on a trial), and staff see "face about N inches from the screen" under Noticed, plus "sat closer/farther" when it was outside that range.
+- Files: the MediaPipe library (Apache 2.0, pinned to 1.5.0) loads from jsDelivr and the face model from Google's storage, only when the camera is turned on. They're not kept in this repo because the library alone is about 14 MB.
+- `/assessment` now allows the camera in its Permissions-Policy (`camera=(self)`); every other page still blocks it.

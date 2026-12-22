@@ -838,6 +838,10 @@
     lock();
     trial.ms = Date.now() - st.trialStart;
     trial.repeats = st.repeats;
+    // Face distance from the camera, when the person turned it on (voice
+    // version): kept with the answer so staff can see how far away they sat.
+    var dist = window.V360Distance && window.V360Distance.latest();
+    if (dist && dist.status === "ok") trial.distance_cm = dist.cm;
     stopListening();
     api("POST", "/api/check/" + st.id + "/trial", { setting: setting, trial: trial }).then(function (r) { handle(setting, r); }).catch(function (e) {
       // Already answered (for example from another tab): pick up where the server is.

@@ -314,7 +314,7 @@ test("email from the voice assistant: only after results and a confirmed address
 });
 
 test("vision check by voice: its own agent and tools; never told the phrase or picture", async () => {
-  assert.deepEqual(B.VISION_TOOL_DEFS.map((t) => t.name), ["get_screen", "give_answer", "press_button", "set_display"]);
+  assert.deepEqual(B.VISION_TOOL_DEFS.map((t) => t.name), ["get_screen", "give_answer", "press_button", "camera_distance", "set_display"]);
   const p = B.visionPrompt();
   assert.match(p, /never guess, hint, spell, or confirm/);
   assert.match(p, /exact words/);
@@ -332,7 +332,7 @@ test("vision check by voice: its own agent and tools; never told the phrase or p
   await m.session();
   const made = f.calls.find((c) => c.path === "/v1/convai/agents/create");
   assert.equal(made.body.name, B.VISION_AGENT_NAME);
-  assert.deepEqual(f.calls.filter((c) => c.path === "/v1/convai/tools" && c.method === "POST").map((c) => c.body.tool_config.name), ["get_screen", "give_answer", "press_button", "set_display"]);
+  assert.deepEqual(f.calls.filter((c) => c.path === "/v1/convai/tools" && c.method === "POST").map((c) => c.body.tool_config.name), ["get_screen", "give_answer", "press_button", "camera_distance", "set_display"]);
 });
 
 test("vision check by voice: the check opens to the /talk/ password before it's live, and to no one else", async () => {
@@ -347,4 +347,17 @@ test("vision check by voice: the check opens to the /talk/ password before it's 
   const s = await call(app, "POST", "/api/check/start", dev, { "x-v360-ai": "1", cookie: c });
   assert.equal(s.status, 200);
   assert.ok(s.json.id);
+});
+
+test("camera distance: only with a yes, kept with each answer, shown to staff in inches", async () => {
+  const p = B.visionPrompt();
+  assert.match(p, /Only if they say yes, call camera_distance/);
+  assert.match(p, /never in centimeters/);
+  const { cleanTrial, flagWords } = await import("../server/lib/screen-check.mjs");
+  const prompt = { word: "lock the door", px: 80 };
+  assert.equal(cleanTrial("magnification", { answer: "lock the door", distance_cm: 61.4 }, prompt).distance_cm, 61);
+  assert.ok(!("distance_cm" in cleanTrial("magnification", { answer: "x", distance_cm: "junk" }, prompt)));
+  assert.ok(!("distance_cm" in cleanTrial("magnification", { answer: "x", distance_cm: 5000 }, prompt)));
+  assert.match(flagWords(["face_distance_61cm"])[0], /about 24 inches/);
+  assert.equal(flagWords(["face_too_close"])[0], "sat closer than about 18 inches");
 });

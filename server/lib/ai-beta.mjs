@@ -345,7 +345,7 @@ export function createElevenClient(env, fetchImpl) {
 // never told the phrase to read or the picture shown, so it can't give the
 // answer away or mark it right.
 export const VISION_AGENT_NAME = "Vision 360 All AI vision check";
-const VISION_TOOL_VERSION = "v360-vision-tools-1";
+const VISION_TOOL_VERSION = "v360-vision-tools-2";
 
 export const VISION_FIRST_MESSAGE = "Hi, I'm the Vision 360 assistant from Lions Services. I'm an AI, but I can hear and understand a lot more than a typical voice assistant, so just talk to me normally, and you can interrupt me any time. I'll walk you through a check of what's easiest for you to see on this screen. It takes about ten minutes, and it isn't a medical eye exam. Are you ready to start?";
 
@@ -365,6 +365,11 @@ This step is important. You never know the phrase on the screen or which picture
 
 # Distance
 At the first reading screen, ask them to sit about two feet (an arm's length) from the screen, and to keep that distance. If they wear glasses for reading or for the computer, they should wear them.
+Then offer the camera check once: "If your screen has a camera, I can use it to check how far away you are. The video stays on your device and isn't recorded. Would you like that?" Only if they say yes, call camera_distance with action "check".
+- advice "back": ask them to move back a little, then check again. "closer": ask them to move a little closer, then check again. "good": tell them that's just right and to stay there. Say the distance in their words (the "words" value), never in centimeters.
+- After two or three tries, accept where they are and go on; never make it a struggle.
+- If it says not_allowed, no_camera, unavailable or no_face, say that's fine, ask them to sit about an arm's length away, and go on.
+- During the test you may check again if they seem to lean in. If they ask to turn the camera off, call camera_distance with action "stop".
 
 # The screen
 - If the person asks for bigger text or different colors outside a test, call set_display.
@@ -384,6 +389,8 @@ export const VISION_TOOL_DEFS = Object.freeze([
     parameters: { type: "object", required: ["person_said"], properties: { person_said: VSTR("The person's exact words.") } } },
   { name: "press_button", description: "Press one of the screen's buttons by its label (from get_screen). Returns the next screen.",
     parameters: { type: "object", required: ["label"], properties: { label: VSTR("The button label exactly as get_screen listed it.") } } },
+  { name: "camera_distance", description: "With the person's yes, use the front camera to estimate how far their face is from the screen (about two feet is right). Video stays on the device. Returns status, words (for example 'about 2 feet') and advice: good, back or closer.",
+    parameters: { type: "object", required: ["action"], properties: { action: { type: "string", enum: ["check", "stop"], description: "check = turn the camera on if needed and measure; stop = turn the camera off." } } } },
   { name: "set_display", description: "Change the page's colors or text size when the person asks (outside a test).",
     parameters: { type: "object", required: [], properties: {
       colors: { type: "string", enum: ["standard", "dark", "high", "blue"], description: "standard = dark on white, dark = light on black, high = yellow and white on black, blue = white on dark blue." },

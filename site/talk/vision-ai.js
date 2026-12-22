@@ -21,7 +21,9 @@
   var start = el("button", "ai-btn ai-primary", "Start talking"); start.type = "button";
   var mute = el("button", "ai-btn", "Mute my microphone"); mute.type = "button"; mute.hidden = true; mute.setAttribute("aria-pressed", "false");
   var state = el("p", "ai-state", "Loading\u2026"); state.setAttribute("role", "status");
-  row.appendChild(start); row.appendChild(mute); row.appendChild(state);
+  var cam = el("button", "ai-btn", "Check my distance with the camera"); cam.type = "button"; cam.setAttribute("aria-pressed", "false");
+  row.appendChild(start); row.appendChild(mute); row.appendChild(cam); row.appendChild(state);
+  var dist = el("p", "ai-dist"); dist.setAttribute("role", "status"); dist.hidden = true;
   var lock = el("form", "ai-lock"); lock.hidden = true;
   var lbl = el("label", null, "Password for the voice test"); lbl.htmlFor = "ai-pw";
   var pw = el("input", "ai-input"); pw.id = "ai-pw"; pw.type = "password"; pw.autocomplete = "current-password"; pw.maxLength = 200;
@@ -30,7 +32,7 @@
   lock.appendChild(lbl); lock.appendChild(pw); lock.appendChild(go); lock.appendChild(lockMsg);
   var cap = el("p", "ai-caption"); cap.setAttribute("aria-live", "off");
   var you = el("p", "ai-you"); you.hidden = true;
-  bar.appendChild(row); bar.appendChild(lock); bar.appendChild(cap); bar.appendChild(you);
+  bar.appendChild(row); bar.appendChild(dist); bar.appendChild(lock); bar.appendChild(cap); bar.appendChild(you);
   document.body.insertBefore(bar, document.body.firstChild);
   start.disabled = true;
 
@@ -64,6 +66,33 @@
     flush();
   }
 
+  /* ---------- face distance (camera, on the person's yes) ---------- */
+  var distReady = new Promise(function (resolve) {
+    if (window.V360Distance) return resolve(window.V360Distance);
+    var s = el("script"); s.src = "/talk/distance.js"; s.onload = function () { resolve(window.V360Distance); }; s.onerror = function () { resolve(null); };
+    document.head.appendChild(s);
+  });
+  var DIST_TEXT = {
+    starting: "Turning on the camera\u2026",
+    no_face: "The camera can't see your eyes. Face the screen.",
+    not_allowed: "The camera isn't allowed in this browser. That's fine: sit about an arm's length away.",
+    no_camera: "No camera found. That's fine: sit about an arm's length away.",
+    unavailable: "The distance check couldn't start. That's fine: sit about an arm's length away."
+  };
+  function showDist(l) {
+    var on = l.status !== "off";
+    cam.setAttribute("aria-pressed", String(on && ["not_allowed", "no_camera", "unavailable"].indexOf(l.status) < 0));
+    cam.textContent = cam.getAttribute("aria-pressed") === "true" ? "Turn the camera off" : "Check my distance with the camera";
+    dist.hidden = !on;
+    if (l.status === "ok") dist.textContent = "Your face is " + l.words + " from the screen. " + (l.advice === "good" ? "That's just right." : l.advice === "back" ? "Move back a little (about two feet is right)." : "Move a little closer (about two feet is right).") + " The video stays on this device.";
+    else dist.textContent = DIST_TEXT[l.status] || "";
+  }
+  distReady.then(function (D) { if (D) D.onChange(showDist); else cam.hidden = true; });
+  cam.addEventListener("click", function () {
+    distReady.then(function (D) { if (!D) return; if (cam.getAttribute("aria-pressed") === "true") D.stop(); else D.start(); });
+  });
+  window.addEventListener("pagehide", function () { if (window.V360Distance) window.V360Distance.stop(); });
+
   /* ---------- the agent's tools ---------- */
   var B = function () { return window.V360CheckAI; };
   function asText(o) { return JSON.stringify(o); }
@@ -71,6 +100,13 @@
     get_screen: function () { return B() ? asText(B().info()) : "The page is still loading. Try again in a moment."; },
     give_answer: function (p) { return B().answer(p && p.person_said).then(asText); },
     press_button: function (p) { return B().press(p && p.label).then(asText); },
+    camera_distance: function (p) {
+      return distReady.then(function (D) {
+        if (!D) return asText({ status: "unavailable" });
+        if (p && p.action === "stop") { D.stop(); return asText({ status: "off" }); }
+        return D.check().then(function (l) { showDist(l); return asText({ status: l.status, words: l.words, advice: l.advice }); });
+      });
+    },
     set_display: function (p) {
       var patch = {};
       if (p && /^(standard|dark|high|blue)$/.test(p.colors || "")) patch.theme = p.colors;
