@@ -361,3 +361,12 @@ test("camera distance: only with a yes, kept with each answer, shown to staff in
   assert.match(flagWords(["face_distance_61cm"])[0], /about 24 inches/);
   assert.equal(flagWords(["face_too_close"])[0], "sat closer than about 18 inches");
 });
+
+test("password page: an admin is still asked for the password on /talk/; the admin page isn't", async () => {
+  const app = await makeApp({ ...TALK }); // admin sign-in off here, so every request counts as an admin
+  assert.equal((await call(app, "GET", "/api/talk/status")).json.unlocked, false);
+  assert.equal((await call(app, "POST", "/api/talk/answer", { answers: [], call: {} })).status, 401);
+  assert.equal((await call(app, "GET", "/api/admin/ai-beta/status")).status, 200);
+  const c = cookieOf(await call(app, "POST", "/api/talk/unlock", { password: TALK.V360_TALK_PASSWORD }));
+  assert.equal((await call(app, "GET", "/api/talk/status", undefined, { cookie: c })).json.unlocked, true);
+});
