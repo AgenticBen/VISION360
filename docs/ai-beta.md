@@ -17,7 +17,7 @@ A phone-call style version of the Resource Assistant at `/admin/ai-beta/`. Only 
 | `ELEVENLABS_API_KEY` | Required, and already set for the natural voice. The key needs access to ElevenLabs Agents. |
 | `ELEVENLABS_VOICE_ID` | The same voice as the rest of the site. |
 | `V360_AI_BETA_LLM` | Optional. Forces one ElevenLabs model id, such as `claude-haiku-4-5`. |
-| `V360_AI_BETA_TTS_MODEL` | Optional. The default is `eleven_flash_v2_5`. `eleven_v4_turbo` sounds more expressive. |
+| `V360_AI_BETA_TTS_MODEL` | Optional: `eleven_flash_v2` (default) or `eleven_turbo_v2`. ElevenLabs only allows these two for English agents, so any other value is ignored. |
 | `V360_AI_BETA_AGENT_ID` | Optional. Use this existing agent instead of finding it by name. |
 
 ## Limits

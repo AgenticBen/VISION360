@@ -220,6 +220,12 @@ test("agent setup matches ElevenLabs' create-agent schema", () => {
   assert.deepEqual(prompt.tool_ids, ["tool_1"]);
   assert.ok(!("tools" in prompt), "inline tools are deprecated; use tool_ids");
   for (const llm of B.DEFAULT_LLMS) assert.match(llm, /^claude-haiku-(5-5|4-5)$/);
-  assert.ok(["eleven_turbo_v2", "eleven_turbo_v2_5", "eleven_flash_v2", "eleven_flash_v2_5", "eleven_multilingual_v2", "eleven_v3_conversational"].includes(cc.tts.model_id));
+  // English agents must use Turbo v2 or Flash v2 (ElevenLabs 400 otherwise).
+  assert.equal(cc.agent.language, "en");
+  assert.equal(cc.tts.model_id, "eleven_flash_v2");
+  for (const bad of ["eleven_flash_v2_5", "eleven_turbo_v2_5", "eleven_v4_turbo", "eleven_multilingual_v2"]) {
+    assert.equal(B.agentConfig(corpus, { V360_AI_BETA_TTS_MODEL: bad }, { llm: "claude-haiku-5-5", toolIds: [] }).conversation_config.tts.model_id, "eleven_flash_v2", bad);
+  }
+  assert.equal(B.agentConfig(corpus, { V360_AI_BETA_TTS_MODEL: "eleven_turbo_v2" }, { llm: "claude-haiku-5-5", toolIds: [] }).conversation_config.tts.model_id, "eleven_turbo_v2");
   assert.ok(["patient", "normal", "eager"].includes(cc.turn.turn_eagerness));
 });
