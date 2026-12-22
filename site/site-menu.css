@@ -80,7 +80,11 @@ html[data-contrast="high"] .brand-bar, html[data-theme="high"] .brand-bar, html[
    faint box shows against the bar. */
 html:not([data-theme="blue"], [data-theme="dark"], [data-theme="high"]) .sm-logo img { filter: brightness(1.03); }
 .sm-home-logo:hover { text-decoration: none; }
-.sm-home-logo:hover .sm-logo { box-shadow: 0 0 0 3px currentColor; }
+/* Hover: a ring around the white tile where there is one. On the white bar the
+   logo has no tile, so a ring would draw a box tight against the artwork.
+   Keyboard focus keeps its outline everywhere (.sm a:focus-visible). */
+html:is([data-theme="blue"], [data-theme="dark"], [data-theme="high"]) .sm-home-logo:hover .sm-logo { box-shadow: 0 0 0 3px currentColor; }
+.sm-home-logo { border-radius: 8px; }
 @media (max-width: 640px) {
   .sm-home.sm-home-logo { display: flex; padding: 0.1em 0; width: auto; min-width: 0; margin: 0; }
   /* The ☰ button shows just its icon on phones (still read as "More"). */
