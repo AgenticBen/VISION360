@@ -4,7 +4,8 @@
 import { localDay, localDayStart } from "./local-time.mjs";
 import { loadCorpus } from "./corpus.mjs";
 import { openStore } from "./store.mjs";
-import { createDialogue, POLICY_VERSION } from "./dialogue.mjs";
+import { createDialogue, POLICY_VERSION, newDialogueState } from "./dialogue.mjs";
+import { buildPlan } from "./plan.mjs";
 import { createSqliteSessionRepo } from "./session-repo.mjs";
 import { emailRouting, wantsStaffAlert, buildStaffAlert } from "./email-settings.mjs";
 import { EMAIL_RE } from "./site-settings.mjs";
@@ -36,7 +37,7 @@ import { createOutreachRoutes } from "./outreach-routes.mjs";
 import { createFormRecipes } from "./form-recipes.mjs";
 import { createFormRunner } from "./form-runner.mjs";
 import { serveAdmin } from "./admin-pages.mjs";
-import { createAiBetaRoutes } from "./ai-beta.mjs";
+import { createAiBetaRoutes, talkTokenOk, TALK_COOKIE } from "./ai-beta.mjs";
 import { qrSvg } from "./qr.mjs";
 import * as check from "./screen-check.mjs";
 import { createCheckStore } from "./screen-check-store.mjs";
@@ -214,7 +215,36 @@ export async function createApp(opts = {}) {
   const turns = createTurnService({ corpus, store, repo, dialogue, actions: ctx.actions, env, outreach: outreachDir, aiFetch, aiSetting });
 
   // All AI beta (admin only): see server/lib/ai-beta.mjs.
-  const aiBetaRoutes = createAiBetaRoutes({ corpus, env, fetchImpl: opts.elevenFetch || globalThis.fetch, h: { requireStaff: (r) => requireStaff(r), requireSameSite: (r) => requireSameSite(r), readJson: (r, m) => readJson(r, m), send: (...a) => send(...a), httpError, limiter } });
+  // The plan email from a voice conversation: saved as a conversation (so it
+  // shows in Conversations and the Email log) and sent through the same
+  // consent-checked queue as the Resource Assistant's email.
+  async function sendAiPlan({ answers, results, name, address, source }) {
+    if (!validEmail(address)) return { ok: false, reason: "That doesn't look like an email address. Ask for it again." };
+    const allowed = ctx.actions.recipientAllowed(address);
+    if (!allowed.ok) return { ok: false, reason: allowed.reason };
+    const state = newDialogueState();
+    state.phase = "results";
+    state.names.caller = name || null;
+    state.aiVoice = { source };
+    const id = store.createSession({ tokenHash: tokenHash(newToken()), corpusVersion: corpus.version, state, flow: { id: "referral", title: "All AI voice", version: null } });
+    const s = await repo.load(id);
+    s.revision = 1;
+    s.notice_ack_at = new Date().toISOString();
+    s.channels = [{ mode: "voice", at: s.notice_ack_at }];
+    for (const a of answers) s.work.putAnswer({ questionId: a.questionId, value: a.value, kind: a.kind, revision: 1, confirmedRevision: 1, source: "ai_voice", detail: a.heard || null });
+    const recommendationId = s.work.saveRecommendation(1, corpus.version, results);
+    const plan = buildPlan(corpus, { ...results, recommendationId }, { name, live: ctx.actions.emailMode() === "live" });
+    const q = s.work.enqueueEmail(s, { recipient: address, plan, recommendationId, method: "explicit_yes_voice_ai" });
+    s.work.audit("caller", "session_started", { mode: "voice", via: "all_ai_" + source });
+    await repo.save(s);
+    ctx.markDirty(id);
+    await processQueueSoon();
+    const act = store.actionsForSession(id).find((x) => x.id === q.action.id) || q.action;
+    if (act.status === "failed" || act.status === "cancelled") return { ok: false, reason: "The email couldn't be sent. Lions Services staff can see it and will follow up. Everything is still on the screen." };
+    const mock = ctx.actions.transportName() === "outbox" ? " This test setup isn't connected to real email, so it went to a test outbox." : "";
+    return { ok: true, status: act.status, sessionId: id, said: `Sent. The suggestions are on their way to ${address}.${mock}` };
+  }
+  const aiBetaRoutes = createAiBetaRoutes({ corpus, env, fetchImpl: opts.elevenFetch || globalThis.fetch, h: { requireStaff: (r) => requireStaff(r), staffUser: (r) => staffUser(r), secret: async () => (await settings.auth()).secret, cookie: (r, n) => parseCookies(r.headers.cookie)[n], requireSameSite: (r) => requireSameSite(r), readJson: (r, m) => readJson(r, m), send: (...a) => send(...a), httpError, limiter, sendPlan: (o) => sendAiPlan(o) } });
   const outreachRoutes = createOutreachRoutes({ store, settings, outreach: outreachDir, recipes, formRunner: ctx.formRunner, actions: ctx.actions, requests, env, h: { requireStaff: (r) => requireStaff(r), requireSameSite: (r) => requireSameSite(r), checkOrigin: (r) => checkOrigin(r), readJson: (r, m) => readJson(r, m), send: (...a) => send(...a), httpError, limiter, maskEmail: (t) => maskEmail(t), loadSession: (r, id) => loadSession(r, id), markDirty: (id) => ctx.markDirty(id), dialogueSnapshot: (s) => dialogue.snapshot(s) } });
 
   const locks = new Map();
@@ -961,7 +991,10 @@ export async function createApp(opts = {}) {
       // shows the tests; every answer comes here and the server decides
       // what's next (server/lib/screen-check.mjs).
       if (p === "/api/check" || p.startsWith("/api/check/")) {
-        if (!(await settings.site()).features.screenCheck && !(req.headers["x-v360-preview"] === "1" && (await staffUser(req) || adminOpen))) throw httpError(404, "Not available.");
+        // Also open to the voice version (/assessment/?ai=1) for an admin or
+        // someone who has the /talk/ password, before it's live for everyone.
+        const aiTester = req.headers["x-v360-ai"] === "1" && (!!(await staffUser(req).catch(() => null)) || adminOpen || talkTokenOk(env, await settings.auth().then((a) => a.secret).catch(() => null), parseCookies(req.headers.cookie)[TALK_COOKIE]));
+        if (!(await settings.site()).features.screenCheck && !aiTester && !(req.headers["x-v360-preview"] === "1" && (await staffUser(req) || adminOpen))) throw httpError(404, "Not available.");
         return await handleCheck(req, res, p, method, ip);
       }
 
@@ -1120,7 +1153,7 @@ export async function createApp(opts = {}) {
         if (url.searchParams.get("fresh") === "1" && limiter(ip + ":build-log", 6)) buildLog.clearCache();
         return send(res, 200, await buildLog.get());
       }
-      if (p.startsWith("/api/admin/ai-beta/")) return await aiBetaRoutes(req, res, p, method);
+      if (p.startsWith("/api/admin/ai-beta/") || p.startsWith("/api/talk/")) return await aiBetaRoutes(req, res, p, method);
       if (p.startsWith("/api/admin/outreach") || p.startsWith("/api/outreach/") || /^\/api\/session\/[^/]+\/outreach\/run$/.test(p)) return await outreachRoutes(req, res, p, method, ip);
       // ---------------- site settings (main workflow, voice switch) ----------
       if (p === "/api/admin/settings" && (method === "GET" || method === "PUT")) {

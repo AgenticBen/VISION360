@@ -50,11 +50,17 @@
   var PREVIEW = /(^|[?&])preview=1(&|$)/.test(location.search.slice(1));
   var INTERVIEW_URL = "/assessment/interview/";
   var PAGE_NAME = ASSESS ? "Vision Assessment" : "Screen settings check";
+  // The voice version (/assessment/?ai=1): an AI voice agent (talk/vision-ai.js)
+  // talks with the person and drives this page through window.V360CheckAI.
+  // The page doesn't talk or listen itself, and skips the two tests that need
+  // the page's own voice: speaking speed and words lit up as they're read (the
+  // agent's captions already light each word).
+  var AI = ASSESS && /(^|[?&])ai=1(&|$)/.test(location.search.slice(1));
   if (ASSESS) { document.title = "Vision Assessment — Vision 360"; $("stage-h").textContent = PAGE_NAME; }
 
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  var canListen = !!SR;
-  var canSpeak = "speechSynthesis" in window && typeof window.SpeechSynthesisUtterance === "function";
+  var canListen = !!SR && !AI;
+  var canSpeak = !AI && "speechSynthesis" in window && typeof window.SpeechSynthesisUtterance === "function";
   var natural = false;
   var C = null;            // wording (site/data/screen-check.json)
   var st = { sr: false, listenOn: true, rate: savedRate(), volume: 1, lastSay: "", repeats: 0, trialStart: 0, stepIdx: 0, plan: [], first: {}, phase: "start", resume: null, sides: null, closed: false };
@@ -75,6 +81,7 @@
     var headers = { "Content-Type": "application/json" };
     if (st.token) headers.Authorization = "Bearer " + st.token;
     if (PREVIEW) headers["X-V360-Preview"] = "1";
+    if (AI) headers["X-V360-AI"] = "1";
     return fetch(path, { method: method, headers: headers, body: body ? JSON.stringify(body) : undefined, credentials: "same-origin" }).then(function (r) {
       return r.json().catch(function () { return {}; }).then(function (j) {
         if (!r.ok) { var e = new Error(j.error || ("Server error " + r.status)); e.status = r.status; throw e; }
@@ -173,6 +180,7 @@
       if (hl) light = lighter(wordSpans(target, text));
       else if (!o.target) cap.textContent = text;
     }
+    if (AI) { if (text) aiState.lines.push(text); return Promise.resolve(true); }
     if (st.sr || !text) return Promise.resolve(false);
     stopListening();
     if (MIC_RESTARTS) micOff();
@@ -477,8 +485,9 @@
     st.trialStart = Date.now();
     st.repeats = 0;
     // The heading has just taken focus; the text under it has the instructions.
+    if (AI) aiState.screen = { title: o.title, instructions: o.sub || "", buttons: (o.actions || []).filter(function (a) { return !a.disabled; }).map(function (a) { return a.label; }).concat(st.sides ? ["Left", "Right"] : []), step: o.progress || "", answers_by_voice: !!o.listen, phase: st.phase };
     var p = o.speak && !st.sr ? say(o.speak, o.rate) : Promise.resolve();
-    p.then(function () { if (o.listen) listen(o.listen); });
+    p.then(function () { if (o.listen) listen(o.listen); if (AI) { aiState.seq++; aiState.waiters.splice(0).forEach(function (f) { f(); }); } });
   }
 
   // The thing being tested (a phrase, a picture, the two sides) must never sit
@@ -631,7 +640,7 @@
     clearTimeout(st.welcomeTimer);
     // Not on its own if this device's assistant is set for a screen reader, or
     // if someone is already moving around the page with the keyboard.
-    if (!usesReader()) st.welcomeTimer = setTimeout(welcome, 2500);
+    if (!usesReader() && !AI) st.welcomeTimer = setTimeout(welcome, 2500);
     document.addEventListener("keydown", function moving(e) {
       if (/^(Tab|Arrow\w+|Home|End)$/.test(e.key) || e.ctrlKey || e.altKey || e.metaKey) { if (!started) clearTimeout(st.welcomeTimer); }
       document.removeEventListener("keydown", moving, true);
@@ -816,6 +825,7 @@
     st.phase = "test";
     st.resume = function () { runStep(st.stepIdx); };
     var setting = st.plan[i];
+    if (AI && (setting === "speech_rate" || setting === "highlight")) return api("POST", "/api/check/" + st.id + "/skip", { setting: setting }).catch(function () {}).then(function () { runStep(i + 1); });
     api("POST", "/api/check/" + st.id + "/step", { setting: setting }).then(function (r) { handle(setting, r); }).catch(function (e) { alertNow(e.message); });
   }
   // One answer per screen: lock the controls until the next screen shows.
@@ -828,6 +838,10 @@
     lock();
     trial.ms = Date.now() - st.trialStart;
     trial.repeats = st.repeats;
+    // Face distance from the camera, when the person turned it on (voice
+    // version): kept with the answer so staff can see how far away they sat.
+    var dist = window.V360Distance && window.V360Distance.latest();
+    if (dist && dist.status === "ok") trial.distance_cm = dist.cm;
     stopListening();
     api("POST", "/api/check/" + st.id + "/trial", { setting: setting, trial: trial }).then(function (r) { handle(setting, r); }).catch(function (e) {
       // Already answered (for example from another tab): pick up where the server is.
@@ -1711,6 +1725,52 @@
     (C.commands || []).forEach(function (row) { dl.appendChild(el("dt", { text: row[0] })); dl.appendChild(el("dd", { text: row[1] })); });
   }
 
+  // ------------------------------------------------------------- voice agent
+  // What the AI agent can see and do. It never gets the phrase or picture being
+  // tested: only the title, instructions, the line the page would have said,
+  // and the button labels. Answers go through the same path as speech.
+  var aiState = { seq: 0, lines: [], screen: null, waiters: [] };
+  function aiInfo() {
+    var sc = aiState.screen || {};
+    var out = { screen: sc.title || "", instructions: sc.instructions || "", page_would_say: aiState.lines.splice(0).join(" "), buttons: sc.buttons || [], step: sc.step || "", answer_by_talking: !!sc.answers_by_voice };
+    // The results and review screens: their text is the person's own results.
+    if (st.phase === "results" || st.phase === "review" || st.phase === "contact") out.screen_text = String($("stage-body").innerText || "").replace(/\s+\n/g, "\n").slice(0, 2500);
+    if (st.busy) out.note = "The screen is still changing.";
+    return out;
+  }
+  function aiNext(seq) {
+    return new Promise(function (resolve) {
+      var done = false;
+      var finish = function () { if (done) return; done = true; resolve(aiInfo()); };
+      if (aiState.seq > seq) return finish();
+      aiState.waiters.push(finish);
+      setTimeout(finish, 8000);
+    });
+  }
+  if (AI) window.V360CheckAI = {
+    info: function () { return aiInfo(); },
+    answer: function (text) {
+      var seq = aiState.seq;
+      text = String(text || "").trim().slice(0, 200);
+      if (!text) return Promise.resolve({ error: "Nothing was said." });
+      if (!waiting) return Promise.resolve(Object.assign(aiInfo(), { note: "This screen doesn't take a spoken answer. Use press_button." }));
+      heard(text, []);
+      return aiNext(seq);
+    },
+    press: function (label) {
+      var seq = aiState.seq;
+      var want = String(label || "").trim().toLowerCase();
+      if (st.sides && (want === "left" || want === "right")) { var side = st.sides[want === "left" ? 0 : 1]; var b0 = side.querySelector("button") || side; b0.click(); return aiNext(seq); }
+      var btns = [].slice.call(document.querySelectorAll("#stage-actions button, #stage-body button"));
+      var b = btns.filter(function (x) { return !x.disabled && x.textContent.replace(/\s*\(.*\)\s*$/, "").trim().toLowerCase() === want; })[0]
+        || btns.filter(function (x) { return !x.disabled && x.textContent.trim().toLowerCase().indexOf(want) === 0; })[0];
+      if (!b) return Promise.resolve(Object.assign(aiInfo(), { note: "No button called \"" + label + "\" here." }));
+      b.click();
+      return aiNext(seq);
+    },
+    display: function (patch) { D.set(patch); syncMenu(); if (st.id) Object.keys(patch).forEach(function (k) { record(k, patch[k], "voice"); }); return true; },
+  };
+
   // ------------------------------------------------------------- start
   Promise.all([
     fetch("/data/screen-check.json", { cache: "no-store" }).then(function (r) { return r.json(); }),
@@ -1728,7 +1788,7 @@
     listCommands();
     syncMenu();
     natural = !!(all[2].tts && all[2].tts.provider === "elevenlabs");
-    var live = !!(all[1].features && all[1].features.screenCheck);
+    var live = !!(all[1].features && all[1].features.screenCheck) || AI;
     if (!live && PREVIEW && all[3]) {
       // Try it: a note at the top says the public can't see this yet.
       var note = el("p", { class: "a-preview", role: "note", text: "Preview for staff: the public still sees the question-and-answer Vision Assessment until you make this test live on the Workflows page." });

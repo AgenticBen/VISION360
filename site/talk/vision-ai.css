@@ -1,0 +1,23 @@
+/* The voice bar on the Vision Assessment's voice version. Uses the page's
+   own colors (display-settings), so it follows the person's choices. */
+.ai-mode #voice-row { display: none !important; }
+.ai-bar { position: sticky; top: 0; z-index: 50; background: var(--page, #fff); color: var(--ink, #000); border-bottom: 3px solid currentColor; padding: .5em 1em; }
+.ai-row { display: flex; flex-wrap: wrap; align-items: center; gap: .5em; }
+.ai-btn { font: inherit; font-weight: 700; min-height: 2.4em; padding: .3em 1em; border-radius: 12px; border: 3px solid currentColor; background: transparent; color: inherit; cursor: pointer; }
+.ai-primary { background: var(--ink, #000); color: var(--page, #fff); border-color: var(--ink, #000); }
+.ai-btn:focus-visible, .ai-input:focus-visible { outline: 4px solid #1a56db; outline-offset: 3px; }
+.ai-state { margin: 0; font-weight: 700; }
+.ai-bar[data-mode="speaking"] .ai-state::before { content: "\25CF  "; }
+.ai-lock { display: flex; flex-wrap: wrap; align-items: center; gap: .5em; margin-top: .4em; }
+.ai-lock[hidden] { display: none; }
+.ai-lock label { font-weight: 700; width: 100%; }
+.ai-input { font: inherit; padding: .3em .5em; border: 3px solid currentColor; border-radius: 10px; background: var(--page, #fff); color: var(--ink, #000); }
+.ai-msg { font-weight: 700; margin: 0; width: 100%; }
+.ai-caption { margin: .4em 0 0; font-size: 1.15em; max-height: 4.6em; overflow-y: auto; }
+.ai-caption:empty { display: none; }
+.ai-caption .w { border-radius: .2em; padding: 0 .08em; }
+.ai-caption .w.now { background: var(--ink, #000); color: var(--page, #fff); text-decoration: underline; }
+.ai-you { margin: .2em 0 0; font-size: .85em; opacity: .9; }
+.ai-dist { margin: .4em 0 0; font-weight: 700; }
+.ai-dist[hidden] { display: none; }
+.ai-btn[aria-pressed="true"] { background: var(--ink, #000); color: var(--page, #fff); }
