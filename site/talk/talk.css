@@ -63,10 +63,15 @@
 @media (prefers-reduced-motion: no-preference) { .beta-answers li.just-saved { transition: background 1.2s; } }
 
 /* The password page on the main site: the stage fills the window. */
-body.talk-page { margin: 0; background: #000; }
+body.talk-page { margin: 0; background: #000; font-family: var(--font-body, "Open Sans", Arial, sans-serif); }
+.talk-page main:focus { outline: none; }
+.talk-page .skip-link { position: absolute; left: 8px; top: 8px; transform: translateY(-300%); background: #051362; color: #fff; padding: 10px 14px; z-index: 50; border-radius: 6px; font-size: 18px; }
+.talk-page .skip-link:focus { transform: none; outline: 3px solid #fff; outline-offset: -6px; }
 .talk-page .talk-stage { min-height: 100vh; margin: 0; border: 0; border-radius: 0; box-sizing: border-box; padding: 1em max(1em, env(safe-area-inset-right)) 2em max(1em, env(safe-area-inset-left)); }
 .talk-h { font-size: 1.25em !important; margin: 0 0 .2em; }
 .talk-sub, .talk-foot { color: var(--b-muted); font-size: .75em; margin: 0 0 .8em; }
+.talk-why { font-size: .75em; margin: 0 0 1em; }
+.talk-why p { margin: 0 0 .4em; }
 .talk-lock label { display: block; font-weight: 700; margin-bottom: .3em; }
 .talk-input { font: inherit; font-size: 1em; padding: .3em .5em; border: 3px solid var(--b-line); border-radius: 10px; background: var(--b-bg); color: var(--b-ink); flex: 1 1 10em; min-width: 0; }
 .talk-msg { font-weight: 700; margin: .5em 0 0; min-height: 1.2em; }

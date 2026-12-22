@@ -9,19 +9,25 @@
 <link rel="icon" type="image/png" href="/brand/favicon.png">
 <link rel="stylesheet" href="/brand/brand.css">
 <link rel="stylesheet" href="/talk/talk.css">
+<link rel="stylesheet" href="/site-menu.css">
 <script src="/display-settings.js" data-default-size="100" data-default-theme="standard" data-legacy="assistant"></script>
 </head>
 <body class="talk-page">
-<main id="main">
+<a class="skip-link" href="#main">Skip to the AI beta</a>
+<main id="main" tabindex="-1">
 <section class="beta-stage talk-stage" id="stage" data-api="/api/talk" data-look="black_on_white" data-size="150" aria-labelledby="page-h">
   <h1 id="page-h" class="talk-h">Talk with the Vision 360 assistant</h1>
   <p class="talk-sub">A test version that uses AI. Talk naturally: it asks about your situation and suggests services in the Charlotte area. You can interrupt it any time.</p>
 
   <!-- Shown until the password is accepted. -->
   <form class="talk-lock" id="lock" hidden>
+    <div class="talk-why" id="lock-why">
+      <p><strong>This is an early test, so it needs a password.</strong></p>
+      <p>No password? These tools are open to everyone: <a href="/assessment/">Vision Assessment</a> and <a href="/demo/">Resource Assistant</a>.</p>
+    </div>
     <label for="pw">Password for this test page</label>
     <div class="beta-row">
-      <input id="pw" name="password" type="password" class="talk-input" autocomplete="current-password" required maxlength="200">
+      <input id="pw" aria-describedby="lock-why" name="password" type="password" class="talk-input" autocomplete="current-password" required maxlength="200">
       <button type="submit" class="beta-big">Open</button>
     </div>
     <p class="talk-msg" id="lock-msg" role="alert"></p>
@@ -82,6 +88,7 @@
   </div>
 </section>
 </main>
+<script src="/site-menu.js"></script>
 <script src="/talk/unlock.js"></script>
 <script src="/talk/vendor/elevenlabs-client.js"></script>
 <script src="/talk/talk.js"></script>

@@ -1,5 +1,5 @@
-/* Shared site menu: one bar at the top of every page with two tabs
-   (Vision Assessment and Resource Assistant) and a ☰ "More" menu for
+/* Shared site menu: one bar at the top of every page with three tabs
+   (Vision Assessment, Resource Assistant and AI beta) and a ☰ "More" menu for
    everything else. The menu is a disclosure button: Enter/Space opens,
    Escape closes and returns focus, clicking elsewhere closes. Include with
    <link rel="stylesheet" href="/site-menu.css"> and <script src="/site-menu.js">. */
@@ -7,7 +7,8 @@
   "use strict";
   var TABS = [
     ["/assessment/", "Vision Assessment"],
-    ["/demo/", "Resource Assistant"]
+    ["/demo/", "Resource Assistant"],
+    ["/talk/", "AI beta"]
   ];
   /* The ☰ menu in three short groups: finding help first, then about the
      site, then staff sign-in on its own at the bottom. */
@@ -49,12 +50,13 @@
   var groups = [];
   var nav = el("nav", { "class": "sm", id: "site-menu", "aria-label": "Site menu" });
   var here = norm(location.pathname);
-  var onDemo = here.indexOf("/demo") === 0 || here.indexOf("/assessment") === 0 || here.indexOf("/screen-check") === 0 || here.indexOf("/f/") === 0 || here === "/" || here === "/index.html";
+  var onDemo = here.indexOf("/demo") === 0 || here.indexOf("/assessment") === 0 || here.indexOf("/screen-check") === 0 || here.indexOf("/f/") === 0 || here.indexOf("/talk") === 0 || here === "/" || here === "/index.html";
   /* Top corner: the official Lions Services | VISION 360 lockup on the
      assistant pages (which have no logo strip); the eye and the
      name everywhere else. */
   var inner = el("div", { "class": "sm-inner" }, [el("a", { "class": "sm-home" + (onDemo ? " sm-home-logo" : ""), href: "/" }, onDemo ? [
-    el("span", { "class": "sm-logo" }, [el("img", { src: "/brand/lions-services-vision-360.png", alt: "Lions Services | Vision 360", width: "720", height: "113" })])
+    /* Phones: just the eye, so all three tabs fit on one row. */
+    el("span", { "class": "sm-logo" }, [el("picture", null, [el("source", { media: "(max-width: 480px)", srcset: "/brand/eye.png" }), el("img", { src: "/brand/lions-services-vision-360.png", alt: "Lions Services | Vision 360", width: "720", height: "113" })])])
   ] : [
     el("span", { "class": "sm-eye", "aria-hidden": "true" }, [el("img", { src: "/brand/eye.png", alt: "" })]),
     document.createTextNode("Lions Services · VISION 360")

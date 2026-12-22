@@ -6,7 +6,8 @@
   function show(unlocked) {
     $("lock").hidden = unlocked;
     $("talk-body").hidden = !unlocked;
-    if (unlocked) $("start").focus(); else $("pw").focus();
+    // Locked: leave focus at the top, so the note about the open tools is seen and read first.
+    if (unlocked) $("start").focus();
   }
   fetch("/api/talk/status", { credentials: "same-origin" }).then(function (r) { return r.json(); }).then(function (j) {
     if (!j.configured) { $("not-ready").hidden = false; $("not-ready").textContent = "This test page isn't switched on yet."; return; }
