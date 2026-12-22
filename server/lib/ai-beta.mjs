@@ -554,7 +554,9 @@ export function createAiBetaRoutes({ corpus, env, fetchImpl, h }) {
     if (!talk) { await h.requireStaff(req); staff = true; }
     else staff = !!(await h.staffUser(req).catch(() => null));
     const secret = talk ? await h.secret().catch(() => null) : null;
-    const unlocked = staff || (talk && talkTokenOk(env, secret, h.cookie(req, TALK_COOKIE)));
+    // /talk/ and the voice Vision Assessment always ask for the password,
+    // admins included (Ben, Dec 22). The admin page keeps its own sign-in.
+    const unlocked = talk ? talkTokenOk(env, secret, h.cookie(req, TALK_COOKIE)) : staff;
 
     if (talk && sub === "status" && method === "GET") {
       return h.send(res, 200, { configured: !!env.V360_TALK_PASSWORD, voiceReady: !!env.ELEVENLABS_API_KEY, unlocked, looks: Object.fromEntries(Object.entries(LOOKS).map(([k, v]) => [k, v.label])) });

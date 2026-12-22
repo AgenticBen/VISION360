@@ -33,7 +33,7 @@ The same assistant runs at `/talk/` for testers who know the password.
 - `V360_TALK_PASSWORD` (Vercel only, never in this repo): the page's password. Without it the page says it isn't switched on. Changing it signs everyone out.
 - The password is checked on the server: 5 tries per 15 minutes per address, 60 an hour in total. A correct password sets a signed, HttpOnly cookie for 12 hours, scoped to `/api` (so the voice Vision Assessment can use it too).
 - Each start is a paid voice call: 12 starts an hour per address and `V360_TALK_DAILY_STARTS` (default 40) a day in total. These counts are kept per server copy, so treat them as a brake, not an exact cap.
-- Signed-in admins can use the page without the password.
+- Everyone is asked for the password here, signed-in admins too. The admin page (/admin/ai-beta/) keeps using the admin sign-in.
 
 ## What's on the screen
 
@@ -53,7 +53,7 @@ The same password opens a voice version of the full-screen Vision Assessment, ev
 - The page works as it always does: it picks what to show, and the server scores every answer. The agent only sees the screen's title, instructions, the line the page would have said, and its buttons (`get_screen`). It passes on the person's exact words (`give_answer`) or presses a button (`press_button`), and can change the colors and text size (`set_display`).
 - The agent is never given the phrase or picture being tested, so it can't give the answer away or mark it right. Its prompt also tells it not to guess, hint or confirm.
 - The page doesn't speak or listen itself in this mode. It skips the speaking-speed and "words lit up" tests, which need the page's own voice; the agent's captions light up each word anyway.
-- The check API accepts these requests only with the `X-V360-AI: 1` header plus a valid password cookie or an admin sign-in.
+- The check API accepts these requests only with the `X-V360-AI: 1` header plus a valid password cookie. An admin sign-in alone doesn't open it.
 
 ## Face distance from the camera (voice Vision Assessment)
 
