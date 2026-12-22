@@ -15,7 +15,7 @@
 .beta-stage[data-look="yellow_on_black"] { --b-bg: #000000; --b-ink: #ffd24a; --b-muted: #ffe58a; --b-line: #ffd24a; --b-btn: #ffd24a; --b-btn-ink: #000000; --b-soft: #1c1700; --b-focus: #ffffff; }
 .beta-stage[data-look="black_on_yellow"] { --b-bg: #ffd24a; --b-ink: #000000; --b-muted: #1a1a1a; --b-line: #000000; --b-btn: #000000; --b-btn-ink: #ffd24a; --b-soft: #ffe07a; --b-focus: #051362; }
 .beta-stage[data-look="white_on_blue"] { --b-bg: #0b2560; --b-ink: #ffffff; --b-muted: #dbe3f3; --b-line: #c9d4ec; --b-btn: #ffd24a; --b-btn-ink: #0b2560; --b-soft: #17377f; --b-focus: #ffd24a; }
-.beta-stage h3 { font-size: 1.1em; margin: 0 0 .4em; color: var(--b-ink); }
+.beta-stage h2, .beta-stage h3 { font-size: 1.1em; margin: 0 0 .4em; color: var(--b-ink); }
 .beta-stage a { color: var(--b-ink); text-decoration: underline; }
 .beta-stage :focus-visible { outline: 4px solid var(--b-focus); outline-offset: 3px; }
 .beta-controls { display: flex; flex-wrap: wrap; align-items: center; gap: .6em; margin-bottom: .8em; }
@@ -28,7 +28,15 @@
 .beta-stage[data-mode="speaking"] .beta-state::before { content: "● "; }
 .beta-caption { background: var(--b-soft); border-radius: 12px; padding: .6em .8em; margin-bottom: .8em; min-height: 3em; }
 .beta-caption-who { margin: 0; font-size: .7em; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--b-muted); }
-.beta-caption-text { margin: .1em 0 0; font-size: 1.1em; }
+.beta-caption-text { margin: .1em 0 0; font-size: 1.1em; max-height: 6.2em; overflow-y: auto; }
+/* The word being spoken: a thick underline plus a reversed box, so it is
+   clear in every color pair without relying on color alone. */
+.beta-caption-text .w { border-radius: .2em; padding: 0 .08em; }
+.beta-caption-text .w.now { background: var(--b-ink); color: var(--b-bg); text-decoration: underline; text-decoration-thickness: .12em; text-underline-offset: .18em; }
+.beta-caption-you { margin: .4em 0 0; font-size: .75em; color: var(--b-muted); }
+.beta-email { margin: .6em 0 0; font-weight: 700; }
+.beta-history { border-top: 2px solid var(--b-line); padding-top: .7em; margin-top: .9em; }
+.beta-stage .talk-log { max-height: none; font-size: .8em; color: var(--b-ink); padding-left: 1.2em; }
 .beta-urgent { border: 4px solid #b3261e; background: #fdecea; color: #5c0f0a; border-radius: 12px; padding: .6em .8em; margin-bottom: .8em; font-weight: 700; }
 .beta-card, .beta-recap, .beta-results { border-top: 2px solid var(--b-line); padding-top: .7em; margin-top: .7em; }
 .beta-answers { list-style: none; padding: 0; margin: 0; }
@@ -53,3 +61,13 @@
 .beta-log .flag { background: var(--amber-wash); color: var(--amber-ink); font-weight: 700; border-radius: 6px; padding: 0 6px; margin-left: 6px; }
 .beta-log .bad { color: var(--bad); }
 @media (prefers-reduced-motion: no-preference) { .beta-answers li.just-saved { transition: background 1.2s; } }
+
+/* The password page on the main site: the stage fills the window. */
+body.talk-page { margin: 0; background: #000; }
+.talk-page .talk-stage { min-height: 100vh; margin: 0; border: 0; border-radius: 0; box-sizing: border-box; padding: 1em max(1em, env(safe-area-inset-right)) 2em max(1em, env(safe-area-inset-left)); }
+.talk-h { font-size: 1.25em !important; margin: 0 0 .2em; }
+.talk-sub, .talk-foot { color: var(--b-muted); font-size: .75em; margin: 0 0 .8em; }
+.talk-lock label { display: block; font-weight: 700; margin-bottom: .3em; }
+.talk-input { font: inherit; font-size: 1em; padding: .3em .5em; border: 3px solid var(--b-line); border-radius: 10px; background: var(--b-bg); color: var(--b-ink); flex: 1 1 10em; min-width: 0; }
+.talk-msg { font-weight: 700; margin: .5em 0 0; min-height: 1.2em; }
+.talk-log .who { font-weight: 700; }

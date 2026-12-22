@@ -19,7 +19,7 @@
 // Admin only: every route needs a signed-in admin. The ElevenLabs key stays on
 // the server; the browser gets a short-lived conversation token.
 
-import { createHash } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { validateValue } from "./ai-understanding.mjs";
 import { engineState, optionLabel } from "./dialogue.mjs";
 import { buildResults } from "./results.mjs";
@@ -31,7 +31,7 @@ const API = "https://api.elevenlabs.io";
 // Haiku 5.5 among its agent models; 4.5 is the fallback if the id is refused.
 export const DEFAULT_LLMS = Object.freeze(["claude-haiku-5-5", "claude-haiku-4-5"]);
 export const KINDS = Object.freeze(["answer", "unknown", "declined", "skipped"]);
-const TOOL_VERSION = "v360-beta-tools-2";
+const TOOL_VERSION = "v360-beta-tools-3";
 
 // What the agent may say about the tool itself. Draft wording for Lions to
 // approve; the agent is told it may not add to it.
@@ -195,7 +195,19 @@ You are the Vision 360 assistant from Lions Services in Charlotte. You are warm,
 5. If you aren't sure which code fits, ask. "Not sure" -> kind unknown. "I'd rather not say" -> kind declined. "Skip that" -> kind skipped.
 6. When nothing is left (record_answer returns open: []), call show_recap and ask them to check the list on the screen. Fix anything they change with record_answer, then show_recap again.
 7. Only after a clear yes that the list is right, call confirm_recap, then get_results, and tell them the suggestions.
-8. After the suggestions, ask if they have questions about any of them, then say goodbye warmly. Mention that Lions Services staff can help in person.
+8. After the suggestions, offer to email the list (see Email below). Then ask if they have questions about any of them, and say goodbye warmly. Mention that Lions Services staff can help in person.
+
+# The screen
+- The words you say are shown and highlighted on the screen as you speak. If the person asks to hide or show them, call set_captions.
+- If the person asks to scroll, go up or down, go back to the top, or see their answers or the suggestions again, call scroll_screen. You can also tell them that, any time, they can say "scroll down" or "show my answers".
+- If they ask what they said earlier, the answers are on the screen; read back what you saved.
+
+# Email
+1. Only after get_results. Ask if they'd like the list emailed to them. If not, move on.
+2. Ask for the email address. Ask them to spell it if it is unusual.
+3. Read it back letter by letter, for example "b, e, n, at, example, dot, com", and ask if that is exactly right. Fix it until they say yes.
+4. Then say exactly what will happen: "I'll send one email to that address with these suggested services and how to contact them. It won't include your answers about health, money or anything personal. Shall I send it?"
+5. Only after a clear yes, call send_plan_email with the address. Tell them what it returns. Never say it was sent unless it says so.
 
 # Guardrails
 This step is important. You may only state facts about organizations, phone numbers, websites, costs, eligibility or services that came back from get_results in this conversation. Never name any other organization or service. If asked something you don't have, say you don't know and that Lions Services staff can help.
@@ -232,6 +244,17 @@ export const TOOL_DEFS = Object.freeze([
   { name: "confirm_recap", description: "Call only after the person clearly said the answers on the screen are right.", parameters: { type: "object", required: ["person_said"], properties: { person_said: STR("What they said to confirm.") } } },
   { name: "get_results", description: "After confirm_recap: get the suggested organizations from the directory and show them on the screen. The only source of organization facts.", parameters: { type: "object", required: [], properties: {} } },
   { name: "urgent_notice", description: "Show and return the fixed urgent-care text. Read it exactly.", parameters: { type: "object", required: [], properties: {} } },
+  { name: "send_plan_email", description: "After get_results, the address read back letter by letter and confirmed, and a clear yes to sending: email the suggestions to the person. Returns whether it was sent.",
+    parameters: { type: "object", required: ["address", "person_said"], properties: {
+      address: STR("The email address exactly as the person confirmed it, for example ben@example.com."),
+      person_said: STR("What the person said when agreeing to send it."),
+    } } },
+  { name: "scroll_screen", description: "Move the screen when the person asks: up, down, to the top, to their answers, to the suggestions, or to what you are saying now.",
+    parameters: { type: "object", required: ["to"], properties: {
+      to: { type: "string", enum: ["up", "down", "top", "answers", "suggestions", "words"], description: "Where to move the screen." },
+    } } },
+  { name: "set_captions", description: "Show or hide the words you say on the screen (shown and highlighted by default).",
+    parameters: { type: "object", required: ["show"], properties: { show: { type: "boolean", description: "true to show the words, false to hide them." } } } },
 ]);
 
 export function sizeFromWord(w) { return SIZE_WORDS[w] || null; }
@@ -254,13 +277,16 @@ export function ttsModel(env) {
   return ENGLISH_TTS_MODELS.includes(want) ? want : "eleven_flash_v2";
 }
 
+// Said first, every time. The AI preface is fixed wording, not left to the model.
+export const FIRST_MESSAGE = "Hi, I'm the Vision 360 assistant from Lions Services. I'm an AI, but I can hear and understand a lot more than a typical voice assistant, so just talk to me the way you'd talk to a person. You can interrupt me any time if you have something to say. Before we start, would you like the text on the screen bigger, or different colors?";
+
 export function agentConfig(corpus, env, { llm, toolIds }) {
   return {
     name: AGENT_NAME,
     tags: ["vision360", "beta"],
     conversation_config: {
       agent: {
-        first_message: "Hi, I'm the Vision 360 assistant from Lions Services. I'm here to help find services for people with vision loss. Before we start, would you like the text on the screen bigger, or different colors?",
+        first_message: FIRST_MESSAGE,
         language: "en",
         disable_first_message_interruptions: false,
         prompt: { prompt: agentPrompt(corpus), llm, temperature: 0.3, max_tokens: 400, tool_ids: toolIds, built_in_tools: { end_call: END_CALL_TOOL }, timezone: "America/New_York" },
@@ -374,41 +400,143 @@ export function createAgentManager({ corpus, env, fetchImpl }) {
   return { ensure, session, status: () => cache };
 }
 
+// ---- the password page on the main site (/talk/) ------------------------
+// A tester who knows the password (V360_TALK_PASSWORD, set only in Vercel,
+// never in this public repo) gets a signed cookie for 12 hours. The password
+// is checked here with guess limits; the voice calls cost money, so starts
+// and emails have their own limits too.
+export const TALK_COOKIE = "v360_talk";
+const TALK_HOURS = 12;
+
+function talkKey(env, secret) {
+  if (!env.V360_TALK_PASSWORD) return null;
+  return createHmac("sha256", secret || Buffer.from("v360-talk")).update("v360-talk\n" + env.V360_TALK_PASSWORD).digest();
+}
+export function talkPasswordOk(env, given) {
+  if (!env.V360_TALK_PASSWORD || typeof given !== "string") return false;
+  const a = createHash("sha256").update(given).digest();
+  const b = createHash("sha256").update(String(env.V360_TALK_PASSWORD)).digest();
+  return timingSafeEqual(a, b);
+}
+export function makeTalkToken(env, secret, now = Date.now()) {
+  const key = talkKey(env, secret);
+  if (!key) return null;
+  const exp = String(now + TALK_HOURS * 3600e3);
+  return exp + "." + createHmac("sha256", key).update(exp).digest("base64url");
+}
+export function talkTokenOk(env, secret, token, now = Date.now()) {
+  const key = talkKey(env, secret);
+  const [exp, sig] = String(token || "").split(".");
+  if (!key || !exp || !sig || !(Number(exp) > now)) return false;
+  const want = Buffer.from(createHmac("sha256", key).update(exp).digest("base64url"));
+  const got = Buffer.from(sig);
+  return want.length === got.length && timingSafeEqual(want, got);
+}
+
+// Counts over a sliding window (one server copy; good enough for a test page).
+function windowCounter() {
+  const hits = new Map();
+  return (key, max, ms) => {
+    const now = Date.now();
+    const arr = (hits.get(key) || []).filter((t) => now - t < ms);
+    if (arr.length >= max) { hits.set(key, arr); return false; }
+    arr.push(now);
+    hits.set(key, arr);
+    return true;
+  };
+}
+
 // ---- routes -------------------------------------------------------------
+// The same routes serve the admin page (/api/admin/ai-beta/*, admins only)
+// and the password page (/api/talk/*, admins or a valid talk cookie).
 export function createAiBetaRoutes({ corpus, env, fetchImpl, h }) {
   const agents = createAgentManager({ corpus, env, fetchImpl });
+  const counter = windowCounter();
+  const DAY = 864e5, HOUR = 3600e3;
+  const dailyStarts = () => Math.max(1, Number(env.V360_TALK_DAILY_STARTS) || 40);
+
   return async function route(req, res, p, method) {
-    await h.requireStaff(req);
-    if (p === "/api/admin/ai-beta/status" && method === "GET") {
+    const talk = p.startsWith("/api/talk/");
+    const sub = talk ? p.slice("/api/talk/".length) : p.slice("/api/admin/ai-beta/".length);
+    const ip = String(req.headers["x-forwarded-for"] || (req.socket && req.socket.remoteAddress) || "local").split(",")[0].trim();
+    let staff = false;
+    if (!talk) { await h.requireStaff(req); staff = true; }
+    else staff = !!(await h.staffUser(req).catch(() => null));
+    const secret = talk ? await h.secret().catch(() => null) : null;
+    const unlocked = staff || (talk && talkTokenOk(env, secret, h.cookie(req, TALK_COOKIE)));
+
+    if (talk && sub === "status" && method === "GET") {
+      return h.send(res, 200, { configured: !!env.V360_TALK_PASSWORD, voiceReady: !!env.ELEVENLABS_API_KEY, unlocked, looks: Object.fromEntries(Object.entries(LOOKS).map(([k, v]) => [k, v.label])) });
+    }
+    if (talk && sub === "unlock" && method === "POST") {
+      h.requireSameSite(req);
+      if (!env.V360_TALK_PASSWORD) throw h.httpError(503, "This page isn't set up yet.");
+      // 5 tries per 15 minutes per address, 60 an hour in total.
+      if (!counter("unlock:" + ip, 5, 15 * 60e3) || !counter("unlock:all", 60, HOUR)) throw h.httpError(429, "Too many tries. Please wait 15 minutes.");
+      const body = await h.readJson(req, 4096);
+      if (!talkPasswordOk(env, body && body.password)) return h.send(res, 401, { error: "That password isn't right." });
+      const token = makeTalkToken(env, secret);
+      const secure = String(req.headers["x-forwarded-proto"] || "").includes("https") || !!env.VERCEL ? "; Secure" : "";
+      return h.send(res, 200, { ok: true }, { "Set-Cookie": `${TALK_COOKIE}=${token}; Path=/api/talk; HttpOnly; SameSite=Strict; Max-Age=${TALK_HOURS * 3600}${secure}` });
+    }
+    if (talk && sub === "lock" && method === "POST") {
+      h.requireSameSite(req);
+      return h.send(res, 200, { ok: true }, { "Set-Cookie": `${TALK_COOKIE}=; Path=/api/talk; HttpOnly; SameSite=Strict; Max-Age=0` });
+    }
+    if (!unlocked) throw h.httpError(401, "Enter the password first.");
+
+    if (!talk && sub === "status" && method === "GET") {
       const s = agents.status();
       return h.send(res, 200, { keySet: !!env.ELEVENLABS_API_KEY, agent: s ? { id: s.agentId, llm: s.llm, updatedAt: s.updatedAt } : null, questions: questionsOf(corpus).length, looks: Object.fromEntries(Object.entries(LOOKS).map(([k, v]) => [k, v.label])), about: ABOUT });
     }
     if (method !== "POST") throw h.httpError(405, "Use POST.");
     h.requireSameSite(req);
-    if (!h.limiter("ai-beta:" + p, 240)) throw h.httpError(429, "Too many requests. Please wait a minute.");
+    if (!h.limiter("ai-beta:" + ip + ":" + sub, 240)) throw h.httpError(429, "Too many requests. Please wait a minute.");
     const body = await h.readJson(req, 64 * 1024);
-    if (p === "/api/admin/ai-beta/session") {
+    if (sub === "session") {
+      // Each start is a paid voice call: limits for the password page.
+      if (talk && !staff && (!counter("start:" + ip, 12, HOUR) || !counter("start:all", dailyStarts(), DAY))) {
+        throw h.httpError(429, "This test page has reached its limit of conversations for now. Please try again later.");
+      }
       const s = await agents.session();
       return h.send(res, 200, s);
     }
-    if (p === "/api/admin/ai-beta/setup") {
+    if (sub === "setup" && !talk) {
       const s = await agents.ensure({ force: true });
       return h.send(res, 200, { agent: { id: s.agentId, llm: s.llm, updatedAt: s.updatedAt } });
     }
-    if (p === "/api/admin/ai-beta/answer") {
+    if (sub === "answer") {
       const out = recordAnswer(corpus, body.answers, body.call || {});
       if (!out.ok) return h.send(res, 200, out);
       return h.send(res, 200, { ...out, card: cardRows(corpus, out.answers) });
     }
-    if (p === "/api/admin/ai-beta/recap") {
+    if (sub === "recap") {
       const answers = cleanAnswers(corpus, body.answers);
       return h.send(res, 200, { card: cardRows(corpus, answers), open: openQuestions(corpus, answers) });
     }
-    if (p === "/api/admin/ai-beta/results") {
+    if (sub === "results") {
       if (body.confirmed !== true) return h.send(res, 200, { ok: false, reason: "The person hasn't confirmed the answers yet. Call show_recap and ask them to check the list first." });
       const r = results(corpus, body.answers, typeof body.name === "string" ? body.name.slice(0, 40) : null);
       return h.send(res, 200, { ok: true, results: r.full, forAgent: r.forAgent });
     }
+    if (sub === "email") {
+      const check = emailRequestProblem(body);
+      if (check) return h.send(res, 200, { ok: false, reason: check });
+      if (!counter("email:" + ip, 5, HOUR)) return h.send(res, 200, { ok: false, reason: "Too many emails from this device in the last hour, so I haven't sent it. Everything is still on the screen." });
+      const name = typeof body.name === "string" ? body.name.trim().slice(0, 40) : null;
+      const r = results(corpus, body.answers, name);
+      const out = await h.sendPlan({ answers: r.answers, results: r.full, name, address: String(body.address).trim(), source: talk && !staff ? "talk" : "admin" });
+      return h.send(res, 200, out);
+    }
     throw h.httpError(404, "Not found");
   };
+}
+
+// Why an email request can't go ahead, in words the agent can say, or null.
+export function emailRequestProblem(body) {
+  if (!body || body.confirmed !== true) return "The answers haven't been checked and confirmed yet, so I can't send them.";
+  if (!body.resultsShown) return "Get the suggestions first (get_results), then offer the email.";
+  const a = String(body.address || "").trim();
+  if (!/^[^\s@]{1,64}@[^\s@]{1,190}\.[a-z]{2,}$/i.test(a)) return "That doesn't look like a full email address. Ask for it again and read it back letter by letter.";
+  return null;
 }

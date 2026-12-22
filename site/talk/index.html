@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow, noarchive, nosnippet, noimageindex">
+<meta name="referrer" content="no-referrer">
+<title>Talk with the AI assistant (test) — Vision 360</title>
+<link rel="icon" type="image/png" href="/brand/favicon.png">
+<link rel="stylesheet" href="/brand/brand.css">
+<link rel="stylesheet" href="/talk/talk.css">
+<script src="/display-settings.js" data-default-size="100" data-default-theme="standard" data-legacy="assistant"></script>
+</head>
+<body class="talk-page">
+<main id="main">
+<section class="beta-stage talk-stage" id="stage" data-api="/api/talk" data-look="black_on_white" data-size="150" aria-labelledby="page-h">
+  <h1 id="page-h" class="talk-h">Talk with the Vision 360 assistant</h1>
+  <p class="talk-sub">A test version that uses AI. Talk naturally: it asks about your situation and suggests services in the Charlotte area. You can interrupt it any time.</p>
+
+  <!-- Shown until the password is accepted. -->
+  <form class="talk-lock" id="lock" hidden>
+    <label for="pw">Password for this test page</label>
+    <div class="beta-row">
+      <input id="pw" name="password" type="password" class="talk-input" autocomplete="current-password" required maxlength="200">
+      <button type="submit" class="beta-big">Open</button>
+    </div>
+    <p class="talk-msg" id="lock-msg" role="alert"></p>
+  </form>
+  <p class="talk-msg" id="not-ready" hidden role="status"></p>
+
+  <div id="talk-body" hidden>
+    <div class="beta-controls">
+      <button type="button" class="beta-big" id="start">Start talking</button>
+      <button type="button" class="beta-btn" id="mute" hidden aria-pressed="false">Mute my microphone</button>
+      <button type="button" class="beta-btn" id="fullscreen">Full screen</button>
+      <p class="beta-state" id="state" role="status">Press Start talking. Your browser will ask to use the microphone.</p>
+    </div>
+
+    <div class="beta-caption" id="caption">
+      <p class="beta-caption-who" id="caption-who"></p>
+      <p class="beta-caption-text" id="caption-text" aria-live="off">The assistant's words show here, lit up as it speaks.</p>
+      <p class="beta-caption-you" id="caption-you" hidden></p>
+    </div>
+
+    <div class="beta-urgent" id="urgent" role="alert" hidden></div>
+
+    <section class="beta-card" aria-labelledby="card-h">
+      <h2 id="card-h">What I've heard so far</h2>
+      <p class="beta-name" id="name-line" hidden></p>
+      <ul class="beta-answers" id="answers"><li class="beta-empty">Nothing yet.</li></ul>
+      <p class="beta-left" id="left"></p>
+    </section>
+
+    <section class="beta-recap" id="recap" hidden aria-labelledby="recap-h" tabindex="-1">
+      <h2 id="recap-h">Please check your answers</h2>
+      <p>Say "yes, that's right", or tell the assistant what to change. You can also use these buttons.</p>
+      <div class="beta-row">
+        <button type="button" class="beta-big" id="recap-yes">Yes, this is right</button>
+        <button type="button" class="beta-btn" id="recap-change">Change something</button>
+      </div>
+    </section>
+
+    <section class="beta-results" id="results" hidden aria-labelledby="results-h" tabindex="-1">
+      <h2 id="results-h">Suggestions</h2>
+      <p class="beta-shown" id="results-why"></p>
+      <ol class="beta-matches" id="matches"></ol>
+      <div id="handoffs"></div>
+      <p class="beta-email" id="email-status" role="status" hidden></p>
+    </section>
+
+    <form class="beta-type" id="type-form" hidden>
+      <label for="type-box">Or type instead</label>
+      <div class="beta-row"><input id="type-box" class="talk-input" autocomplete="off" maxlength="500"><button type="submit" class="beta-btn">Send</button></div>
+    </form>
+
+    <section class="beta-history" aria-labelledby="log-h">
+      <h2 id="log-h">Conversation so far</h2>
+      <ol class="beta-log talk-log" id="log"></ol>
+    </section>
+    <p class="talk-foot">Say "scroll up", "scroll down", "show my answers" or "show the suggestions" at any time. Press Escape to end the conversation.</p>
+  </div>
+</section>
+</main>
+<script src="/talk/unlock.js"></script>
+<script src="/talk/vendor/elevenlabs-client.js"></script>
+<script src="/talk/talk.js"></script>
+</body>
+</html>
