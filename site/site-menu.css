@@ -63,12 +63,12 @@ html[data-contrast="high"] .brand-bar, html[data-theme="high"] .brand-bar, html[
 .sm-burger { display: inline-flex; align-items: center; gap: 0.45em; }
 .sm-bars { display: inline-flex; flex-direction: column; justify-content: space-between; width: 1.1em; height: 0.85em; }
 .sm-bars span { display: block; height: 2px; background: currentColor; border-radius: 1px; }
-/* Phones: one row at a fixed 14px — the logo (on the assistant pages), the
-   two tabs and ☰. A tab name may wrap onto two lines inside its own space. */
+/* Phones: one row at a fixed 14px — the logo (on the assistant pages; just
+   the eye up to 480px), the three tabs and ☰. A tab name may wrap onto two lines inside its own space. */
 @media (max-width: 640px) {
   .sm { font-size: 14px; }
-  .sm-inner { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 0.3em; padding: 0.4em 0.5em; align-items: center; }
-  .sm-inner:has(.sm-home-logo) { grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr) auto; }
+  .sm-inner { display: grid; grid-template-columns: minmax(min-content, 1fr) minmax(min-content, 1fr) auto auto; gap: 0.3em; padding: 0.4em 0.5em; align-items: center; }
+  .sm-inner:has(.sm-home-logo) { grid-template-columns: auto minmax(min-content, 1fr) minmax(min-content, 1fr) auto auto; }
   .sm-home { display: none; }
   .sm-link, .sm-toggle { width: 100%; min-width: 0; justify-content: center; text-align: center; padding: 0.3em 0.4em; white-space: normal; }
   .sm-group { position: static; }
@@ -88,6 +88,17 @@ html:not([data-theme="blue"], [data-theme="dark"], [data-theme="high"]) .sm-logo
   .sm-burger { padding-left: 0.6em; padding-right: 0.6em; }
   html:is([data-theme="blue"], [data-theme="dark"], [data-theme="high"]) .sm { --logo-pad: 0.25em 0.4em; }
   .sm-logo img { height: 22px; }
+}
+@media (max-width: 480px) { .sm-logo img { height: 28px; } }
+/* Very narrow phones: tighter tabs, so "Assessment" fits whole. */
+@media (max-width: 360px) { .sm-inner { gap: 0.15em; padding-left: 0.3em; padding-right: 0.3em; } .sm-link, .sm-burger { padding-left: 0.1em; padding-right: 0.1em; } .sm-burger { min-width: 44px; } }
+/* Small tablets: a little tighter, so the bar stays on one line. */
+@media (min-width: 641px) and (max-width: 900px) {
+  .sm { font-size: 15px; }
+  .sm-inner { flex-wrap: nowrap; gap: 0.1em; padding-left: 0.6em; padding-right: 0.6em; }
+  .sm-link, .sm-burger { white-space: nowrap; }
+  .sm-link, .sm-toggle { padding-left: 0.35em; padding-right: 0.35em; }
+  .sm-logo img { height: 24px; }
 }
 
 /* Very large text (300% and 400%) on a phone. At 400% the page's base text
