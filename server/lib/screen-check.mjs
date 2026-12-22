@@ -189,6 +189,14 @@ function struggleFlags(trials) {
   if (repeats >= 3) flags.push("asked_to_repeat_often");
   if (cant >= 3) flags.push("many_cant_tell");
   if (ms > 3 * 60 * 1000) flags.push("slow_step");
+  // Face distance measured by the camera (voice version), when it was on.
+  const d = trials.map((t) => Number(t.distance_cm)).filter((x) => x >= 10 && x <= 400).sort((a, b) => a - b);
+  if (d.length) {
+    const mid = d[Math.floor(d.length / 2)];
+    flags.push("face_distance_" + mid + "cm");
+    if (mid < 45) flags.push("face_too_close");
+    if (mid > 85) flags.push("face_too_far");
+  }
   return flags;
 }
 const totalMs = (trials) => trials.reduce((n, t) => n + (Number(t.ms) || 0), 0);
@@ -508,7 +516,8 @@ export function cleanTrial(setting, raw, prompt) {
   const r = raw || {};
   const ms = Math.round(Math.max(0, Math.min(10 * 60 * 1000, Number(r.ms) || 0)));
   const repeats = Math.round(Math.max(0, Math.min(50, Number(r.repeats) || 0)));
-  const base = { ms, repeats, at: new Date().toISOString() };
+  const dcm = Math.round(Number(r.distance_cm));
+  const base = { ms, repeats, at: new Date().toISOString(), ...(dcm >= 10 && dcm <= 400 ? { distance_cm: dcm } : {}) };
   if (setting === "speech_rate") return { ...base, answer: ["faster", "slower", "keep"].includes(r.answer) ? r.answer : "keep", rate: prompt.rate };
   if (setting === "magnification") return { ...base, word: prompt.word, px: prompt.px, answer: String(r.answer || "").slice(0, 120), ...alts(r, 120), cant_tell: !!r.cant_tell, ...(r.no_print === true ? { no_print: true } : {}) };
   if (setting === "pictures") return { ...base, picture: prompt.picture, px: prompt.px, answer: String(r.answer || "").slice(0, 60), ...alts(r, 60), cant_tell: !!r.cant_tell };
@@ -628,6 +637,8 @@ export function settingChangeWords(ch) {
 export const DECISIONS = ["accept", "edit", "reject"];
 const PRETTY = { speech_rate: "Speaking speed", magnification: "Text size", pictures: "Pictures", contrast: "Colors", cursor: "Pointer", bold: "Text weight", highlight: "Word highlighting" };
 const FLAG_WORDS = {
+  face_too_close: "sat closer than about 18 inches",
+  face_too_far: "sat farther than about 33 inches",
   needs_magnifier_or_zoom: "needs a magnifier or screen zoom beyond 200% text",
   could_not_read_largest: "could not read the largest text",
   could_not_see_largest_picture: "could not recognize the largest picture",
@@ -640,7 +651,13 @@ const FLAG_WORDS = {
   cannot_read_print: "said they can't read print; ask how they read now (braille, audio, magnifier)",
   kept_size_asked_for: "kept the larger text size they asked for at the start",
 };
-export function flagWords(flags) { return (flags || []).map((f) => FLAG_WORDS[f] || f.replace(/_/g, " ")); }
+export function flagWords(flags) {
+  return (flags || []).map((f) => {
+    const m = /^face_distance_(\d+)cm$/.exec(f);
+    if (m) return `face about ${Math.round(Number(m[1]) / 2.54)} inches from the screen (camera estimate, may be off by a fifth)`;
+    return FLAG_WORDS[f] || f.replace(/_/g, " ");
+  });
+}
 
 // A result staff should look at soon: very large text, can't read or find
 // the largest, or the person struggled.

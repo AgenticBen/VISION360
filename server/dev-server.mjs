@@ -48,7 +48,9 @@ const server = http.createServer(async (req, res) => {
     "Cache-Control": "no-store",
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "same-origin",
-    "Permissions-Policy": "microphone=(self), camera=()",
+    // Same as vercel.json: the camera only on the Vision Assessment (its
+    // optional distance check in the voice version).
+    "Permissions-Policy": /^\/assessment(\/|$)/.test(rel) || rel === "/screen-check/index.html" ? "microphone=(self), camera=(self)" : "microphone=(self), camera=()",
   });
   res.end(req.method === "HEAD" ? undefined : readFileSync(file));
 });
