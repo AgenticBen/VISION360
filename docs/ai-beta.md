@@ -31,7 +31,7 @@ A phone-call style version of the Resource Assistant at `/admin/ai-beta/`. Only 
 The same assistant runs at `/talk/` for testers who know the password.
 
 - `V360_TALK_PASSWORD` (Vercel only, never in this repo): the page's password. Without it the page says it isn't switched on. Changing it signs everyone out.
-- The password is checked on the server: 5 tries per 15 minutes per address, 60 an hour in total. A correct password sets a signed, HttpOnly cookie for 12 hours, scoped to `/api/talk`.
+- The password is checked on the server: 5 tries per 15 minutes per address, 60 an hour in total. A correct password sets a signed, HttpOnly cookie for 12 hours, scoped to `/api` (so the voice Vision Assessment can use it too).
 - Each start is a paid voice call: 12 starts an hour per address and `V360_TALK_DAILY_STARTS` (default 40) a day in total. These counts are kept per server copy, so treat them as a brake, not an exact cap.
 - Signed-in admins can use the page without the password.
 
@@ -44,3 +44,13 @@ The same assistant runs at `/talk/` for testers who know the password.
 ## Email
 
 After the suggestions, the agent offers to email them. It reads the address back letter by letter, says exactly what will be sent, and only after a clear yes calls `send_plan_email`. The server also refuses unless the answers were confirmed and the suggestions shown, checks the address and the email allowlist, and allows 5 emails an hour per address. The email is saved as a conversation ("All AI voice") and goes through the same queue as the Resource Assistant's plan email, so it shows in Conversations and the Email log.
+
+## The Vision Assessment by voice (/assessment/?ai=1)
+
+The same password opens a voice version of the full-screen Vision Assessment, even while the full-screen test isn't live for the public.
+
+- A second ElevenLabs agent ("Vision 360 All AI vision check", tools tagged `v360-vision-tools-1`) does the talking. `V360_AI_VISION_AGENT_ID` pins an agent made by hand.
+- The page works as it always does: it picks what to show, and the server scores every answer. The agent only sees the screen's title, instructions, the line the page would have said, and its buttons (`get_screen`). It passes on the person's exact words (`give_answer`) or presses a button (`press_button`), and can change the colors and text size (`set_display`).
+- The agent is never given the phrase or picture being tested, so it can't give the answer away or mark it right. Its prompt also tells it not to guess, hint or confirm.
+- The page doesn't speak or listen itself in this mode. It skips the speaking-speed and "words lit up" tests, which need the page's own voice; the agent's captions light up each word anyway.
+- The check API accepts these requests only with the `X-V360-AI: 1` header plus a valid password cookie or an admin sign-in.

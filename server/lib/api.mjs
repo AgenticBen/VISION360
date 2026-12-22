@@ -37,7 +37,7 @@ import { createOutreachRoutes } from "./outreach-routes.mjs";
 import { createFormRecipes } from "./form-recipes.mjs";
 import { createFormRunner } from "./form-runner.mjs";
 import { serveAdmin } from "./admin-pages.mjs";
-import { createAiBetaRoutes } from "./ai-beta.mjs";
+import { createAiBetaRoutes, talkTokenOk, TALK_COOKIE } from "./ai-beta.mjs";
 import { qrSvg } from "./qr.mjs";
 import * as check from "./screen-check.mjs";
 import { createCheckStore } from "./screen-check-store.mjs";
@@ -991,7 +991,10 @@ export async function createApp(opts = {}) {
       // shows the tests; every answer comes here and the server decides
       // what's next (server/lib/screen-check.mjs).
       if (p === "/api/check" || p.startsWith("/api/check/")) {
-        if (!(await settings.site()).features.screenCheck && !(req.headers["x-v360-preview"] === "1" && (await staffUser(req) || adminOpen))) throw httpError(404, "Not available.");
+        // Also open to the voice version (/assessment/?ai=1) for an admin or
+        // someone who has the /talk/ password, before it's live for everyone.
+        const aiTester = req.headers["x-v360-ai"] === "1" && (!!(await staffUser(req).catch(() => null)) || adminOpen || talkTokenOk(env, await settings.auth().then((a) => a.secret).catch(() => null), parseCookies(req.headers.cookie)[TALK_COOKIE]));
+        if (!(await settings.site()).features.screenCheck && !aiTester && !(req.headers["x-v360-preview"] === "1" && (await staffUser(req) || adminOpen))) throw httpError(404, "Not available.");
         return await handleCheck(req, res, p, method, ip);
       }
 

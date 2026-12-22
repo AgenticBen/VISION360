@@ -312,3 +312,39 @@ test("email from the voice assistant: only after results and a confirmed address
   assert.equal(s.flow_title, "All AI voice");
   assert.equal(app.store.getAnswers(r.json.sessionId)[0].source, "ai_voice");
 });
+
+test("vision check by voice: its own agent and tools; never told the phrase or picture", async () => {
+  assert.deepEqual(B.VISION_TOOL_DEFS.map((t) => t.name), ["get_screen", "give_answer", "press_button", "set_display"]);
+  const p = B.visionPrompt();
+  assert.match(p, /never guess, hint, spell, or confirm/);
+  assert.match(p, /exact words/);
+  assert.match(p, /two feet/);
+  assert.match(p, /No medical advice/);
+  assert.match(B.VISION_FIRST_MESSAGE, /I'm an AI/);
+  assert.match(B.VISION_FIRST_MESSAGE, /interrupt me any time/);
+  const cfg = B.visionAgentConfig({}, { llm: "claude-haiku-5-5", toolIds: ["t1"] });
+  assert.equal(cfg.conversation_config.tts.model_id, "eleven_flash_v2");
+  assert.equal(cfg.conversation_config.agent.prompt.built_in_tools.end_call.params.system_tool_type, "end_call");
+  assert.equal(cfg.platform_settings.auth.enable_auth, true);
+  // The vision agent is found or made under its own name, with its own tools.
+  const f = fakeEleven();
+  const m = B.createAgentManager({ corpus, env: { ELEVENLABS_API_KEY: "sk_test" }, fetchImpl: f.fetchImpl, spec: B.visionSpec({}) });
+  await m.session();
+  const made = f.calls.find((c) => c.path === "/v1/convai/agents/create");
+  assert.equal(made.body.name, B.VISION_AGENT_NAME);
+  assert.deepEqual(f.calls.filter((c) => c.path === "/v1/convai/tools" && c.method === "POST").map((c) => c.body.tool_config.name), ["get_screen", "give_answer", "press_button", "set_display"]);
+});
+
+test("vision check by voice: the check opens to the /talk/ password before it's live, and to no one else", async () => {
+  const app = await makeApp({ ...TALK, V360_ADMIN_SIGNIN: "on", V360_ADMIN_PASSWORD_HASH: "scrypt$x$y" });
+  const dev = { device: { type: "computer", os: "windows" } };
+  assert.equal((await call(app, "POST", "/api/check/start", dev)).status, 404, "not live, no password");
+  assert.equal((await call(app, "POST", "/api/check/start", dev, { "x-v360-ai": "1" })).status, 404, "the header alone isn't enough");
+  assert.equal((await call(app, "POST", "/api/check/start", dev, { "x-v360-ai": "1", cookie: "v360_talk=9999999999999.abc" })).status, 404, "a forged cookie isn't either");
+  const ok = await call(app, "POST", "/api/talk/unlock", { password: TALK.V360_TALK_PASSWORD });
+  assert.match(String(ok.headers["Set-Cookie"]), /Path=\/api;/, "the cookie reaches the check API too");
+  const c = cookieOf(ok);
+  const s = await call(app, "POST", "/api/check/start", dev, { "x-v360-ai": "1", cookie: c });
+  assert.equal(s.status, 200);
+  assert.ok(s.json.id);
+});
