@@ -83,9 +83,26 @@
           "value": "no-referrer"
         }
       ]
+    },
+    {
+      "source": "/talk(.*)",
+      "headers": [
+        {
+          "key": "Permissions-Policy",
+          "value": "microphone=(self), camera=(), fullscreen=(self)"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "no-referrer"
+        }
+      ]
     }
   ],
   "rewrites": [
+    {
+      "source": "/talk",
+      "destination": "/talk/index.html"
+    },
     {
       "source": "/demo",
       "destination": "/demo/index.html"
