@@ -296,3 +296,10 @@ html[data-textsize="200"] .seg, html[data-textsize="300"] .seg, html[data-textsi
 
 #start .sr-start { margin: 0 0 1.2rem; }
 #start .sr-start .btn { white-space: normal; }
+
+/* Very large text (300% and 400%) on a narrow screen: Talk and Type stack in
+   one column and stop sticking to the bottom (stuck, they would cover the
+   question), and a word too long for the screen breaks instead of pushing
+   the page sideways. */
+html[data-textsize="300"] #start .choose, html[data-textsize="400"] #start .choose { grid-template-columns: minmax(0, 1fr); position: static; }
+html[data-textsize="300"] .btn, html[data-textsize="400"] .btn { overflow-wrap: anywhere; max-width: 100%; }
