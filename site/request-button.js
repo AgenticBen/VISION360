@@ -4,14 +4,11 @@
    (layout, buttons, features). Sending files a request tagged with the page it
    came from; nothing changes until Claude picks it up over MCP and replies on
    the admin Requests page.
-   Shown on every admin page, and on public pages only on a device that has
-   opened the admin side, so people using the directory never see it. */
+   Admin pages only: the public pages don't load this file, and the server
+   takes requests only from someone signed in to the admin. */
 (function () {
   "use strict";
-  var isAdmin = location.pathname.indexOf("/admin/") === 0;
-  var seen = false;
-  try { seen = localStorage.getItem("v360-admin-seen") === "1"; } catch (e) {}
-  if (!isAdmin && !seen) return;
+  if (location.pathname.indexOf("/admin/") !== 0) return;
 
   var CSS = [
     ".rq-btn{position:fixed;right:16px;bottom:var(--rq-bottom,16px);z-index:60;width:44px;height:44px;border-radius:50%;border:0;background:#051362;color:#fff;box-shadow:0 6px 20px rgba(5,19,98,.35);cursor:pointer;display:grid;place-items:center}",
@@ -125,8 +122,7 @@
   document.addEventListener("click", function (e) { if (!pop.hidden && !pop.contains(e.target) && !btn.contains(e.target)) close(); });
 
   function place() {
-    var bottom = 16;
-    if (isAdmin) bottom = 68; // above the What's new pill
+    var bottom = 68; // above the What's new pill
     var dock = document.querySelector(".feedback-dock");
     if (dock) bottom = Math.ceil(dock.getBoundingClientRect().height) + 12;
     document.documentElement.style.setProperty("--rq-bottom", bottom + "px");

@@ -179,6 +179,19 @@ input[type="radio"], input[type="checkbox"] { width: 1.3rem; height: 1.3rem; acc
 
 /* ---- Display settings bar: under the heading on every screen, collapsible ---- */
 .dbar { font-size: 1rem; background: var(--surface); border-top: 1px solid var(--line-soft); border-bottom: 1px solid var(--line-soft); margin-bottom: 1.2em; }
+/* Standard colors: the bar is Lions navy with light words, so it stands apart
+   from the white menu above and the white page below. It swaps the color
+   tokens for everything inside it. Blue, dark and high contrast already show
+   light words on a dark bar.
+     #fff on #051362 16.5:1 · #dbe3f3 on #051362 12.8:1 · border #c9d4ec on #051362 11.1:1 */
+html[data-theme="standard"] .dbar {
+  --surface: var(--brand-navy, #051362); --page: var(--brand-navy, #051362); --ink: #ffffff; --muted: #dbe3f3;
+  --accent: #ffffff; --accent-ink: var(--brand-navy, #051362); --accent-wash: #1a3c86; --line: #c9d4ec; --line-soft: var(--brand-navy, #051362);
+  --focus: #ffffff; --focus-halo: var(--brand-navy, #051362);
+  color: var(--ink); color-scheme: dark;
+}
+/* The focus ring sits inside the navy: outside it, white would vanish on the white page. */
+html[data-theme="standard"] .dbar-toggle:focus-visible { outline-offset: -3px; box-shadow: none; }
 .dbar-h { margin: 0; font-size: 1em; }
 .dbar-toggle { width: 100%; display: flex; align-items: center; flex-wrap: wrap; gap: 0.2em 0.7em; font: inherit; font-weight: 700; background: transparent; border: 0; color: var(--ink); min-height: 48px; padding: 0.3em 0; cursor: pointer; text-align: left; }
 .dbar-summary { font-weight: 400; font-size: 0.9em; color: var(--muted); order: 3; flex-basis: 100%; }

@@ -4,17 +4,32 @@
    the menu always stays on one line. Sizes inside are in em of that fixed
    size. The row spans the full window width: logo at the left edge, the
    tool links and More at the right edge, on every screen size. */
-.sm { background: var(--accent, #051362); color: var(--accent-ink, #fff); font-size: 16px; line-height: 1.4; position: relative; z-index: 40; }
+/* Standard colors: a white bar with navy words, so the logo sits straight on
+   the bar with no box around it. The page someone is on is navy with white
+   words. Blue, dark and high contrast keep a bar in their own accent color,
+   and the logo keeps its white tile there: its navy lettering can't be read
+   on a colored bar. */
+.sm {
+  --nav-bg: #ffffff; --nav-ink: var(--brand-navy, #051362); --nav-rule: var(--line-soft, #d2d8df);
+  --nav-on-bg: var(--brand-navy, #051362); --nav-on-ink: #ffffff; --nav-ring: var(--brand-navy, #051362); --nav-halo: #ffffff;
+  --logo-bg: transparent; --logo-pad: 0;
+}
+html:is([data-theme="blue"], [data-theme="dark"], [data-theme="high"]) .sm {
+  --nav-bg: var(--accent, #051362); --nav-ink: var(--accent-ink, #fff); --nav-rule: transparent;
+  --nav-on-bg: var(--page, #fff); --nav-on-ink: var(--ink, #16191d); --nav-ring: var(--focus-halo, #fff); --nav-halo: var(--focus, #051362);
+  --logo-bg: #fff; --logo-pad: 0.3em 0.6em;
+}
+.sm { background: var(--nav-bg); color: var(--nav-ink); border-bottom: 1px solid var(--nav-rule); font-size: 16px; line-height: 1.4; position: relative; z-index: 40; }
 .sm-inner { padding: 0.35em 1em; display: flex; flex-wrap: wrap; align-items: center; gap: 0.25em 0.5em; }
 .sm-home { display: inline-flex; align-items: center; gap: .5em; font-family: var(--font-heading, inherit); color: inherit; font-weight: 700; text-decoration: none; padding: 0.45em 0.4em; margin-right: auto; letter-spacing: 0.02em; }
 .sm-home:hover { text-decoration: underline; }
 .sm-group { position: relative; }
 .sm-toggle { font: inherit; font-weight: 700; color: inherit; background: transparent; border: 2px solid transparent; border-radius: 6px; padding: 0.4em 0.7em; cursor: pointer; min-height: 44px; }
 .sm-toggle:hover { border-color: currentColor; }
-.sm-toggle[aria-expanded="true"] { background: var(--page, #fff); color: var(--ink, #16191d); border-color: var(--page, #fff); }
+.sm-toggle[aria-expanded="true"] { background: var(--nav-on-bg); color: var(--nav-on-ink); border-color: var(--nav-on-bg); }
 .sm-toggle .sm-caret { display: inline-block; margin-left: 0.3em; transition: transform 0.15s; }
 .sm-toggle[aria-expanded="true"] .sm-caret { transform: rotate(180deg); }
-.sm a:focus-visible, .sm button:focus-visible { outline: 3px solid var(--focus-halo, #fff); outline-offset: 2px; box-shadow: 0 0 0 6px var(--focus, #051362); }
+.sm a:focus-visible, .sm button:focus-visible { outline: 3px solid var(--nav-ring); outline-offset: 2px; box-shadow: 0 0 0 6px var(--nav-halo); }
 .sm-panel { position: absolute; right: 0; top: calc(100% + 0.5em); width: 21em; max-width: calc(100vw - 2em); background: var(--page, #fff); color: var(--ink, #16191d); border: 1px solid var(--line, #7f8992); border-radius: 12px; box-shadow: 0 2px 6px rgba(0,0,0,0.08), 0 16px 40px rgba(0,0,0,0.18); padding: 0.5em; }
 .sm-panel[hidden] { display: none; }
 .sm-panel ul { list-style: none; margin: 0; padding: 0; }
@@ -44,7 +59,7 @@
 html[data-contrast="high"] .brand-bar, html[data-theme="high"] .brand-bar, html[data-theme="dark"] .brand-bar, html[data-theme="blue"] .brand-bar { background: #fff; }
 .sm-link { font-weight: 700; color: inherit; text-decoration: none; border: 2px solid transparent; border-radius: 6px; padding: 0.4em 0.7em; min-height: 44px; display: inline-flex; align-items: center; box-sizing: border-box; }
 .sm-link:hover { border-color: currentColor; text-decoration: underline; }
-.sm-link[aria-current="page"] { background: var(--page, #fff); color: var(--ink, #16191d); border-color: var(--page, #fff); }
+.sm-link[aria-current="page"] { background: var(--nav-on-bg); color: var(--nav-on-ink); border-color: var(--nav-on-bg); }
 .sm-burger { display: inline-flex; align-items: center; gap: 0.45em; }
 .sm-bars { display: inline-flex; flex-direction: column; justify-content: space-between; width: 1.1em; height: 0.85em; }
 .sm-bars span { display: block; height: 2px; background: currentColor; border-radius: 1px; }
@@ -58,9 +73,12 @@ html[data-contrast="high"] .brand-bar, html[data-theme="high"] .brand-bar, html[
   .sm-link, .sm-toggle { width: 100%; min-width: 0; justify-content: center; text-align: center; padding: 0.3em 0.4em; white-space: normal; }
   .sm-group { position: static; }
 }
-/* Assistant pages: the lockup in the top corner, on white as the brand rules require. */
-.sm-logo { display: inline-flex; align-items: center; background: #fff; border-radius: 8px; padding: 0.3em 0.6em; }
+/* Assistant pages: the lockup in the top corner, always on white as the brand rules require. */
+.sm-logo { display: inline-flex; align-items: center; background: var(--logo-bg); border-radius: 8px; padding: var(--logo-pad); }
 .sm-logo img { display: block; height: 34px; width: auto; max-width: 100%; }
+/* The logo file's background is a hair off white; lift it to pure white so no
+   faint box shows against the bar. */
+html:not([data-theme="blue"], [data-theme="dark"], [data-theme="high"]) .sm-logo img { filter: brightness(1.03); }
 .sm-home-logo:hover { text-decoration: none; }
 .sm-home-logo:hover .sm-logo { box-shadow: 0 0 0 3px currentColor; }
 @media (max-width: 640px) {
@@ -68,7 +86,7 @@ html[data-contrast="high"] .brand-bar, html[data-theme="high"] .brand-bar, html[
   /* The ☰ button shows just its icon on phones (still read as "More"). */
   .sm-burger .sm-more-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .sm-burger { padding-left: 0.6em; padding-right: 0.6em; }
-  .sm-logo { padding: 0.25em 0.4em; }
+  html:is([data-theme="blue"], [data-theme="dark"], [data-theme="high"]) .sm { --logo-pad: 0.25em 0.4em; }
   .sm-logo img { height: 22px; }
 }
 

@@ -50,8 +50,8 @@
   var nav = el("nav", { "class": "sm", id: "site-menu", "aria-label": "Site menu" });
   var here = norm(location.pathname);
   var onDemo = here.indexOf("/demo") === 0 || here.indexOf("/assessment") === 0 || here.indexOf("/screen-check") === 0 || here.indexOf("/f/") === 0 || here === "/" || here === "/index.html";
-  /* Top corner: the official Lions Services | VISION 360 lockup on a white
-     tile on the assistant pages (which have no logo strip); the eye and the
+  /* Top corner: the official Lions Services | VISION 360 lockup on the
+     assistant pages (which have no logo strip); the eye and the
      name everywhere else. */
   var inner = el("div", { "class": "sm-inner" }, [el("a", { "class": "sm-home" + (onDemo ? " sm-home-logo" : ""), href: "/" }, onDemo ? [
     el("span", { "class": "sm-logo" }, [el("img", { src: "/brand/lions-services-vision-360.png", alt: "Lions Services | Vision 360", width: "720", height: "113" })])
