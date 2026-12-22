@@ -71,3 +71,21 @@ html[data-contrast="high"] .brand-bar, html[data-theme="high"] .brand-bar, html[
   .sm-logo { padding: 0.25em 0.4em; }
   .sm-logo img { height: 22px; }
 }
+
+/* Very large text (300% and 400%) on a phone. At 400% the page's base text
+   is 72px, so a word like "understanding" is wider than a 360px screen and
+   the page either scrolls sideways or cuts the word off. On screens up to
+   600px wide the base size is capped at 11% of the screen width (about 40px
+   on a 360px phone, 47px on a 430px phone) and headings and big button
+   labels the same, so whole words fit. Wider screens keep the full size. A word
+   that still doesn't fit breaks instead of being cut off. This file loads on
+   every public page, so the rules live here. */
+html[data-textsize="300"] body, html[data-textsize="400"] body { overflow-wrap: anywhere; }
+/* The menu keeps its fixed 16px size, so its words never need breaking. */
+.sm { overflow-wrap: normal; }
+@media (max-width: 600px) {
+  html:root[data-textsize="300"] { font-size: min(54px, 11vw); }
+  html:root[data-textsize="400"] { font-size: min(72px, 11vw); }
+  html:root[data-textsize="300"] :is(h1, h2, .ask, .big-label, .big-choice-title),
+  html:root[data-textsize="400"] :is(h1, h2, .ask, .big-label, .big-choice-title) { font-size: min(1.6rem, 11vw) !important; }
+}

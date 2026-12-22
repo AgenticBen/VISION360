@@ -13,7 +13,7 @@
 .big-choice:hover .big-choice-go { text-decoration: underline; }
 .big-choice-title { font-family: var(--font-heading, inherit); font-weight: 800; font-size: 1.6rem; line-height: 1.2; color: var(--accent); }
 .big-choice-text { flex: 1; }
-.big-choice-go { align-self: flex-start; font-weight: 700; padding: 0.45rem 1rem; border-radius: 8px; background: var(--btn-bg, var(--accent)); color: var(--accent-ink); }
+.big-choice-go { align-self: flex-start; max-width: 100%; overflow-wrap: anywhere; font-weight: 700; padding: 0.45rem 1rem; border-radius: 8px; background: var(--btn-bg, var(--accent)); color: var(--accent-ink); }
 .demo-note { margin: 0.9rem 0 0; color: var(--warn-ink); font-size: 0.95rem; }
 
 /* Sections below the fold. */
