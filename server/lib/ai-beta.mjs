@@ -245,6 +245,15 @@ export const END_CALL_TOOL = {
   params: { system_tool_type: "end_call" },
 };
 
+// ElevenLabs refuses an English agent unless its voice model is Turbo v2 or
+// Flash v2 (not the v2.5 or newer models). A setting that names another model
+// falls back to Flash v2, so a Vercel setting can't break the start.
+export const ENGLISH_TTS_MODELS = ["eleven_flash_v2", "eleven_turbo_v2"];
+export function ttsModel(env) {
+  const want = String(env.V360_AI_BETA_TTS_MODEL || "").trim();
+  return ENGLISH_TTS_MODELS.includes(want) ? want : "eleven_flash_v2";
+}
+
 export function agentConfig(corpus, env, { llm, toolIds }) {
   return {
     name: AGENT_NAME,
@@ -256,7 +265,7 @@ export function agentConfig(corpus, env, { llm, toolIds }) {
         disable_first_message_interruptions: false,
         prompt: { prompt: agentPrompt(corpus), llm, temperature: 0.3, max_tokens: 400, tool_ids: toolIds, built_in_tools: { end_call: END_CALL_TOOL }, timezone: "America/New_York" },
       },
-      tts: { voice_id: env.ELEVENLABS_VOICE_ID || "21m00Tcm4TlvDq8ikWAM", model_id: env.V360_AI_BETA_TTS_MODEL || "eleven_flash_v2_5" },
+      tts: { voice_id: env.ELEVENLABS_VOICE_ID || "21m00Tcm4TlvDq8ikWAM", model_id: ttsModel(env) },
       turn: { turn_eagerness: "patient", turn_timeout: 10, silence_end_call_timeout: -1 },
       conversation: { max_duration_seconds: 1800 },
     },
